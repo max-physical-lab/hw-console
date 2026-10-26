@@ -1,0 +1,33 @@
+<mujoco>
+  <body name="root" pos="0.1 -0.2 0.5" euler="10 20 30">
+    <freejoint name="root_free"/>
+    <geom name="torso" type="box" size="0.08 0.05 0.04" material="m_shiny"/>
+    <geom name="wedge_a" type="mesh" mesh="wedge" pos="0.1 0 0" euler="0 0 90"/>
+    <geom name="shell" type="box" size="0.09 0.06 0.05" group="3" rgba="1 0 0 0.3"/>
+    <geom name="ghost" type="sphere" size="0.02" rgba="1 1 1 0"/>
+    <body name="arm" pos="0.2 0 0" euler="0 0 45">
+      <joint name="arm_yaw" type="hinge" axis="0 0 1" range="-90 90" ref="20"/>
+      <geom type="capsule" fromto="0 0 0 0.3 0 0" size="0.02" material="m_glass"/>
+      <geom type="sphere" pos="0.3 0 0" size="0.03"/>
+      <geom type="box" quat="0.9238795 0 0.3826834 0" pos="0 0 0.05" size="0.02 0.04 0.01"/>
+      <body name="forearm" pos="0.3 0 0" axisangle="0 1 0 30">
+        <joint name="elbow" type="hinge" axis="1 1 0" pos="0 0.05 0" range="-60 60"/>
+        <geom type="cylinder" euler="0 90 0" pos="0.1 0 0" size="0.02 0.1" rgba="0.9 0.9 0.1 1"/>
+        <geom type="ellipsoid" pos="0.2 0 0" size="0.04 0.02 0.01" material="m_shiny"/>
+        <geom name="wedge_b" type="mesh" mesh="wedge_big" pos="0.05 0.05 0" axisangle="1 1 0 60"/>
+        <body name="slider" pos="0.1 0 0.05">
+          <joint name="slide_y" type="slide" axis="0 1 1" range="-0.05 0.05"/>
+          <geom type="box" size="0.01 0.01 0.03" pos="0 0 0.03"/>
+          <body name="twist" pos="0 0 0.06">
+            <joint name="ref_hinge" type="hinge" axis="1 0 0" ref="35" range="0 90"/>
+            <geom type="box" size="0.02 0.01 0.01" pos="0.02 0 0"/>
+          </body>
+        </body>
+      </body>
+    </body>
+    <body name="tail" pos="-0.1 0 0" childclass="soft">
+      <joint name="tail_pitch" axis="0 1 0"/>
+      <geom type="capsule" fromto="0 0 0 -0.2 0 0" size="0.01"/>
+    </body>
+  </body>
+</mujoco>

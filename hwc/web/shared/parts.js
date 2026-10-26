@@ -4,9 +4,11 @@
 // category: materials.js), and parts are addressed by name
 // patterns: "limbs/left/rod", "limbs/*/fork/**", "**/screw_?" ("a/**/b" also
 // matches "a/b"). Finishes carry an optional opacity ("clear" = see-through
-// CAD bodies). Groups keep identity transforms, so rig.js can place meshes in
-// world space. rig.js draws alike parts merged (batch.js): a part its batch
+// CAD bodies). Groups keep identity transforms, so robot.js can place meshes in
+// world space. robot.js draws alike parts merged (batch.js): a part its batch
 // draws sits on layer BATCHED, so a Raycaster that picks parts enables it.
+// Two catalog formats: hwc.catalog/1 (`hwc build`: parts {id: {name, kind}}, the look is the glb's own material,
+// kept and restored by reset()) and the legacy one (parts [{id, name, color, finish, …}] + finishes).
 
 import { lookOf } from './materials.js';
 
@@ -19,6 +21,12 @@ const glob = (pattern) => new RegExp(`^${pattern
 // See-through parts (ghosted, clear finish) cast no shadow: the shadow pass
 // ignores opacity, so a faint part would still darken what it ghosts over.
 const SHADOW_MIN_OPACITY = 0.5;
+
+// hwc.catalog/1 as the legacy list; `finish: null` marks a part that keeps the model's material
+const entries = (catalog) => (catalog.schema === 'hwc.catalog/1'
+  ? Object.entries(catalog.parts).map(([id, p]) => ({ id, name: p.name, kind: p.kind, color: null, finish: null }))
+  : catalog.parts);
+const ENV_NATIVE = 0.7; // reflection strength of a part with its own material (the stage's room is all there is to reflect)
 
 function setOpacity(mesh, opacity) {
   const m = mesh.material, transparent = opacity < 1;
@@ -43,12 +51,22 @@ export function organize(viewer, meshes, catalog) {
     return g;
   };
 
+  const list = entries(catalog);
+  const native = new Map(); // mesh -> the model's own material look (hwc.catalog/1)
   const finish = (key) => {
     const f = catalog.finishes[key];
     if (!f) throw new Error(`unknown finish: ${key}`);
     return f;
   };
   const applyFinish = (mesh, key) => {
+    if (key === null) { // the model's own look
+      const { color, opacity, ...pbr } = native.get(mesh);
+      Object.assign(mesh.material, pbr);
+      mesh.material.color.copy(color);
+      setOpacity(mesh, opacity);
+      mesh.userData.opacity = opacity;
+      return;
+    }
     const { opacity: cad = 1, ...pbr } = finish(key);
     const { opacity = cad, ...look } = lookOf(mesh.userData.name, key, pbr); // a category may restate the opacity
     Object.assign(mesh.material, look);
@@ -57,13 +75,19 @@ export function organize(viewer, meshes, catalog) {
   };
 
   const parts = new Map(); // name -> { mesh, entry }
-  const extra = [...meshes.keys()].filter((id) => !catalog.parts.some((e) => e.id === id));
+  const extra = [...meshes.keys()].filter((id) => !list.some((e) => e.id === id));
   if (extra.length) throw new Error(`model meshes not in catalog: ${extra.slice(0, 5)}`);
-  for (const e of catalog.parts) {
+  for (const e of list) {
     const mesh = meshes.get(e.id);
     if (!mesh) throw new Error(`catalog part missing from model: ${e.id} (${e.name})`);
-    mesh.material = new THREE.MeshStandardMaterial({ color: e.color });
-    mesh.userData = { id: e.id, name: e.name, finish: e.finish };
+    if (e.finish === null) { // its own material, copied so styling one part touches no other
+      const m = mesh.material.clone();
+      m.envMapIntensity = ENV_NATIVE;
+      mesh.material = m;
+      native.set(mesh, { color: m.color.clone(), roughness: m.roughness, metalness: m.metalness, envMapIntensity: m.envMapIntensity,
+        opacity: m.transparent ? m.opacity : 1 });
+    } else mesh.material = new THREE.MeshStandardMaterial({ color: e.color });
+    mesh.userData = { id: e.id, name: e.name, finish: e.finish, kind: e.kind };
     applyFinish(mesh, e.finish);
     mesh.name = e.name.slice(e.name.lastIndexOf('/') + 1);
     groupOf(e.name.slice(0, e.name.lastIndexOf('/'))).add(mesh);
@@ -92,7 +116,7 @@ export function organize(viewer, meshes, catalog) {
   // Back to CAD colors/finishes (incl. see-through bodies), all visible.
   function reset(draw = true) {
     for (const { mesh, entry } of parts.values()) {
-      mesh.material.color.set(entry.color);
+      if (entry.color !== null) mesh.material.color.set(entry.color);
       applyFinish(mesh, entry.finish);
       mesh.visible = true;
     }

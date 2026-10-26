@@ -6,6 +6,9 @@ import { batchModel } from './batch.js';
 
 export function attachRobot(viewer, byId, robot, { scene = 'default' } = {}) {
   for (const m of byId.values()) m.matrixAutoUpdate = false; // parents are identity
+  // the model holds every scene's props: the ones this scene does not place are not drawn
+  const placed = new Set(placeParts(robot, null, undefined, scene).place.keys());
+  for (const [id, m] of byId) if (!placed.has(id)) m.visible = false;
   // a rigid set's alike parts drawn as one mesh, checked before every draw (batch.js)
   const batches = batchModel(viewer.THREE, byId, rigidSets(robot, scene));
   viewer.addPass(batches.sync, true);

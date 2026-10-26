@@ -119,6 +119,25 @@ def cmd_parity(a: argparse.Namespace) -> int:
     return 0 if r.same else 1
 
 
+def cmd_build(a: argparse.Namespace) -> int:
+    from hwc.build import build  # imported here: building pulls in mujoco, `hwc schema` should not wait for it
+
+    try:
+        project = load_project(a.path)
+    except ConfigError as e:
+        return _fail(e, a.json)
+    r = build(project, verify=not a.no_verify)
+    s = r.summary
+    text = [p.text().join(("ERROR ", "")) for p in r.errors] + [p.text().join(("warn  ", "")) for p in r.warnings]
+    if r.ok:
+        g = s.get("fk_gate")
+        text.append(f"built {project.id}: {s['parts']} parts ({s['robot_parts']} robot), {s['n_joints']} joints, {s['materials']} materials, {s['textures']} textures -> {s['assets']}")
+        text.append("  " + ", ".join(f"{k} {v / 1024:.0f} KiB" for k, v in s["bytes"].items()))
+        text.append(f"  fk gate: vertices {g['max_vertex_err_m']:.2e} m, poses {g['max_pose_err_m']:.2e} m (tolerance {g['tol_m']:.0e} m, {g['trials']} trials)" if g else "  fk gate: skipped (--no-verify)")
+    _emit(r.dict(), a.json, text or ["FAILED"])
+    return 0 if r.ok else 1
+
+
 def cmd_schema(a: argparse.Namespace) -> int:
     print(json.dumps(schemas.load(a.kind), indent=2))
     return 0
@@ -142,6 +161,11 @@ def main(argv: list[str] | None = None) -> int:
         if name == "check":
             p.add_argument("--hello", metavar="FILE", help="also check a hello message (JSON file) against <assets>/robot.json")
             p.add_argument("--frame", metavar="FILE", help="also check a frame message (JSON file)")
+    p = sub.add_parser("build", help="MJCF scenes -> <assets>/robot.json, model.glb, catalog.json, provenance.json")
+    p.add_argument("path", nargs="?", help="project directory or hwc.json (default: the current directory)")
+    p.add_argument("--json", action="store_true", help="one JSON object on stdout")
+    p.add_argument("--no-verify", action="store_true", help="skip the FK gate against MuJoCo (it takes about a second)")
+    p.set_defaults(fn=cmd_build)
     p = sub.add_parser("schema", help="print an hwc/1 JSON Schema")
     p.add_argument("kind", choices=schemas.KINDS)
     p.set_defaults(fn=cmd_schema)

@@ -35,8 +35,10 @@ def check_home(doc: Any, project: Project, joints: list, file: str) -> list[Prob
         return [Problem(file, f"must be an object, got {type(doc).__name__}", f"start from {EXAMPLE}")]
     out: list[Problem] = []
     for k in doc:
-        if k not in ("units", "joints", "base"):
-            out.append(Problem(f"{file}.{k}", "unknown key. Allowed: units, joints, base", f"delete {k!r}"))
+        if k not in ("units", "joints", "base", "source"):
+            out.append(Problem(f"{file}.{k}", "unknown key. Allowed: units, joints, base, source (a free-text note on where the numbers come from)", f"delete {k!r}"))
+    if "source" in doc and not isinstance(doc["source"], str):
+        out.append(Problem(f"{file}.source", f"must be a string, got {type(doc['source']).__name__}", '"source": "measured on the bench 2026-10-01"'))
     if doc.get("units") != UNITS:
         out.append(Problem(f"{file}.units", f"is {doc.get('units')!r}; the home file must declare exactly {UNITS}", f'"units": {json.dumps(UNITS)}  (values are converted by the build, never guessed)'))
     hj = doc.get("joints")

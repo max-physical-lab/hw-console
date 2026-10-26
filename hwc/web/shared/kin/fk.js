@@ -3,7 +3,7 @@
 //
 //   T(body k) = T_base_delta · screw(J1, q1 − qpos0_1) ⋯ screw(Jk, qk − qpos0_k)
 //
-// along the body's ancestors, every joint axis J in the qpos0 world coordinates the meshes were exported in, so a
+// (a hinge turns by rad about its line, a slide moves by mm along it) along the body's ancestors, every joint axis J in the qpos0 world coordinates the meshes were exported in, so a
 // mesh is placed by T(its body) directly (identity node transforms). A root with attach "base" starts from
 // T_base_delta, one with attach "world" from the identity. Transforms are { R: row-major 9, t: mm }.
 //
@@ -13,7 +13,10 @@
 //   euler6     { pose: [x,y,z mm, roll,pitch,yaw °] } poseT(pose, kin.base.center) · kin.base.home
 //
 // No `base` means the home base (free: kin.base.home; euler6: pose zeros). `q` omitted: every joint at its home.
-import { T_ID, apply, compose, mv3, norm, poseT, screw, unit } from './math.js';
+import { I3, T_ID, apply, compose, mv3, norm, poseT, screw, unit } from './math.js';
+
+// a slide joint's move: `mm` along the unit dir
+const slide = (dir, mm) => ({ R: I3, t: [dir[0] * mm, dir[1] * mm, dir[2] * mm] });
 
 const near1 = (v) => Math.abs(norm(v) - 1) < 1e-9;
 
@@ -58,7 +61,9 @@ export function bodyTransforms(robot, q, base) {
   const out = [], start = [];
   kin.bodies.forEach((b, k) => {
     start[k] = b.parent >= 0 ? out[b.parent] : b.attach === 'base' ? delta : T_ID;
-    out[k] = b.joint ? compose(start[k], screw(b.joint.point, unit(b.joint.dir), dq(b.joint.index))) : start[k];
+    const j = b.joint;
+    out[k] = !j ? start[k] : compose(start[k], joints[j.index].type === 'slide' ? slide(unit(j.dir), dq(j.index))
+      : screw(j.point, unit(j.dir), dq(j.index)));
   });
   return { T: out, start, delta, dq };
 }
