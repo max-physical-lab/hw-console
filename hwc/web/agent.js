@@ -11,7 +11,14 @@
 // iso/view/eye are applied. window.twin.ready turns true when the URL's view is set up.
 import { boot } from './shared/boot.js';
 
-const nums = (s) => s.split(',').map(Number);
+const nums = (s) => s.split(',').map((x) => (x.trim() === '' ? NaN : Number(x))); // '' is a typo, not 0
+
+// ?q= as the joint vector (rad / mm, joints order): numbers only
+export function qFromParam(text) {
+  const v = nums(text);
+  if (!v.every(Number.isFinite)) throw new Error(`q must be numbers, got ${text}`);
+  return v;
+}
 
 // ?base= as the base value fk.js takes, for the robot's base kind
 export function baseFromParam(kind, text) {
@@ -51,7 +58,7 @@ export async function startAgent({ status = document.getElementById('status'), h
   const params = new URLSearchParams(location.search);
   const failed = (e) => { show(`${status?.textContent ?? ''}\nERROR: ${e.message}`); };
   try {
-    const nq = params.get('q') ? nums(params.get('q')) : null;
+    const nq = params.get('q') ? qFromParam(params.get('q')) : null;
     const nb = params.get('base') ? baseFromParam(robot.kin.base.kind, params.get('base')) : undefined;
     if (home || nq || nb) place(nq, nb);
     if (params.has('follow')) v.follow(true);

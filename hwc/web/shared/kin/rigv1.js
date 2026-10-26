@@ -27,6 +27,7 @@ export function fromRigV1(rig) {
   const base = { name: 'base', parent: -1, attach: 'base', joint: null, ids: [...rig.platform.ids] };
   bodies.push(base);
   rig.legs.forEach((g, i) => {
+    if (g.joints.length !== n) throw new Error(`rig v1: leg ${i} has ${g.joints.length} joints, bodies lists ${n} (${rig.bodies.join(', ')})`);
     g.joints.forEach((j, k) => {
       const index = i * n + k;
       joints.push({ name: `${(j.name ?? `j${k}`).toLowerCase()}${i}`, index, type: 'hinge', range: null, qpos0: 0, home: 0, actuator: null });

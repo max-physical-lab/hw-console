@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { baseFromParam } from '../hwc/web/agent.js';
+import { baseFromParam, qFromParam } from '../hwc/web/agent.js';
 
 test('?base= by kind: free (3 or 7 numbers), euler6 (6), fixed takes none', () => {
   assert.deepEqual(baseFromParam('free', '10,20,300'), { p: [10, 20, 300], quat: [1, 0, 0, 0] });
@@ -13,6 +13,12 @@ test('?base= by kind: free (3 or 7 numbers), euler6 (6), fixed takes none', () =
   assert.throws(() => baseFromParam('euler6', '1,2,3'), /euler6 base is 6 numbers/);
   assert.throws(() => baseFromParam('free', '1,2,x'), /base must be numbers, got 1,2,x/);
   assert.throws(() => baseFromParam('fixed', '1,2,3'), /fixed base takes no \?base=/);
+});
+
+test('?q= is numbers (a typo is an error, not a NaN pose)', () => {
+  assert.deepEqual(qFromParam('0.1,-2,3e-1'), [0.1, -2, 0.3]);
+  assert.throws(() => qFromParam('0.1,x'), /q must be numbers, got 0.1,x/);
+  assert.throws(() => qFromParam('1,,2'), /q must be numbers/);
 });
 
 test('node --import node-resolve.mjs resolves hwc/… like the importmap does', () => {
