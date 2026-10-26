@@ -153,7 +153,7 @@ def validate_config(doc: Any) -> list[Problem]:
     if doc.get("schema") != CONFIG and "schema" in doc:
         v.bad("schema", f"is {doc['schema']!r}, this hwc reads {CONFIG!r}", f'"schema": "{CONFIG}"')
     if "id" in doc and not (isinstance(doc["id"], str) and ID.fullmatch(doc["id"])):
-        v.bad("id", f"{doc['id']!r} must match [a-z][a-z0-9_-]* (max 40 chars)", '"id": "openmicroduck"')
+        v.bad("id", f"{doc['id']!r} must match [a-z][a-z0-9_-]* (max 40 chars)", '"id": "microduck"')
     if "assets" in doc:
         v.path("assets", doc["assets"])
     _scenes(v, doc.get("scenes"), "scenes" in doc)
@@ -174,14 +174,14 @@ def validate_config(doc: Any) -> list[Problem]:
     if "scenarios" in doc and isinstance(doc["scenarios"], dict):
         for k, f in doc["scenarios"].items():
             if not (isinstance(f, str) and CALLABLE.fullmatch(f)):
-                v.bad(f"scenarios.{k}", f"{f!r} must be 'module.path:function'", f'"{k}": "openmicroduck.scenarios:{k}"')
+                v.bad(f"scenarios.{k}", f"{f!r} must be 'module.path:function'", f'"{k}": "duck_sim.scenarios:{k}"')
     elif "scenarios" in doc:
-        v.bad("scenarios", f"must be an object name -> 'module:function', got {_kind(doc['scenarios'])}", '"scenarios": {"stand": "openmicroduck.scenarios:stand"}')
+        v.bad("scenarios", f"must be an object name -> 'module:function', got {_kind(doc['scenarios'])}", '"scenarios": {"stand": "duck_sim.scenarios:stand"}')
     if "tol" in doc:
         v.path("tol", doc["tol"], ".json")
-    if "parity" in doc and v.obj("parity", doc["parity"], ("traj",), ("traj",), '"parity": {"traj": "openmicroduck.identity:main"}'):
+    if "parity" in doc and v.obj("parity", doc["parity"], ("traj",), ("traj",), '"parity": {"traj": "duck_sim.identity:main"}'):
         if not (isinstance(doc["parity"].get("traj"), str) and CALLABLE.fullmatch(doc["parity"]["traj"])):
-            v.bad("parity.traj", f"{doc['parity'].get('traj')!r} must be 'module.path:function'", '"traj": "openmicroduck.identity:main"')
+            v.bad("parity.traj", f"{doc['parity'].get('traj')!r} must be 'module.path:function'", '"traj": "duck_sim.identity:main"')
     return v.out
 
 
