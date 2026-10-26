@@ -81,3 +81,13 @@ test('a leg whose joint count disagrees with bodies is refused with the numbers'
   const bad = { ...rig, legs: [{ ...rig.legs[0], joints: rig.legs[0].joints.slice(0, 2) }] };
   assert.throws(() => fromRigV1(bad), /rig v1: leg 0 has 2 joints, bodies lists 3 \(crank, rod, mount\)/);
 });
+
+test('the robot id: rig_v1 unless the consumer names it (its runs and hello say which robot), memoised per rig and id', () => {
+  assert.equal(fromRigV1(rig).id, 'rig_v1');
+  assert.equal(asRobot(rig).id, 'rig_v1');
+  const named = asRobot(rig, 'my-robot');
+  assert.equal(named.id, 'my-robot');
+  assert.equal(asRobot(rig, 'my-robot'), named);
+  assert.notEqual(named, fromRigV1(rig));
+  assert.equal(fromRigV1(rig), fromRigV1(rig));
+});
