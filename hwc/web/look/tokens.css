@@ -122,7 +122,7 @@
   /* 3D stage */
   --stage-disc: #8f9aa6;        /* pedestal under the machine */
   --stage-shadow: 0.22;         /* contact shadow opacity */
-  --stage-grid: #7d8894;        /* the endless ground's grid lines (a walking robot) */
+  --stage-grid: #5d6975;        /* the endless ground's grid lines (a walking robot) */
   --stage-ghost: #9ccdf2;       /* target-pose ghost */
   --stage-sky: #e6e7e3;         /* what the camera under the cover sees above the model */
   /* collision heat map (control/heat.js, where the distances of the stops
@@ -169,7 +169,7 @@
     --pill-on-ink: #1d1e21;
     --stage-disc: #3b424b;
     --stage-shadow: 0.45;
-    --stage-grid: #565f6a;
+    --stage-grid: #7b8794;
     --stage-ghost: #8fc3ea;
     --stage-sky: #2b2d31;
     --sys: rgba(54, 56, 63, 0.8);
@@ -212,7 +212,7 @@
   --pill-on-ink: #1d1e21;
   --stage-disc: #3b424b;
   --stage-shadow: 0.45;
-  --stage-grid: #565f6a;
+  --stage-grid: #7b8794;
   --stage-ghost: #8fc3ea;
   --stage-sky: #2b2d31;
   --sys: rgba(54, 56, 63, 0.8);

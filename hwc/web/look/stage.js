@@ -169,6 +169,7 @@ export function createStage(renderer, scene, tier = 'high') {
     disc.material.envMapIntensity = ENV;
     gridTexture = new THREE.CanvasTexture(document.createElement('canvas'));
     gridTexture.wrapS = gridTexture.wrapT = THREE.RepeatWrapping;
+    gridTexture.anisotropy = 8; // a floor seen at a grazing angle keeps its lines
     gridTexture.repeat.set((2 * GROUND_R) / GRID_CELL, (2 * GROUND_R) / GRID_CELL);
     gridTexture.colorSpace = THREE.SRGBColorSpace;
     disc.material.map = gridTexture;
@@ -198,8 +199,8 @@ export function createStage(renderer, scene, tier = 'high') {
     g.fillStyle = token('--stage-disc');
     g.fillRect(0, 0, n, n);
     g.fillStyle = token('--stage-grid');
-    g.fillRect(0, 0, n, 2);
-    g.fillRect(0, 0, 2, n);
+    g.fillRect(0, 0, n, 4);
+    g.fillRect(0, 0, 4, n);
     gridTexture.needsUpdate = true;
   }
 
