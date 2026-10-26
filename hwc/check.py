@@ -30,7 +30,8 @@ class Report:
                 "placeholders": self.placeholders, "summary": self.summary}
 
 
-def check_project(project: Project) -> Report:
+def check_project(project: Project, assets: bool = True) -> Report:
+    """`assets=False` skips the built-assets state: `hwc build` must not fail because of the file it is about to replace."""
     r = Report()
     structures: dict[str, mjmodel.Structure] = {}
     for name, path in project.scenes.items():
@@ -48,7 +49,8 @@ def check_project(project: Project) -> Report:
         _home(r, project, default)
     _specs(r, project)
     r.summary["scenes"] = {n: {"props": s.props} for n, s in structures.items()}
-    _assets(r, project)
+    if assets:
+        _assets(r, project)
     r.summary.update(id=project.id, base=project.base["kind"], rate=project.rate, actuators=project.actuators["kind"])
     return r
 
@@ -138,6 +140,6 @@ def _assets(r: Report, project: Project) -> None:
     r.summary["assets"] = state
     r.errors += problems
     if state == "missing":
-        r.warnings.append(Problem("assets", f"{project.robot_json.relative_to(project.root)} does not exist yet", "run `hwc build` (arrives in hw-console phase 2; not in this version)"))
+        r.warnings.append(Problem("assets", f"{project.robot_json.relative_to(project.root)} does not exist yet", "run `hwc build`"))
     elif state == "stale":
         r.warnings.append(Problem("assets", "robot.json was built from different sources than the project now has", "run `hwc build`"))
