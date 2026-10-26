@@ -15,7 +15,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MAX_LINES = 300
 FORBIDDEN = re.compile(r"\b(stewart|crank|plate)\b|\bleg_", re.IGNORECASE)
-INPUT_API = re.compile(r"addEventListener|\bonclick\b|\bonpointer|\bonkey|OrbitControls|<button|<input|<select|IK\b|inverseKin", re.IGNORECASE)
+MARKUP = ("OrbitControls", "<button", "<input", "<select", "<textarea")
+INPUT_EVENT = r"(?:click|dblclick|contextmenu|wheel|input|(?:pointer|mouse|touch|key|drag)\w*)"
+LISTENER = re.compile(rf"""addEventListener\(\s*['"]{INPUT_EVENT}['"]""")
+HANDLER = re.compile(rf"""(?:\.|\s)on{INPUT_EVENT}\s*=""")  # el.onclick = f, <b onclick="...">
+IK_NAMES = re.compile(r"inverseKin|solveIK|\bikSolve|\bik\(", re.IGNORECASE)
 
 
 def tracked(*suffixes: str) -> list[str]:
@@ -33,7 +37,7 @@ def test_files_are_at_most_300_lines():
 def test_no_robot_words_in_hwc():
     """hwc/, schema/ and the docs of the contract carry no Stewart vocabulary: tests and fixtures may."""
     hits = {}
-    for f in tracked(".py", ".js", ".json", ".md"):
+    for f in tracked(".py", ".js", ".mjs", ".css", ".json", ".md"):
         if f.startswith(("tests/", "node_modules/", ".github/")) or f in ("package-lock.json", "uv.lock", "CLAUDE.md", "AGENTS.md"):
             continue
         for n, line in enumerate((ROOT / f).read_text().splitlines(), 1):
@@ -50,12 +54,43 @@ def test_no_path_sources_in_pyproject():
     assert not paths, f"path sources do not belong on main: {paths}"
 
 
+def takes_input(text: str, *, any_listener: bool) -> list[str]:
+    """What in the text takes input. any_listener: any addEventListener counts (the agent page has no use for one);
+    else only one for an input event (a shared module listens for resize, webglcontextrestored, storage)."""
+    found = [w for w in MARKUP if w in text]
+    if "addEventListener" in text and (any_listener or LISTENER.search(text)):
+        found.append("addEventListener")
+    if HANDLER.search(text):
+        found.append("on<event>=")
+    return found
+
+
+def test_input_detector_sees_input():
+    """The detector itself, so the tests below cannot pass by finding nothing."""
+    assert takes_input("new OrbitControls(camera, el)", any_listener=False) == ["OrbitControls"]
+    assert takes_input('<input type="range">', any_listener=False) == ["<input"]
+    assert takes_input('el.addEventListener("pointerdown", f)', any_listener=False) == ["addEventListener"]
+    assert takes_input("el.onclick = f", any_listener=False) == ["on<event>="]
+    assert takes_input("window.addEventListener('resize', f)", any_listener=True) == ["addEventListener"]
+    assert takes_input("window.addEventListener('resize', f)", any_listener=False) == []
+    assert IK_NAMES.search("const q = inverseKin(pose)") and not IK_NAMES.search("no IK in the page: the host sends the joints")
+
+
 def test_agent_page_is_read_only():
-    """hwc/web/agent.js and the shared modules draw what they are told: no input handlers, no controls, no IK."""
+    """hwc/web/agent.js takes no input at all; the shared modules it draws with (shared/, look/) handle no input
+    event either (they listen for resize, theme and storage changes): the operator and replay pages do, in their own
+    directories. No page runs IK."""
     web = ROOT / "hwc" / "web"
-    files = [p for p in web.rglob("*") if p.suffix in (".js", ".html")] if web.is_dir() else []
-    bad = {str(p.relative_to(ROOT)): m.group(0) for p in files if "control" not in p.relative_to(web).parts and p.name != "player.js" and (m := INPUT_API.search(p.read_text()))}
-    assert not bad, f"input handling or IK in the read-only agent/shared modules: {bad}"
+    assert (web / "agent.js").is_file(), "the agent page moved: update this test"
+    found = takes_input((web / "agent.js").read_text(), any_listener=True)
+    assert not found, f"hwc/web/agent.js takes input ({found}): the agent page stays read-only, UI goes to an operator page"
+    shared = [p for p in web.rglob("*.js") if p.name != "agent.js" and not {"control", "operator", "replay"} & set(p.relative_to(web).parts)]
+    assert {"boot.js", "viewer.js", "parts.js", "robot.js", "fk.js"} <= {p.name for p in shared}
+    bad = {str(p.relative_to(ROOT)): found for p in shared if (found := takes_input(p.read_text(), any_listener=False))}
+    assert not bad, f"input handling in modules shared with the agent page: {bad}"
+    ik = {str(p.relative_to(ROOT)): m.group(0) for p in web.rglob("*.js") if (m := IK_NAMES.search(p.read_text()))}
+    assert not ik, f"IK in a page module (the host solves, the page composes the FK): {ik}"
+    assert not list((web / "shared" / "kin").glob("*ik*")), "an IK module in shared/kin/: pages run no IK"
 
 
 def test_generated_files_are_not_tracked():

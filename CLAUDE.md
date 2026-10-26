@@ -36,8 +36,8 @@
 
 ## 檔案地圖
 
-`hwc/project.py` hwc.json 載入與手寫驗證 · `hwc/schemas.py` schema 載入、`Problem` · `hwc/robot.py` robot.json 雜湊與交叉檢查 · `hwc/wire.py` hello／frame 編碼與 `check` · `hwc/mjmodel.py` 讀 MJCF（import mujoco 處之一） · `hwc/check.py`、`home.py`、`source.py` · `hwc/cli.py` · `hwc/tol.py`（tol.json：`agree` = \|a−b\| ≤ max(rel·\|b\|, floor)）· `hwc/parity.py` · `hwc/stamp.py`（`stamp(inputs, code_roots)` = 輸入內容 + AST import closure + hwc 套件自身雜湊；`check(path, expected)` 比產物的 `"stamp"`）· `hwc/mj.py`（`Scene`：wire 順序 qpos/qvel 位址、free base 讀值、`frame()`、`snapshot/restore`；與 mjmodel 同為需 import mujoco 處） · `tests/fixtures/{arm2,biped_lite}` 玩具機器人 · `tests/toy_robot.py` 測試用的 robot.json 產生器（**不是**importer）· `tests/golden/` 凍結的 wire／robot 範例，node 測試用 ajv 驗同一份 schema。
+`hwc/project.py` hwc.json 載入與手寫驗證 · `hwc/schemas.py` schema 載入、`Problem` · `hwc/robot.py` robot.json 雜湊與交叉檢查 · `hwc/wire.py` hello／frame 編碼與 `check` · `hwc/mjmodel.py` 讀 MJCF（import mujoco 處之一） · `hwc/check.py`、`home.py`、`source.py` · `hwc/cli.py` · `hwc/tol.py`（tol.json：`agree` = \|a−b\| ≤ max(rel·\|b\|, floor)）· `hwc/parity.py` · `hwc/stamp.py`（`stamp(inputs, code_roots)` = 輸入內容 + AST import closure + hwc 套件自身雜湊；`check(path, expected)` 比產物的 `"stamp"`）· `hwc/mj.py`（`Scene`：wire 順序 qpos/qvel 位址、free base 讀值、`frame()`、`snapshot/restore`；與 mjmodel 同為需 import mujoco 處） · `tests/fixtures/{arm2,biped_lite}` 玩具機器人 · `tests/toy_robot.py` 測試用的 robot.json 產生器（**不是**importer）· `tests/golden/` 凍結的 wire／robot 範例，node 測試用 ajv 驗同一份 schema。`hwc/serve.py` 掛載 `hwc/web/` · `hwc/web/{shared,look,agent.js}` 瀏覽器模組（`shared/kin/fk.js` 樹狀 FK、`rigv1.js` 舊 rig 轉接、`robot.js` 把 body 綁到 mesh、`boot.js`、`look/stage.js` 含無盡地面）· `hwc/web/node-resolve.mjs` node 的 `hwc/` 解析 hook · `tests/test_web_fk.py` JS FK 對 MuJoCo。
 
 ## 路線（尚未做）
 
-viewer＋FK（`hwc/web/`）→ importer `hwc build`（MJCF → glb＋robot.json）→ serve／wire 伺服端 → run／replay。（`tol`、`parity`、`stamp`、`mj` 已做，phase 5。）細節在 stewart-platform-2-0 的 hw-console 設計備忘。
+（viewer＋FK、`hwc.serve.mount`、`hwc path` 已做：`hwc/web/`。）importer `hwc build`（MJCF → glb＋robot.json）→ serve／wire 伺服端 → run／replay。（`tol`、`parity`、`stamp`、`mj` 已做，phase 5。）細節在 stewart-platform-2-0 的 hw-console 設計備忘。

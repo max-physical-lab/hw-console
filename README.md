@@ -61,6 +61,24 @@ hwc parity diff a.json b.json [--json]           # exit 1, names the first diffe
 
 Exit code 0 = ok, 1 = problems, 2 = bad usage. With `--json` stdout is one object: `{"ok", "errors": [{"where", "message", "fix"}], "warnings", "placeholders", "summary"}`.
 
+## Browser modules (`hwc/web/`, package data)
+
+`shared/` (viewer, parts, batch, boot, render, theme, `kin/` FK), `look/` (design tokens, components, stage), `agent.js` (the read-only agent page: `?q=`, `?base=`, `view`, `iso`, `follow`, `eye`; `window.twin`).
+No bundler: the consumer's HTML names three.js and hwc in its importmap, and mounts the files.
+
+```python
+from hwc import serve
+serve.mount(app, "/hwc/")          # hwc/web/ at /hwc/, Cache-Control: no-cache
+```
+```html
+<script type="importmap">{ "imports": { "three": "…/three.module.js", "three/addons/": "…/jsm/", "hwc/": "/hwc/" } }</script>
+<link rel="stylesheet" href="/hwc/look/tokens.css">
+<script type="module">import { startAgent } from 'hwc/agent.js'; startAgent();</script>   <!-- #status element for the readout -->
+```
+
+FK is one function over `robot.json` `kin.bodies` + `q` + `base` (`shared/kin/fk.js`, `q − qpos0`, bases `fixed | free {p, quat} | euler6 {pose}`); a legacy v1 `rig.json` is read through `shared/kin/rigv1.js` (`fromRigV1`). A walker gets an endless grid ground (`ground: 'endless'`, default for a free base) and a follow camera (`viewer.follow(true)`; `viewer.track(p)` is fed by `attachRobot`).
+Node and tsc see the same modules: `uv run hwc path web` (a tsc `paths` target) and `node --import "$(uv run hwc path resolver)" --test …` (maps `hwc/…`).
+
 ## Develop
 
 ```
