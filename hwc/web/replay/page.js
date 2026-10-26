@@ -1,0 +1,143 @@
+// The replay page: recorded runs (hwc.run/1, hwc/run.py; the consumer serves them at <runs>index.json and <runs><name>.json)
+// played back on the robot. The robot is drawn from the run's q and base by the tree FK, nothing is solved here (no IK in
+// a page); what a run carries beyond that (`extra`) is the consumer's layer: startReplay hands it every blended frame.
+// This is an operator-class page (a picker, a transport, an orbit camera); the read-only page is agent.js.
+//
+// The page's HTML has: #left (a .stack inside it gets the transport card), #right, #bottom (docks the model is centred
+// between), #loading (removed once the list is in), #sys-status (a failure stays there), optionally #theme (a button).
+// startReplay({ ...boot options, ...options }) -> ctx (boot's context plus { player, orbit, ui, open, fail }):
+//   boot       a consumer's own boot around hwc's (its context is what the hooks get)      ui         a toolkit (ui.js)
+//   runs       the directory of run files (default ./runs/)       speeds, speed   the speed menu and its first choice
+//   rerecord   how to record again: the sentence an old file is refused with            themeKey   the stored light/dark key
+//   interp     {extra name: 'lin' | 'quat' | 'step'} (player.js)
+//   setup(ctx)        before the transport card (build the consumer's own panels; ctx.player exists)
+//   controls(ctx) -> [nodes]  appended to the transport card        ready(ctx)   after the layout, before the first run
+//   onLoad(run, ctx) -> string?  a run is chosen and valid (a returned sentence joins the status)
+//   onFrame(state, run, ctx)     after q/base are drawn at every change (player.js: t, i, q, base, extra, ended)
+import { boot as hwcBoot } from '../shared/boot.js';
+import { getTheme, initTheme, setTheme, setThemeKey } from '../shared/theme.js';
+import { centerBetweenDocks, orbit } from '../operator/camera.js';
+import { makePlayer } from './player.js';
+import { runProblem } from './run.js';
+import * as defaultUi from './ui.js';
+
+async function json(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+  return r.json();
+}
+const put = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+
+export async function startReplay({ boot: bootWith = hwcBoot, ui = defaultUi, runs = './runs/', speeds = [0.1, 0.25, 0.5, 1], speed = 0.25,
+  rerecord = null, themeKey = undefined, interp = {}, setup = (..._a) => {}, controls = (..._a) => [], ready = (..._a) => {},
+  onLoad = (..._a) => undefined, onFrame = (..._a) => {}, ...bootOptions } = {}) {
+  const [left, right, bottom] = ['left', 'right', 'bottom'].map((id) => document.getElementById(id));
+  const loading = document.getElementById('loading'), sys = document.getElementById('sys-status');
+
+  // the look: the stored choice before the page is drawn; the Dark button shows the look in effect
+  const themeBtn = document.getElementById('theme');
+  const paintTheme = () => {
+    const dark = getTheme() === 'dark';
+    themeBtn?.classList.toggle('primary', dark);
+    themeBtn?.setAttribute('aria-pressed', String(dark));
+  };
+  themeBtn?.addEventListener('click', () => { setTheme(getTheme() === 'dark' ? 'light' : 'dark'); paintTheme(); });
+  if (themeKey) setThemeKey(themeKey);
+  initTheme(paintTheme);
+
+  // a failure stays on the page (the status line, persistent); the startup overlay goes at the first one
+  const fail = (text) => { loading?.remove(); if (sys) { sys.textContent = text; sys.hidden = false; } };
+  const clearFail = () => { if (sys) { sys.textContent = ''; sys.hidden = true; } };
+
+  const app = await bootWith(document.body, null, { coalesce: true, ...bootOptions });
+  const { v, drawn, robot } = app;
+  let list = [], listed = true;
+  try { list = await json(`${runs}index.json`); } catch (e) { listed = false; fail(`run list: ${e.message}`); }
+  loading?.remove();
+
+  let run = /** @type {any} */ (null), latest = 0; // latest: the newest pick (an answer to an older one is dropped)
+  const cache = new Map(); // name -> the run read (a Map entry: the file, or the reason it cannot be played)
+  const read = async (name) => {
+    if (!cache.has(name)) {
+      cache.set(name, json(`${runs}${encodeURIComponent(name)}.json`).then((r) => ({ run: r, problem: runProblem(r, robot, { rerecord }) }),
+        (e) => { cache.delete(name); throw e; })); // a read that failed is asked again on the next pick
+    }
+    return cache.get(name);
+  };
+
+  const player = makePlayer((s) => {
+    drawn.place(s.q, s.base);
+    time.set(+s.t.toFixed(3));
+    sync(); // the play label follows the player: on play and pause, and on each frame it reports (its end too)
+    onFrame(s, run, ctx);
+  }, { interp });
+  const play = ui.button('Play', () => { if (player.playing()) player.pause(); else player.play(); sync(); }, true);
+  const sync = () => put(play, player.playing() ? 'Pause' : 'Play');
+  const restart = ui.button('Restart', () => { player.seek(0); player.play(); sync(); });
+  const time = ui.slider({ label: 't', unit: 's', min: 0, max: 1, step: 0.005, value: 0, onInput: (s) => { player.pause(); player.seek(s); sync(); } });
+  const ctx = { ...app, player, ui, orbit: null, open: null, fail };
+
+  ctx.orbit = orbit(v);
+  setup(ctx);
+
+  // ---- the transport card ----
+  const status = ui.note();
+  const usable = new Map(await Promise.all(list.map(async (r) => {
+    try { return [r.name, (await read(r.name)).problem]; } catch { return [r.name, undefined]; } // null: playable; a sentence: why not; undefined: did not read (stays enabled)
+  })));
+  const want = new URLSearchParams(location.search).get('run');
+  const first = list.find((r) => usable.get(r.name) === null) ?? list.find((r) => usable.get(r.name) === undefined);
+  const start = list.some((r) => r.name === want) ? want : (first?.name ?? '');
+  const pick = ui.select('run', list.map((r) => [r.name, r.label]), start, (name) => open(name));
+  for (const o of pick.root.querySelectorAll('option')) {
+    if (usable.get(o.value)) { o.disabled = true; o.title = usable.get(o.value); }
+  }
+  const menu = ui.select('speed', speeds.map((k) => [k, `${k}×`]), String(speed), (k) => player.speed(+k));
+  left?.querySelector('.stack')?.append(ui.card('Recorded run', pick.root, ui.buttons(play, restart), time.root, menu.root, ...controls(ctx), status.root));
+  centerBetweenDocks(v, left, right, bottom);
+  ready(ctx);
+
+  async function open(name) {
+    if (!name) return;
+    const mine = ++latest;
+    player.pause();
+    sync();
+    status.set('loading…');
+    let got;
+    try {
+      got = await read(name);
+    } catch (e) {
+      if (mine !== latest) return; // a later pick has the say
+      fail(`${name}: ${e.message}`);
+      status.set(`${name} did not load`, 'bad');
+      pick.set(run ? run.name : ''); // the run still shown, or none
+      return;
+    }
+    if (mine !== latest) return;
+    if (got.problem) { // refused, and why: the run still shown stays
+      status.set(`${name} cannot be replayed: ${got.problem}`, 'bad');
+      pick.set(run ? run.name : '');
+      return;
+    }
+    clearFail();
+    run = got.run;
+    const more = onLoad(run, ctx);
+    time.span(0, run.t[run.t.length - 1]);
+    player.load(run);
+    player.speed(+menu.get());
+    status.set(`${run.t.length} samples${more ? ` · ${more}` : ''}`);
+    history.replaceState(null, '', `?run=${encodeURIComponent(name)}`);
+  }
+  ctx.open = open;
+
+  if (!list.length) {
+    status.set(listed ? 'No recorded runs yet.' : 'The run list did not load (see above).', 'bad');
+  } else if (!start) {
+    const why = [...usable.values()].find(Boolean);
+    status.set(`No recorded run can be replayed${why ? `: ${why}` : ''}`, 'bad');
+  } else {
+    await open(start);
+    pick.set(run ? run.name : ''); // none: refused, the status says why
+  }
+  return ctx;
+}

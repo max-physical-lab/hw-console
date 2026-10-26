@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from hwc import parity, schemas, serve, wire
+from hwc import run as runfile
 from hwc.check import Report, assets_state, check_project, spec_placeholders
 from hwc.project import ConfigError, load_project
 from hwc.robot import robot_hash
@@ -138,6 +139,18 @@ def cmd_build(a: argparse.Namespace) -> int:
     return 0 if r.ok else 1
 
 
+def cmd_run(a: argparse.Namespace) -> int:
+    robot, bad = _load_json(a.robot) if a.robot else (None, [])
+    results = {}
+    for f in a.files:
+        doc, problems = _load_json(f)
+        results[f] = bad or problems or runfile.check(doc, robot)
+    ok = not any(results.values())
+    text = [p.text(f) for f, ps in results.items() for p in ps] + [f"{'OK' if ok else 'FAILED'}: {len(results)} run files{'' if robot else ' (no --robot: not checked against a robot)'}"]
+    _emit({"ok": ok, "files": {f: [p.dict() for p in ps] for f, ps in results.items()}}, a.json, text)
+    return 0 if ok else 1
+
+
 def cmd_schema(a: argparse.Namespace) -> int:
     print(json.dumps(schemas.load(a.kind), indent=2))
     return 0
@@ -166,6 +179,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--json", action="store_true", help="one JSON object on stdout")
     p.add_argument("--no-verify", action="store_true", help="skip the FK gate against MuJoCo (it takes about a second)")
     p.set_defaults(fn=cmd_build)
+    p = sub.add_parser("run", help="check hwc.run/1 run files (the replay page's recordings)")
+    p.add_argument("files", nargs="+", metavar="RUN.json")
+    p.add_argument("--robot", metavar="ROBOT.json", help="also check each run is of this robot: id, hash, scene, joints, base")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_run)
     p = sub.add_parser("schema", help="print an hwc/1 JSON Schema")
     p.add_argument("kind", choices=schemas.KINDS)
     p.set_defaults(fn=cmd_schema)
