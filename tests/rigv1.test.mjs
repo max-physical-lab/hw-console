@@ -76,3 +76,8 @@ test('rigidSets keeps the legacy grouping: static, the platform, each chain body
   assert.deepEqual(sets[1], { key: 'base', ids: ['pl-0'] });
   assert.deepEqual(sets.find((s) => s.key === 'mimic_1').ids, ['g1-0']);
 });
+
+test('a leg whose joint count disagrees with bodies is refused with the numbers', () => {
+  const bad = { ...rig, legs: [{ ...rig.legs[0], joints: rig.legs[0].joints.slice(0, 2) }] };
+  assert.throws(() => fromRigV1(bad), /rig v1: leg 0 has 2 joints, bodies lists 3 \(crank, rod, mount\)/);
+});
