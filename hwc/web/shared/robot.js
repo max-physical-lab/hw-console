@@ -28,7 +28,7 @@ export function attachRobot(viewer, byId, robot, { scene = 'default' } = {}) {
       if (!m) throw new Error(`robot part missing from model: ${id}`);
       put(m, T);
     }
-    viewer.track(followPoint(state.delta, viewer.stage.centre().toArray()));
+    if (state.delta) viewer.track(followPoint(state.delta, viewer.stage.centre().toArray())); // (a state without a base: placed parts only)
     viewer.moved(); // shadows follow
     viewer.render();
   }

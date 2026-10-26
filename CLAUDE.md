@@ -23,6 +23,8 @@
 11. **數據說話**：閘門是數值（容差、餘量、雜湊），結論附量測值；不確定就說不確定。
 12. repo 是 private；lane 機器用 `gh auth setup-git` 憑證。
 
+> `tests/` 刻意沒有 `__init__.py`（`test_tests_is_a_namespace_package`）：消費者以 path source editable 安裝 hwc 時，repo 根會進 sys.path，regular package 的 `tests` 會蓋掉消費者自己的 namespace `tests`。
+
 ## 指令
 
 | 指令 | 用途 |

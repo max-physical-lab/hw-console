@@ -5,9 +5,10 @@
 //   ?base=…               free: x,y,z (mm) or x,y,z,w,qx,qy,qz; euler6: x,y,z (mm),roll,pitch,yaw (deg)
 //   &view=az,el,dist[,x,y,z]   camera (deg, deg, mm, target mm)      &iso=<pattern>  show only those parts
 //   &follow               the camera follows the robot (a walker)    &eye  look through the robot's camera, if it has one
-// A page for one robot is this module plus its own pieces: startAgent({ ...boot options, setup, extend }), where
-// extend(ctx) adds to the scene stage (boot.js) and setup(ctx, params) places the first picture (it may set more
-// of window.twin) before iso/view/eye are applied. window.twin.ready turns true when the URL's view is set up.
+// A page for one robot is this module plus its own pieces: startAgent({ ...boot options, setup, extend, boot }).
+// extend(ctx) adds to boot's scene stage (boot.js); `boot` is a consumer's own boot around hwc's (its context is
+// what setup gets); setup(ctx, params) places the first picture (it may set more of window.twin) before
+// iso/view/eye are applied. window.twin.ready turns true when the URL's view is set up.
 import { boot } from './shared/boot.js';
 
 const nums = (s) => s.split(',').map(Number);
@@ -27,8 +28,8 @@ export function baseFromParam(kind, text) {
   throw new Error(`a fixed base takes no ?base=`);
 }
 
-export async function startAgent({ status = document.getElementById('status'), home = true, setup = async (..._a) => {}, ...bootOptions } = {}) {
-  const ctx = await boot(document.body, status, bootOptions);
+export async function startAgent({ status = document.getElementById('status'), home = true, setup = async (..._a) => {}, boot: bootWith = boot, ...bootOptions } = {}) {
+  const ctx = await bootWith(document.body, status, bootOptions); // a consumer's own boot wraps hwc's and returns its context plus more
   const { v, parts, kin, drawn, robot, raw, catalog } = ctx;
   const show = (text) => { if (status) status.textContent = text; };
 

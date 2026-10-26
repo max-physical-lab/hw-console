@@ -29,7 +29,7 @@ export function fromRigV1(rig) {
   rig.legs.forEach((g, i) => {
     g.joints.forEach((j, k) => {
       const index = i * n + k;
-      joints.push({ name: `${j.name.toLowerCase()}${i}`, index, type: 'hinge', range: null, qpos0: 0, home: 0, actuator: null });
+      joints.push({ name: `${(j.name ?? `j${k}`).toLowerCase()}${i}`, index, type: 'hinge', range: null, qpos0: 0, home: 0, actuator: null });
       const first = k === 0;
       const body = { name: `${rig.bodies[k]}_${i}`, parent: first ? -1 : bodies.length - 1,
         joint: { index, point: j.point, dir: j.dir }, ids: [...g.bodies[rig.bodies[k]]] };

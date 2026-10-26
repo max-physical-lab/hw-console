@@ -97,3 +97,10 @@ def test_generated_files_are_not_tracked():
     out = subprocess.run(["git", "ls-files", "--cached"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.splitlines()
     gen = [f for f in out if "/assets/" in f or f.endswith(("model.glb", "catalog.json"))]
     assert not gen, f"generated files must not be committed: {gen}"
+
+
+def test_tests_is_a_namespace_package():
+    """An editable install of hwc (a consumer developing against a path source) puts this repo's root on sys.path. A
+    regular `tests` package here would shadow the consumer's own (a namespace package: `import tests.built` found
+    ours, not its), so tests/ has no __init__.py: both are namespace portions and the consumer's, first on the path, wins."""
+    assert not (ROOT / "tests" / "__init__.py").exists(), "tests/__init__.py breaks every consumer that installs hwc editable"
