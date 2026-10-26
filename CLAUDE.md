@@ -30,13 +30,14 @@
 | `uv run hwc check [DIR] [--json] [--hello F --frame F]` | 驗 hwc.json、MJCF 場景、home 檔、specs、已建資產；可選驗 wire 訊息檔 |
 | `uv run hwc status [DIR] [--json]` | id、base、scenes、資產 missing/fresh/stale/invalid、雜湊 |
 | `uv run hwc schema robot\|wire\|run` | 印 schema |
+| `uv run hwc parity record -o a.json [--arg k=v]`／`parity diff a.json b.json [--json]` | 跑 hwc.json `parity.traj`，存 `{key: sha256}`；diff 非零退出並點名第一個不同的 key（config 不同只警告） |
 | `npm run lint` | ruff + tsc + basedpyright |
 | `uv run pytest`／`node --test tests/*.test.mjs` | Python／Node 測試 |
 
 ## 檔案地圖
 
-`hwc/project.py` hwc.json 載入與手寫驗證 · `hwc/schemas.py` schema 載入、`Problem` · `hwc/robot.py` robot.json 雜湊與交叉檢查 · `hwc/wire.py` hello／frame 編碼與 `check` · `hwc/mjmodel.py` 讀 MJCF（唯一 import mujoco 處） · `hwc/check.py`、`home.py`、`source.py` · `hwc/cli.py` · `tests/fixtures/{arm2,biped_lite}` 玩具機器人 · `tests/toy_robot.py` 測試用的 robot.json 產生器（**不是**importer）· `tests/golden/` 凍結的 wire／robot 範例，node 測試用 ajv 驗同一份 schema。
+`hwc/project.py` hwc.json 載入與手寫驗證 · `hwc/schemas.py` schema 載入、`Problem` · `hwc/robot.py` robot.json 雜湊與交叉檢查 · `hwc/wire.py` hello／frame 編碼與 `check` · `hwc/mjmodel.py` 讀 MJCF（import mujoco 處之一） · `hwc/check.py`、`home.py`、`source.py` · `hwc/cli.py` · `hwc/tol.py`（tol.json：`agree` = \|a−b\| ≤ max(rel·\|b\|, floor)）· `hwc/parity.py` · `hwc/stamp.py`（`stamp(inputs, code_roots)` = 輸入內容 + AST import closure + hwc 套件自身雜湊；`check(path, expected)` 比產物的 `"stamp"`）· `hwc/mj.py`（`Scene`：wire 順序 qpos/qvel 位址、free base 讀值、`frame()`、`snapshot/restore`；與 mjmodel 同為需 import mujoco 處） · `tests/fixtures/{arm2,biped_lite}` 玩具機器人 · `tests/toy_robot.py` 測試用的 robot.json 產生器（**不是**importer）· `tests/golden/` 凍結的 wire／robot 範例，node 測試用 ajv 驗同一份 schema。
 
 ## 路線（尚未做）
 
-viewer＋FK（`hwc/web/`）→ importer `hwc build`（MJCF → glb＋robot.json）→ serve／wire 伺服端 → run／replay → `hwc.tol`、`parity`、`stamp`。細節在 stewart-platform-2-0 的 hw-console 設計備忘。
+viewer＋FK（`hwc/web/`）→ importer `hwc build`（MJCF → glb＋robot.json）→ serve／wire 伺服端 → run／replay。（`tol`、`parity`、`stamp`、`mj` 已做，phase 5。）細節在 stewart-platform-2-0 的 hw-console 設計備忘。

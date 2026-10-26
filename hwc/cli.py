@@ -6,14 +6,15 @@ import argparse
 import json
 import sys
 from importlib.metadata import version
+from pathlib import Path
 from typing import Any
 
-from hwc import schemas, wire
-from hwc.check import Report, assets_state, check_project
+from hwc import parity, schemas, wire
+from hwc.check import Report, assets_state, check_project, spec_placeholders
 from hwc.project import ConfigError, load_project
 from hwc.robot import robot_hash
 from hwc.schemas import Problem
-from hwc.source import source_hash
+from hwc.source import newer_than, source_hash
 
 
 def _emit(doc: dict[str, Any], as_json: bool, text: list[str]) -> None:
@@ -80,9 +81,42 @@ def cmd_status(a: argparse.Namespace) -> int:
     doc = {"ok": not problems, "id": project.id, "root": str(project.root), "hwc": version("hwc"), "base": project.base["kind"],
            "scenes": list(project.scenes), "assets": state, "source_hash": source_hash(project),
            "robot_hash": robot_hash(robot) if robot and not problems else None,
-           "n_joints": len(robot["joints"]) if robot and not problems else None, "errors": [p.dict() for p in problems]}
-    _emit(doc, a.json, [f"{k}: {v}" for k, v in doc.items() if k != "errors"] + [p.text() for p in problems])
+           "n_joints": len(robot["joints"]) if robot and not problems else None,
+           "newer_sources": newer_than(project, project.robot_json) if state == "stale" else [], "placeholders": spec_placeholders(project),
+           "errors": [p.dict() for p in problems]}
+    text = [f"{k}: {v}" for k, v in doc.items() if k not in ("errors", "newer_sources", "placeholders")]
+    text += [f"newer than robot.json: {f}" for f in doc["newer_sources"]]
+    text += [f"placeholder  {p['spec']} ({p['file']}): {', '.join(p['items'])}" for p in doc["placeholders"]]
+    _emit(doc, a.json, text + [p.text() for p in problems])
     return 0 if not problems else 1
+
+
+def _args(pairs: list[str]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for p in pairs:
+        k, eq, v = p.partition("=")
+        if not eq or not k:
+            raise ConfigError("--arg", [Problem(p, "must be KEY=VALUE", "--arg n=24 --arg planner=tick")])
+        try:
+            out[k] = json.loads(v)
+        except json.JSONDecodeError:
+            out[k] = v
+    return out
+
+
+def cmd_parity(a: argparse.Namespace) -> int:
+    try:
+        if a.action == "record":
+            doc = parity.record_project(load_project(a.project), _args(a.arg))
+            Path(a.o).parent.mkdir(parents=True, exist_ok=True)
+            Path(a.o).write_text(json.dumps(doc, indent=1) + "\n")
+            print(f"{len(doc['hashes'])} keys -> {a.o}")
+            return 0
+        r = parity.diff(parity.load(a.a), parity.load(a.b))
+    except ConfigError as e:
+        return _fail(e, getattr(a, "json", False))
+    _emit(r.dict(), a.json, parity.text(r, a.a, a.b))
+    return 0 if r.same else 1
 
 
 def cmd_schema(a: argparse.Namespace) -> int:
@@ -105,6 +139,17 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("schema", help="print an hwc/1 JSON Schema")
     p.add_argument("kind", choices=schemas.KINDS)
     p.set_defaults(fn=cmd_schema)
+    p = sub.add_parser("parity", help="record per-key hashes of the consumer's parity.traj, or diff two records")
+    ps = p.add_subparsers(dest="action", required=True)
+    q = ps.add_parser("record", help="run parity.traj (hwc.json) and store {key: sha256}")
+    q.add_argument("-o", required=True, metavar="FILE")
+    q.add_argument("--project", metavar="DIR", help="project directory or hwc.json (default: the current directory)")
+    q.add_argument("--arg", action="append", default=[], metavar="K=V", help="keyword argument for parity.traj (JSON value or string), recorded in the file")
+    q = ps.add_parser("diff", help="exit 1 and name the first differing key")
+    q.add_argument("a")
+    q.add_argument("b")
+    q.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_parity)
     a = ap.parse_args(argv)
     return a.fn(a)
 

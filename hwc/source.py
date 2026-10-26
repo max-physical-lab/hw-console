@@ -50,3 +50,22 @@ def source_hash(project: Project) -> str:
     doc = {"scenes": {k: v.relative_to(project.root).as_posix() for k, v in project.scenes.items()},
            "files": dict(sorted(files.items())), "base": project.base, "joints": project.joints}
     return hashlib.sha256(json.dumps(doc, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def newer_than(project: Project, built: Path) -> list[str]:
+    """The source files (as `source_hash` reads them) modified after `built` was written, relative to the project:
+    the cheap answer to "what made this build stale". Empty when the file times agree, e.g. a fresh checkout or copy."""
+    t = built.stat().st_mtime_ns
+    files = {p for scene in project.scenes.values() for p in _safe_refs(scene)} | ({project.home} if project.home else set())
+    return sorted(_rel(p, project) for p in files if p.is_file() and p.stat().st_mtime_ns > t)
+
+
+def _safe_refs(scene: Path) -> list[Path]:
+    try:
+        return referenced_files(scene)
+    except (ET.ParseError, OSError):
+        return [scene]
+
+
+def _rel(p: Path, project: Project) -> str:
+    return p.resolve().relative_to(project.root).as_posix() if p.resolve().is_relative_to(project.root) else str(p)
