@@ -1,0 +1,42 @@
+# hw-console (`hwc`) — Agent 守則
+
+> `AGENTS.md` → 本檔（symlink）。細節在 [`README.md`](README.md)；契約本體是 `hwc/schema/*.schema.json`。
+
+## 身分
+
+多個 MuJoCo 機器人共用的一套工具：契約（hwc.json、robot.json、wire、run）、檢查器、CLI；之後加 viewer、serve、importer、gates。**是工具箱，不是框架**：沒有 generator、scaffolding、plug-in discovery、base class registry。拿不定主意就取小的。
+
+使用者：stewart-platform-2-0（研究專案，`~/project/stewart-platform-2-0`）、OpenMicroDuck。機器人資產（MJCF、mesh、hwc.json、home 檔）一律放在**消費者**的 repo，hw-console 只有 `tests/fixtures/` 的玩具機器人。
+
+## 鐵律
+
+1. **Python 一律 `uv run`／`uv add`**，禁用 `python`/`python3`；Node 只跑 ESM 測試、tsc、靜態檔。
+2. **每個 .py/.js/.mjs ≤ 300 行**（`tests/test_repo_rules.py` 強制），超過就拆模組。
+3. **耗時操作背景跑**（> ~10 s）。
+4. **每次 commit 立刻 `git push`**。推之前跑：`npm run lint`（ruff + tsc + basedpyright）、`uv run pytest`、`node --test tests/*.test.mjs`，全綠才推。
+5. **hwc/1 契約已凍結**：`hwc/schema/*.schema.json` 只能**加法**（新的選填欄位／新的 well-known type）；改名、刪欄、改單位、收緊 = hwc/2，要兩個消費者一起遷。改 schema 時同步改 `hwc/wire.py`／`robot.py` 與 golden（`HWC_UPDATE=1 uv run pytest`，看 diff 才 commit）。
+6. **單位**：wire 與 robot.json 是 mm／rad／s，四元數 `[w,x,y,z]`；物理端留 SI；轉換只在 `hwc.wire` 與 `hwc build`。
+7. **agent 頁唯讀**（`hwc/web/agent.js` 與它共用的模組）：不加按鈕、滑桿、OrbitControls、事件處理器；**頁面不跑 IK**，只依主機送來的關節向量組 FK；操作 UI 只放在 operator／replay 頁。`tests/test_repo_rules.py` 掃它。
+8. **生成物不准手改**：`<assets>/`（robot.json、model.glb、catalog.json）只由 `hwc build` 寫；golden 只由 `HWC_UPDATE=1` 寫。
+9. **hwc 內不出現特定機器人的詞**（stewart／crank／plate／leg_），repo-rule 測試掃；**pyproject 在 main 不准有 path source**（消費者以 git rev 釘 hwc，lane 機器抓不到 `../hw-console`）。
+10. **錯誤訊息是介面**：每個檢查錯誤必須指出欄位（`kin.bodies[3].parent`）、實際值、與一個修法範例；回傳 `Problem(where, message, fix)`，不丟裸 assert／KeyError 給使用者。
+11. **數據說話**：閘門是數值（容差、餘量、雜湊），結論附量測值；不確定就說不確定。
+12. repo 是 private；lane 機器用 `gh auth setup-git` 憑證。
+
+## 指令
+
+| 指令 | 用途 |
+|---|---|
+| `uv run hwc check [DIR] [--json] [--hello F --frame F]` | 驗 hwc.json、MJCF 場景、home 檔、specs、已建資產；可選驗 wire 訊息檔 |
+| `uv run hwc status [DIR] [--json]` | id、base、scenes、資產 missing/fresh/stale/invalid、雜湊 |
+| `uv run hwc schema robot\|wire\|run` | 印 schema |
+| `npm run lint` | ruff + tsc + basedpyright |
+| `uv run pytest`／`node --test tests/*.test.mjs` | Python／Node 測試 |
+
+## 檔案地圖
+
+`hwc/project.py` hwc.json 載入與手寫驗證 · `hwc/schemas.py` schema 載入、`Problem` · `hwc/robot.py` robot.json 雜湊與交叉檢查 · `hwc/wire.py` hello／frame 編碼與 `check` · `hwc/mjmodel.py` 讀 MJCF（唯一 import mujoco 處） · `hwc/check.py`、`home.py`、`source.py` · `hwc/cli.py` · `tests/fixtures/{arm2,biped_lite}` 玩具機器人 · `tests/toy_robot.py` 測試用的 robot.json 產生器（**不是**importer）· `tests/golden/` 凍結的 wire／robot 範例，node 測試用 ajv 驗同一份 schema。
+
+## 路線（尚未做）
+
+viewer＋FK（`hwc/web/`）→ importer `hwc build`（MJCF → glb＋robot.json）→ serve／wire 伺服端 → run／replay → `hwc.tol`、`parity`、`stamp`。細節在 stewart-platform-2-0 的 hw-console 設計備忘。

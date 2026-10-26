@@ -1,0 +1,50 @@
+[project]
+name = "hwc"
+version = "0.1.0"
+description = "hw-console: one viewer, wire contract and gate toolset for MuJoCo robots"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "aiohttp>=3.14.5",
+    "jsonschema>=4.23",
+    "mujoco>=3.16,<4",
+    "numpy>=2.5.4",
+]
+
+[project.optional-dependencies]
+importer = ["trimesh>=4.5"]  # phase 2 (`hwc build`: MJCF -> model.glb)
+
+[project.scripts]
+hwc = "hwc.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.8.23,<0.9"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""
+
+[dependency-groups]
+dev = [
+    "basedpyright==1.31.0",
+    "pytest>=9.1.1",
+    "ruff==0.17.1",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+addopts = "-q"
+
+[tool.ruff]
+target-version = "py313"
+extend-exclude = ["node_modules"]
+
+[tool.ruff.lint]
+select = ["E9", "F", "B"]
+
+[tool.basedpyright]
+typeCheckingMode = "basic"
+pythonVersion = "3.13"
+venvPath = "."
+venv = ".venv"
+exclude = ["**/node_modules", "**/__pycache__", "**/.*"]
