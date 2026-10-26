@@ -9,28 +9,24 @@ The consumer's HTML names the prefix in its importmap, next to three.js, which h
     <script type="module">import { startAgent } from 'hwc/agent.js'; startAgent();</script>
 
 Node (tests) and tsc see the same modules: `hwc path web` prints the directory, `hwc path resolver` the file for
-`node --import`. Access control is the consumer's (its middleware sees these requests like any other)."""
+`node --import`. Access control is the consumer's (its middleware sees these requests like any other).
+
+This package imports nothing heavy: `hwc.serve.qos` (a worker process lowering its own priority) must not pay for aiohttp, so
+`mount` imports it when called (hwc/serve/static.py)."""
 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from aiohttp import web
+if TYPE_CHECKING:
+    from aiohttp import web
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 
 
-def _no_cache(prefix: str):
-    async def stamp(request: web.Request, response: web.StreamResponse) -> None:
-        if request.path.startswith(prefix):
-            response.headers["Cache-Control"] = "no-cache"
-
-    return stamp
-
-
 def mount(app: web.Application, prefix: str = "/hwc/") -> None:
     """Serve hwc/web/ at `prefix` (must start and end with /) on `app`."""
-    if not (prefix.startswith("/") and prefix.endswith("/")):
-        raise ValueError(f"mount prefix must start and end with '/', got {prefix!r} (e.g. \"/hwc/\")")
-    app.router.add_static(prefix, WEB, follow_symlinks=False)
-    app.on_response_prepare.append(_no_cache(prefix))
+    from hwc.serve.static import mount as _mount
+
+    _mount(app, prefix)

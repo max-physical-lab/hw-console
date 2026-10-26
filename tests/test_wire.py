@@ -30,6 +30,12 @@ def test_roundtrip_checks_clean(biped):
     assert h["q_home"] == [-0.3, 0.6, -0.3, 0.6] and h["modes"][0] == {"name": "stand", "label": "Stand"}
 
 
+def test_hello_you_may_be_an_integer(biped):
+    project, robot = biped
+    h = wire.hello(robot, rate=project.rate, mode="stand", modes=project.modes, you=7)
+    assert h["you"] == 7 and wire.check_hello(roundtrip(h), robot) == []
+
+
 def test_units_metres_become_mm(biped):
     _, f, _ = parts(biped)
     assert f["base"]["p"] == [10.0, -20.0, 260.0]

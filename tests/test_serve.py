@@ -73,3 +73,9 @@ def test_hwc_path_names_the_directory_and_the_resolver():
     web_dir = run("web")
     assert web_dir == serve.WEB and (web_dir / "agent.js").is_file()
     assert run("resolver") == web_dir / "node-resolve.mjs" and run("resolver").is_file()
+
+
+def test_importing_qos_does_not_import_aiohttp():
+    """A spawned worker imports hwc.serve.qos: the package must not drag aiohttp (~250 ms, ~25 MB) in with it."""
+    code = "import sys, hwc.serve.qos, hwc.serve; assert 'aiohttp' not in sys.modules, 'aiohttp imported'; assert hwc.serve.WEB.is_dir()"
+    subprocess.run([sys.executable, "-c", code], check=True)

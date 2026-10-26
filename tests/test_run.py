@@ -1,0 +1,121 @@
+"""hwc.run/1: made, written, read back and checked against the robot; an old-format file is refused with a fix."""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+
+import pytest
+
+from hwc import cli
+from hwc import run as runfile
+from hwc.project import ConfigError
+from tests import goldens
+
+
+def biped_run(robot, n=4):
+    q0 = [j["home"] for j in robot["joints"]]
+    return runfile.make(
+        robot, name="walk-1", label="Walk, 4 frames", fps=50, t=[round(0.02 * i, 5) for i in range(n)],
+        q=[[round(x + 0.01 * i, 5) for x in q0] for i in range(n)],
+        base=[{"p": [10.0 * i, 0.0, 260.0], "quat": [1.0, 0.0, 0.0, 0.0]} for i in range(n)],
+        meta={"case": {"vx": 0.2}}, extra={"contacts": [[1, 0]] * n, "est": [[None, None]] * n})
+
+
+def where(problems):
+    return {p.where for p in problems}
+
+
+def test_made_run_checks_clean_and_matches_the_golden(biped):
+    _, robot = biped
+    doc = biped_run(robot)
+    assert runfile.check(doc, robot) == [] and runfile.check(doc) == []
+    goldens.match("run_biped_lite.json", doc)
+
+
+def test_arm_has_a_fixed_base_and_no_base_key(arm):
+    _, robot = arm
+    n = 3
+    doc = runfile.make(robot, name="sweep", label="s", fps=10, t=[0, 0.1, 0.2], q=[[0.0] * len(robot["joints"])] * n)
+    assert runfile.check(doc, robot) == []
+    assert "base" in where(runfile.check(doc | {"base": [{"pose": [0] * 6}] * n}, robot))
+
+
+def test_write_read_roundtrip_is_compact_and_lossless(biped, tmp_path):
+    _, robot = biped
+    doc = biped_run(robot)
+    path = runfile.write(tmp_path / "out" / "walk-1.json", doc, robot)
+    text = path.read_text()
+    assert "\n" not in text and ",\"" in text and ", \"" not in text  # no whitespace between tokens
+    assert runfile.read(path, robot) == doc
+
+
+@pytest.mark.parametrize("mutate, expect", [
+    (lambda d: d.update(t=[0, 0.02, 0.02, 0.06]), "t"),
+    (lambda d: d.update(t=[0, 0.02, 0.04]), "q"),
+    (lambda d: d["q"][1].pop(), "q"),
+    (lambda d: d["q"][2].__setitem__(0, None), "q[2][0]"),
+    (lambda d: d.update(base=d["base"][:3]), "base"),
+    (lambda d: d["base"][1].pop("quat"), "base[1]"),
+    (lambda d: d["base"][2].update(quat=[2, 0, 0, 0]), "base[2].quat"),
+    (lambda d: d["extra"].update(contacts=[[1, 0]] * 3), "extra.contacts"),
+    (lambda d: d.update(scene="garden"), "scene"),
+    (lambda d: d.update(robot="other"), "robot"),
+    (lambda d: d.update(robot_hash="0" * 64), "robot_hash"),
+    (lambda d: d.update(typo=1), ""),
+])
+def test_mistakes_name_the_field(biped, mutate, expect):
+    _, robot = biped
+    doc = copy.deepcopy(biped_run(robot))
+    mutate(doc)
+    assert expect in where(runfile.check(doc, robot))
+
+
+def test_euler6_base_wants_a_pose(biped):
+    _, robot = biped
+    robot = copy.deepcopy(robot)
+    robot["kin"]["base"]["kind"] = "euler6"
+    doc = biped_run(robot)
+    assert "base[0]" in where(runfile.check(doc, robot))
+    doc["base"] = [{"pose": [0, 0, 0, 0, 0, 0]}] * 4
+    assert runfile.check(doc, robot) == []
+
+
+def test_old_format_is_refused_with_a_fix(biped, tmp_path):
+    """The files recorded before hwc.run/1 (joints, pose, …): not converted, the message says to record again."""
+    _, robot = biped
+    old = {"name": "golf-flick", "label": "x", "t": [0, 0.005], "pose": [[0] * 6] * 2, "joints": [[[0.0] * 6] * 6] * 2, "ball_pos": [[0] * 3] * 2}
+    (p,) = runfile.check(old, robot)
+    assert p.where == "schema" and "before hwc.run/1" in p.message and "joints, pose" in p.message and "record the run again" in (p.fix or "")
+    (tmp_path / "old.json").write_text(json.dumps(old))
+    with pytest.raises(ConfigError, match="record the run again"):
+        runfile.read(tmp_path / "old.json", robot)
+
+
+def test_nan_is_not_a_recording(biped, tmp_path):
+    _, robot = biped
+    doc = biped_run(robot)
+    doc["extra"]["est"][1] = [float("nan"), 0.0]
+    with pytest.raises(ConfigError, match="NaN or inf"):
+        runfile.write(tmp_path / "bad.json", doc, robot)
+    assert not (tmp_path / "bad.json").exists()
+
+
+def test_index_lists_newest_first(biped, tmp_path):
+    _, robot = biped
+    for i, name in enumerate(("a", "b", "c")):
+        path = runfile.write(tmp_path / f"{name}.json", biped_run(robot) | {"name": name, "label": f"run {name}"}, robot)
+        os.utime(path, (1000 + i, 1000 + i))
+    assert runfile.write_index(tmp_path) == [{"name": n, "label": f"run {n}"} for n in "cba"]
+    assert json.loads((tmp_path / "index.json").read_text()) == runfile.write_index(tmp_path)
+
+
+def test_cli_run_check(biped, tmp_path, capsys):
+    project, robot = biped
+    good = runfile.write(tmp_path / "good.json", biped_run(robot), robot)
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps({"joints": []}))
+    assert cli.main(["run", str(good), "--robot", str(project.robot_json)]) == 0
+    assert cli.main(["run", str(good), str(bad), "--robot", str(project.robot_json)]) == 1
+    assert "before hwc.run/1" in capsys.readouterr().out

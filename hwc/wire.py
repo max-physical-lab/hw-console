@@ -30,7 +30,7 @@ def _label(name: str) -> dict[str, str]:
 
 def hello(robot: Mapping[str, Any], *, rate: Mapping[str, float], mode: str, modes: Sequence[str | Mapping[str, str]],
           scene: str = "default", power: str = "on", paused: bool = False, k: float = 1.0,
-          you: str | None = None, build: str | None = None, **extra: Any) -> dict[str, Any]:
+          you: str | int | None = None, build: str | None = None, **extra: Any) -> dict[str, Any]:
     """The first message on every connect. `robot` is the parsed robot.json; `extra` keys ride along at the top level."""
     msg: dict[str, Any] = {
         "type": "hello", "proto": PROTO, "robot": robot["id"], "robot_hash": robot_hash(dict(robot)), "build": build,

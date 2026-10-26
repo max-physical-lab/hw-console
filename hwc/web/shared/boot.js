@@ -4,7 +4,7 @@
 // operation on top, and each tab owns its scene. `progress` hears the stages as they happen (an operator page's
 // startup bar): download (the files' bytes, fetchbytes.js), parse, scene.
 //
-// Options: assets, the directory the files are in (a URL ending in /); files, the names when they are not hwc
+// Options: robotId, the id a legacy v1 rig is called (kin/rigv1.js; default rig_v1); assets, the directory the files are in (a URL ending in /); files, the names when they are not hwc
 // build's ({catalog, robot, model}); scene, the MJCF scene whose static parts are drawn; ground, 'pedestal' (a
 // disc under a bounded model) or 'endless' (a walker's grid floor; default: endless for a free base); attach(drawn, ctx)
 // -> kin, a consumer's own handle on the drawn robot (`drawn` is attachRobot's; default kin = drawn); extend(ctx),
@@ -21,7 +21,7 @@ const NAMES = { catalog: 'catalog.json', robot: 'robot.json', model: 'model.glb'
 // container: where the canvas goes; status: element a consumer's playback writes its readout into (null: none);
 // coalesce: one render per animation frame (viewer.js; the interactive pages).
 export async function boot(container, status, { coalesce = false, progress = SILENT, assets = './assets/', files = {}, scene = 'default',
-  ground = undefined, attach = (drawn, ..._a) => drawn, extend = (..._a) => ({}) } = {}) {
+  ground = undefined, robotId = undefined, attach = (drawn, ..._a) => drawn, extend = (..._a) => ({}) } = {}) {
   const names = { ...NAMES, ...files };
   const urls = [names.catalog, names.robot, names.model].map((n) => `${assets}${n}`);
   const v = createViewer(container, { coalesce });
@@ -35,7 +35,7 @@ export async function boot(container, status, { coalesce = false, progress = SIL
   progress.begin('parse');
   const meshes = await v.load(glb.buffer);
   const [catalog, raw] = [cat, rigBytes].map(parseJson);
-  const robot = asRobot(raw);
+  const robot = asRobot(raw, robotId);
   progress.end('parse', `${meshes.size} meshes`);
   progress.begin('scene');
   if (robot.views?.home) v.setHome(robot.views.home);

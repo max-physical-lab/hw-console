@@ -82,7 +82,7 @@ def test_hello_frames_and_every_client_message_on_a_toy_robot(biped):
             assert wire.check_frame(still, robot) == []
             t = still["t"]
             await asyncio.sleep(0.3)
-            assert toy(app).scene.data.time == t  # paused: no simulated time passes
+            assert abs(toy(app).scene.data.time - t) < 1e-4  # paused: no simulated time passes (t is the wire's, rounded to 1e-4)
             await ws.send_json({"type": "pause", "on": False})
             await msg(ws, lambda m: m["type"] == "frame" and not m["paused"] and m["t"] > t)
 
