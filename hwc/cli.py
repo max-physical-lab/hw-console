@@ -9,7 +9,7 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
-from hwc import parity, schemas, wire
+from hwc import parity, schemas, serve, wire
 from hwc.check import Report, assets_state, check_project, spec_placeholders
 from hwc.project import ConfigError, load_project
 from hwc.robot import robot_hash
@@ -124,6 +124,12 @@ def cmd_schema(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_path(a: argparse.Namespace) -> int:
+    web = Path(serve.WEB)
+    print({"web": web, "resolver": web / "node-resolve.mjs"}[a.what])
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="hwc", description="hw-console: check a robot project, read its status, print the hwc/1 schemas.")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -139,6 +145,9 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("schema", help="print an hwc/1 JSON Schema")
     p.add_argument("kind", choices=schemas.KINDS)
     p.set_defaults(fn=cmd_schema)
+    p = sub.add_parser("path", help="print where hwc's browser modules are (for tsc's paths, `node --import`)")
+    p.add_argument("what", choices=["web", "resolver"], help="web: the directory importmap \"hwc/\" points at; resolver: the node resolver hook file")
+    p.set_defaults(fn=cmd_path)
     p = sub.add_parser("parity", help="record per-key hashes of the consumer's parity.traj, or diff two records")
     ps = p.add_subparsers(dest="action", required=True)
     q = ps.add_parser("record", help="run parity.traj (hwc.json) and store {key: sha256}")

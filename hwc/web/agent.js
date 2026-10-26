@@ -1,0 +1,76 @@
+// The agent page: window.twin for an operator that is not a person (an agent with a browser tool), and a URL that
+// sets the picture up. Read-only by design: no input handlers, no controls, no IK; the page draws the joint vector
+// and base it is told. Drive it via window.twin.* or URL params:
+//   ?q=a,b,c,…            joint vector, rad, in robot.json joints order (omitted: every joint at its home)
+//   ?base=…               free: x,y,z (mm) or x,y,z,w,qx,qy,qz; euler6: x,y,z (mm),roll,pitch,yaw (deg)
+//   &view=az,el,dist[,x,y,z]   camera (deg, deg, mm, target mm)      &iso=<pattern>  show only those parts
+//   &follow               the camera follows the robot (a walker)    &eye  look through the robot's camera, if it has one
+// A page for one robot is this module plus its own pieces: startAgent({ ...boot options, setup, extend }), where
+// extend(ctx) adds to the scene stage (boot.js) and setup(ctx, params) places the first picture (it may set more
+// of window.twin) before iso/view/eye are applied. window.twin.ready turns true when the URL's view is set up.
+import { boot } from './shared/boot.js';
+
+const nums = (s) => s.split(',').map(Number);
+
+// ?base= as the base value fk.js takes, for the robot's base kind
+export function baseFromParam(kind, text) {
+  const v = nums(text);
+  if (!v.every(Number.isFinite)) throw new Error(`base must be numbers, got ${text}`);
+  if (kind === 'euler6') {
+    if (v.length !== 6) throw new Error(`euler6 base is 6 numbers [x,y,z mm, roll,pitch,yaw deg], got ${v.length}`);
+    return { pose: v };
+  }
+  if (kind === 'free') {
+    if (v.length !== 3 && v.length !== 7) throw new Error(`free base is x,y,z (mm) or x,y,z,w,qx,qy,qz, got ${v.length} numbers`);
+    return { p: v.slice(0, 3), quat: v.length === 7 ? v.slice(3) : [1, 0, 0, 0] };
+  }
+  throw new Error(`a fixed base takes no ?base=`);
+}
+
+export async function startAgent({ status = document.getElementById('status'), home = true, setup = async (..._a) => {}, ...bootOptions } = {}) {
+  const ctx = await boot(document.body, status, bootOptions);
+  const { v, parts, kin, drawn, robot, raw, catalog } = ctx;
+  const show = (text) => { if (status) status.textContent = text; };
+
+  // q and base as last drawn; setQ / setBase change one and keep the other
+  let q = null, base;
+  const place = (nq = q, nb = base) => {
+    if (nq && nq.length !== robot.joints.length) {
+      throw new Error(`q has ${nq.length} values, the robot has ${robot.joints.length} joints (${robot.joints.map((j) => j.name).join(', ')})`);
+    }
+    drawn.place(nq, nb);
+    [q, base] = [nq, nb];
+    show(`${robot.id}  ${robot.joints.length} joints  base ${robot.kin.base.kind}\nq ${(nq ?? robot.joints.map((j) => j.home)).map((x) => x.toFixed(3)).join(' ')}`);
+  };
+  const eye = () => { if (!robot.camera) throw new Error('this robot has no camera (robot.json camera)'); return v.eye(robot.camera); };
+
+  /** @type {any} */ (window).twin = { ...v, ...parts, catalog, robot, raw, kin, place, setQ: (nq) => place(nq, base), setBase: (nb) => place(q, nb),
+    fk: drawn.fk, follow: v.follow, eye, ready: false };
+
+  const params = new URLSearchParams(location.search);
+  const failed = (e) => { show(`${status?.textContent ?? ''}\nERROR: ${e.message}`); };
+  try {
+    const nq = params.get('q') ? nums(params.get('q')) : null;
+    const nb = params.get('base') ? baseFromParam(robot.kin.base.kind, params.get('base')) : undefined;
+    if (home || nq || nb) place(nq, nb);
+    if (params.has('follow')) v.follow(true);
+    await setup(ctx, params);
+  } catch (e) { failed(e); }
+  if (params.get('iso')) parts.isolate(params.get('iso'));
+  if (params.get('view')) {
+    const [az, el, dist, ...at] = nums(params.get('view'));
+    v.view(az, el, dist, at.length === 3 ? at : null);
+  }
+  if (params.has('eye')) { try { eye(); } catch (e) { failed(e); } }
+  /** @type {any} */ (window).twin.ready = true; // the URL's view is set up
+  return ctx;
+}
+
+// the entry of a page that is just this one (a consumer's own page imports startAgent and adds its pieces)
+export function main() {
+  startAgent().catch((e) => {
+    const s = document.getElementById('status');
+    if (s) s.textContent = `ERROR: ${e.message}`;
+    throw e;
+  });
+}
