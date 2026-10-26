@@ -57,8 +57,11 @@
           "description": "git rev of the host, or null"
         },
         "you": {
-          "type": "string",
-          "description": "page id"
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "page id: the server's count of connected pages (an integer from hwc.serve.app), or any string; the page treats it as opaque and compares it with a `to`/targetBy of the same type"
         },
         "rate": {
           "type": "object",

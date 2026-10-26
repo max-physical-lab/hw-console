@@ -17,7 +17,7 @@ from pathlib import Path
 
 from aiohttp import web
 
-WEB = Path(__file__).resolve().parent / "web"
+WEB = Path(__file__).resolve().parent.parent / "web"
 
 
 def _no_cache(prefix: str):
