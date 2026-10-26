@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 MAX_LINES = 300
-FORBIDDEN = re.compile(r"\b(stewart|crank|plate)\b|\bleg_", re.IGNORECASE)
+FORBIDDEN = re.compile(r"\b(stewart|cranks?|plate)\b|plate_top|\bleg_|\bleg\d|--leg", re.IGNORECASE)
 MARKUP = ("OrbitControls", "<button", "<input", "<select", "<textarea")
 INPUT_EVENT = r"(?:click|dblclick|contextmenu|wheel|input|(?:pointer|mouse|touch|key|drag)\w*)"
 LISTENER = re.compile(rf"""addEventListener\(\s*['"]{INPUT_EVENT}['"]""")

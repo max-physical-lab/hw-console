@@ -2,7 +2,8 @@
 
     T(body k) = T_base_delta . screw(J1, q1 - qpos0_1) ... screw(Jk, qk - qpos0_k)
 
-Every joint J is a line (point, dir) in qpos0 world coordinates; a body without a joint rides on its parent.
+Every joint J is a line (point, dir) in qpos0 world coordinates; a body without a joint rides on its parent. A root with
+attach "base" starts from T_base_delta, one with attach "world" from the identity (as web/shared/kin/fk.js).
 The returned matrices act on points expressed in qpos0 world coordinates (mesh vertices in model.glb).
 T_base_delta = T(base pose) . T(base.qpos0)^-1 for a free base, identity for a fixed one. Python/numpy only, no mujoco."""
 
@@ -67,7 +68,7 @@ def fk(robot: dict[str, Any], q: Any, base: np.ndarray | None = None) -> np.ndar
     out = np.empty((len(robot["kin"]["bodies"]), 4, 4))
     delta = base_delta(robot, base)
     for k, body in enumerate(robot["kin"]["bodies"]):
-        T = delta if body["parent"] < 0 else out[body["parent"]]
+        T = out[body["parent"]] if body["parent"] >= 0 else delta if body["attach"] == "base" else np.eye(4)  # a "world" root stays put
         j = body["joint"]
         if j is not None:
             jn = joints[j["index"]]

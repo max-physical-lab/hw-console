@@ -130,9 +130,9 @@ export function createViewer(container, { coalesce = false } = {}) {
     view(home[0], home[1], home[2], home[3]);
   }
 
-  // Look through a pinhole camera (rig.json `camera`: position, dir, up,
-  // fov_v_deg, resolution). Pure pinhole: the acrylic slabs' refraction is
-  // not rendered (see rig.json camera.home_plate_top). view() leaves it.
+  // Look through a pinhole camera (the robot file's `camera`: position, dir, up,
+  // fov_v_deg, resolution). Pure pinhole: the refraction of anything in front of
+  // the lens is not rendered. view() leaves it.
   function eye({ position, dir, up, fov_v_deg: fov, resolution: [w, h] }) {
     lens = { aspect: w / h };
     Object.assign(camera, { fov, near: 0.5 });

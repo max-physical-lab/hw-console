@@ -18,7 +18,7 @@
 6. **單位**：wire 與 robot.json 是 mm／rad／s，四元數 `[w,x,y,z]`；物理端留 SI；轉換只在 `hwc.wire` 與 `hwc build`。
 7. **agent 頁唯讀**（`hwc/web/agent.js` 與它共用的模組）：不加按鈕、滑桿、OrbitControls、事件處理器；**頁面不跑 IK**，只依主機送來的關節向量組 FK；操作 UI 只放在 operator／replay 頁。`tests/test_repo_rules.py` 掃它。
 8. **生成物不准手改**：`<assets>/`（robot.json、model.glb、catalog.json）只由 `hwc build` 寫；golden 只由 `HWC_UPDATE=1` 寫。
-9. **hwc 內不出現特定機器人的詞**（stewart／crank／plate／leg_），repo-rule 測試掃；**pyproject 在 main 不准有 path source**（消費者以 git rev 釘 hwc，lane 機器抓不到 `../hw-console`）。
+9. **hwc 內不出現特定機器人的詞**（stewart／crank(s)／plate／plate_top／leg_／leg<數字>），repo-rule 測試掃；**pyproject 在 main 不准有 path source**（消費者以 git rev 釘 hwc，lane 機器抓不到 `../hw-console`）。
 10. **錯誤訊息是介面**：每個檢查錯誤必須指出欄位（`kin.bodies[3].parent`）、實際值、與一個修法範例；回傳 `Problem(where, message, fix)`，不丟裸 assert／KeyError 給使用者。
 11. **數據說話**：閘門是數值（容差、餘量、雜湊），結論附量測值；不確定就說不確定。
 12. repo 是 private；lane 機器用 `gh auth setup-git` 憑證。
