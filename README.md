@@ -55,6 +55,8 @@ Page to server, defined by hwc: `mode`, `power`, `pause`, `timescale`, `targets`
 hwc check [DIR] [--json] [--hello F --frame F]   # config, MJCF scenes, home, specs, built assets, optional wire files
 hwc status [DIR] [--json]                        # id, base, scenes, assets missing|fresh|stale|invalid, hashes
 hwc schema robot|wire|run                        # print a schema
+hwc parity record -o a.json [--arg k=v]          # hash the consumer's parity.traj, per key
+hwc parity diff a.json b.json [--json]           # exit 1, names the first differing key
 ```
 
 Exit code 0 = ok, 1 = problems, 2 = bad usage. With `--json` stdout is one object: `{"ok", "errors": [{"where", "message", "fix"}], "warnings", "placeholders", "summary"}`.

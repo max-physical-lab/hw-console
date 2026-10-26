@@ -141,3 +141,10 @@ def _assets(r: Report, project: Project) -> None:
         r.warnings.append(Problem("assets", f"{project.robot_json.relative_to(project.root)} does not exist yet", "run `hwc build` (arrives in hw-console phase 2; not in this version)"))
     elif state == "stale":
         r.warnings.append(Problem("assets", "robot.json was built from different sources than the project now has", "run `hwc build`"))
+
+
+def spec_placeholders(project: Project) -> list[dict[str, Any]]:
+    """The specs that still hold placeholder values (never an error), as `hwc check` lists them."""
+    r = Report()
+    _specs(r, project)
+    return r.placeholders

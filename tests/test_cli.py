@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 
 import pytest
 
@@ -72,3 +73,24 @@ def test_unknown_schema_is_a_usage_error(capsys):
     with pytest.raises(SystemExit) as e:
         main(["schema", "config"])
     assert e.value.code == 2
+
+
+def test_status_lists_placeholders_and_the_sources_newer_than_the_build(capsys, arm, biped):
+    project, _ = arm
+    code, out = run(capsys, "status", str(project.root), "--json")
+    doc = json.loads(out)
+    assert doc["assets"] == "fresh" and doc["newer_sources"] == [] and doc["placeholders"] == []
+    xml = project.scenes["default"]
+    xml.write_text(xml.read_text().replace('kp="20"', 'kp="30"'))
+    st = project.robot_json.stat()
+    os.utime(xml, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000_000))  # edited after the build
+    code, out = run(capsys, "status", str(project.root), "--json")
+    doc = json.loads(out)
+    assert doc["assets"] == "stale" and doc["newer_sources"] == ["arm.xml"]
+    code, out = run(capsys, "status", str(project.root))
+    assert "newer than robot.json: arm.xml" in out
+    code, out = run(capsys, "status", str(biped[0].root), "--json")
+    doc = json.loads(out)
+    assert {p["spec"]: p["items"] for p in doc["placeholders"]} == {"actuators": ["torque_limit", "gear_backlash"], "bus": ["node_ids"], "imu": ["mount_rotation"]}
+    code, out = run(capsys, "status", str(biped[0].root))
+    assert "placeholder  bus" in out
