@@ -1,0 +1,11 @@
+{
+  "schema": "hwc.config/1",
+  "id": "zoo",
+  "assets": "assets",
+  "scenes": {"default": "zoo.xml", "yard": "zoo_yard.xml"},
+  "base": {"kind": "free", "body": "root"},
+  "joints": null,
+  "home": "home.json",
+  "rate": {"frame_hz": 60, "ctrl_hz": 50},
+  "actuators": {"kind": "external", "spec": "specs/actuators.json"}
+}

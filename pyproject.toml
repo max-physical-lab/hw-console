@@ -11,9 +11,6 @@ dependencies = [
     "numpy>=2.5.4",
 ]
 
-[project.optional-dependencies]
-importer = ["trimesh>=4.5"]  # phase 2 (`hwc build`: MJCF -> model.glb)
-
 [project.scripts]
 hwc = "hwc.cli:main"
 

@@ -129,3 +129,12 @@ def test_mesh_edit_changes_the_source_hash(tmp_path):
 def test_bad_mjcf_is_one_clear_error(tmp_path):
     r = broken(tmp_path, "arm2", files={"arm.xml": (r"<worldbody>", "<worldbodyy>")})
     assert fields(r)[0] == "scenes.default" and "cannot compile" in r.errors[0].message
+
+
+def test_home_file_may_carry_a_source_note_but_only_a_string(tmp_path):
+    root = copy_fixture("biped_lite", tmp_path / "biped_lite")
+    home = json.loads((root / "home.json").read_text())
+    (root / "home.json").write_text(json.dumps(home | {"source": "bench, 2026-10-01"}))
+    assert check_project(load_project(root)).ok
+    (root / "home.json").write_text(json.dumps(home | {"source": 3}))
+    assert [p.where for p in check_project(load_project(root)).errors] == ["home.json.source"]

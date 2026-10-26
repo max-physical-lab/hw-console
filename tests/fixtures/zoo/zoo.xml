@@ -1,0 +1,8 @@
+<mujoco model="zoo">
+  <include file="zoo_common.xml"/>
+  <worldbody>
+    <geom name="floor" type="plane" size="1 1 0.1" material="m_chk"/>
+    <geom name="pole" type="cylinder" pos="1 0 0.25" size="0.03 0.25" material="m_chk"/>
+    <include file="zoo_robot.xml"/>
+  </worldbody>
+</mujoco>
