@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "hwc.run/1",
+  "title": "hwc.run/1: a recorded run for the replay page, served from /runs/",
+  "description": "Same units as the wire (mm, rad, s). t, q and base have one entry per frame. Consumer arrays go under `extra`, keyed by name, one entry per frame each.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "name", "label", "robot", "robot_hash", "scene", "fps", "t", "q"],
+  "properties": {
+    "schema": {"const": "hwc.run/1"},
+    "name": {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,80}$"},
+    "label": {"type": "string"},
+    "robot": {"type": "string"},
+    "robot_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "scene": {"type": "string"},
+    "fps": {"type": "number", "exclusiveMinimum": 0},
+    "t": {"type": "array", "items": {"type": "number"}, "minItems": 1, "description": "sim s, strictly increasing"},
+    "q": {"type": "array", "minItems": 1, "items": {"type": "array", "items": {"type": "number"}}},
+    "base": {
+      "type": "array",
+      "description": "omit for a fixed base; entries as the wire's frame.base",
+      "items": {
+        "type": "object",
+        "properties": {
+          "p": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+          "quat": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4},
+          "pose": {"type": "array", "items": {"type": "number"}, "minItems": 6, "maxItems": 6}
+        }
+      }
+    },
+    "meta": {"type": "object"},
+    "extra": {"type": "object", "additionalProperties": {"type": "array"}}
+  }
+}

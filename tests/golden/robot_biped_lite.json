@@ -1,0 +1,201 @@
+{
+ "id": "biped_lite",
+ "joints": [
+  {
+   "actuator": null,
+   "home": -0.3,
+   "index": 0,
+   "name": "left_hip",
+   "qpos0": 0.0,
+   "range": [
+    -1.0,
+    1.0
+   ],
+   "type": "hinge"
+  },
+  {
+   "actuator": null,
+   "home": 0.6,
+   "index": 1,
+   "name": "left_knee",
+   "qpos0": 0.0,
+   "range": [
+    0.0,
+    2.0
+   ],
+   "type": "hinge"
+  },
+  {
+   "actuator": null,
+   "home": -0.3,
+   "index": 2,
+   "name": "right_hip",
+   "qpos0": 0.0,
+   "range": [
+    -1.0,
+    1.0
+   ],
+   "type": "hinge"
+  },
+  {
+   "actuator": null,
+   "home": 0.6,
+   "index": 3,
+   "name": "right_knee",
+   "qpos0": 0.0,
+   "range": [
+    0.0,
+    2.0
+   ],
+   "type": "hinge"
+  }
+ ],
+ "kin": {
+  "base": {
+   "body": "pelvis",
+   "home": {
+    "R": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "t": [
+     0.0,
+     0.0,
+     260.0
+    ]
+   },
+   "kind": "free",
+   "qpos0": {
+    "R": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "t": [
+     0.0,
+     0.0,
+     300.0
+    ]
+   }
+  },
+  "bodies": [
+   {
+    "attach": "base",
+    "ids": [
+     "pelvis-0"
+    ],
+    "joint": null,
+    "name": "pelvis",
+    "parent": -1
+   },
+   {
+    "ids": [
+     "left_thigh-0"
+    ],
+    "joint": {
+     "dir": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "index": 0,
+     "point": [
+      0.0,
+      80.0,
+      260.0
+     ]
+    },
+    "name": "left_thigh",
+    "parent": 0
+   },
+   {
+    "ids": [
+     "left_shank-0"
+    ],
+    "joint": {
+     "dir": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "index": 1,
+     "point": [
+      0.0,
+      80.0,
+      140.0
+     ]
+    },
+    "name": "left_shank",
+    "parent": 1
+   },
+   {
+    "ids": [
+     "right_thigh-0"
+    ],
+    "joint": {
+     "dir": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "index": 2,
+     "point": [
+      0.0,
+      -80.0,
+      260.0
+     ]
+    },
+    "name": "right_thigh",
+    "parent": 0
+   },
+   {
+    "ids": [
+     "right_shank-0"
+    ],
+    "joint": {
+     "dir": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "index": 3,
+     "point": [
+      0.0,
+      -80.0,
+      140.0
+     ]
+    },
+    "name": "right_shank",
+    "parent": 3
+   }
+  ]
+ },
+ "scenes": {
+  "default": {
+   "static": [
+    "floor-0"
+   ]
+  },
+  "step": {
+   "static": [
+    "floor-0",
+    "step-0"
+   ]
+  }
+ },
+ "schema": "hwc.robot/1",
+ "source_hash": "2e93f8697817bf64166f76713ac930d0751a82614911080d469fc7157b248102"
+}

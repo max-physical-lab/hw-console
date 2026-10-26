@@ -1,0 +1,5 @@
+{
+  "units": {"joints": "rad", "base.p": "m"},
+  "joints": {"left_hip": -0.3, "left_knee": 0.6, "right_hip": -0.3, "right_knee": 0.6},
+  "base": {"p": [0.0, 0.0, 0.26], "quat": [1.0, 0.0, 0.0, 0.0]}
+}

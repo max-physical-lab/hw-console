@@ -1,0 +1,38 @@
+{
+ "build": null,
+ "joints": [
+  "left_hip",
+  "left_knee",
+  "right_hip",
+  "right_knee"
+ ],
+ "k": 1.0,
+ "mode": "stand",
+ "modes": [
+  {
+   "label": "Stand",
+   "name": "stand"
+  },
+  {
+   "label": "Walk",
+   "name": "walk"
+  }
+ ],
+ "paused": false,
+ "power": "on",
+ "proto": "hwc/1",
+ "q_home": [
+  -0.3,
+  0.6,
+  -0.3,
+  0.6
+ ],
+ "rate": {
+  "ctrl_hz": 50,
+  "frame_hz": 60
+ },
+ "robot": "biped_lite",
+ "robot_hash": "509bf46fc307c23753343e08684e3c60dbcdf241c951932a7c1c51291797192c",
+ "scene": "step",
+ "type": "hello"
+}

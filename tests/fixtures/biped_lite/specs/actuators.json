@@ -1,0 +1,1 @@
+{"kind": "toy_servo", "kp": 20, "kd": 0.5, "torque_limit": null, "placeholders": ["torque_limit", "gear_backlash"]}

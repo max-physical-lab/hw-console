@@ -1,0 +1,13 @@
+{
+  "schema": "hwc.config/1",
+  "id": "biped_lite",
+  "assets": "assets",
+  "scenes": {"default": "biped.xml", "step": "biped_step.xml"},
+  "base": {"kind": "free", "body": "pelvis"},
+  "joints": null,
+  "home": "home.json",
+  "rate": {"frame_hz": 60, "ctrl_hz": 50},
+  "actuators": {"kind": "external", "spec": "specs/actuators.json"},
+  "specs": {"bus": "specs/bus.json", "mcu": "specs/mcu.json", "imu": "specs/imu.json"},
+  "modes": ["stand", "walk"]
+}

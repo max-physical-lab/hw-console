@@ -1,0 +1,95 @@
+{
+ "id": "arm2",
+ "joints": [
+  {
+   "actuator": "shoulder",
+   "home": 0.0,
+   "index": 0,
+   "name": "shoulder",
+   "qpos0": 0.0,
+   "range": [
+    -1.57,
+    1.57
+   ],
+   "type": "hinge"
+  },
+  {
+   "actuator": "elbow",
+   "home": 0.0,
+   "index": 1,
+   "name": "elbow",
+   "qpos0": 0.0,
+   "range": [
+    -2.0,
+    2.0
+   ],
+   "type": "hinge"
+  }
+ ],
+ "kin": {
+  "base": {
+   "body": "base",
+   "kind": "fixed"
+  },
+  "bodies": [
+   {
+    "attach": "base",
+    "ids": [
+     "base-0"
+    ],
+    "joint": null,
+    "name": "base",
+    "parent": -1
+   },
+   {
+    "ids": [
+     "link1-0"
+    ],
+    "joint": {
+     "dir": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "index": 0,
+     "point": [
+      0.0,
+      0.0,
+      100.0
+     ]
+    },
+    "name": "link1",
+    "parent": 0
+   },
+   {
+    "ids": [
+     "link2-0"
+    ],
+    "joint": {
+     "dir": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "index": 1,
+     "point": [
+      0.0,
+      0.0,
+      300.0
+     ]
+    },
+    "name": "link2",
+    "parent": 1
+   }
+  ]
+ },
+ "scenes": {
+  "default": {
+   "static": [
+    "floor-0"
+   ]
+  }
+ },
+ "schema": "hwc.robot/1",
+ "source_hash": "6c085812c544bb2fff6c386a81281e3d2ff252a2de8c1483892f77ed6e7c5be1"
+}

@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "hwc.robot/1",
+  "title": "hwc.robot/1: <assets>/robot.json, written by `hwc build`, never hand-edited",
+  "description": "Units: mm, rad (deg never; euler6 poses are on the wire only). World is Z-up, right-handed. Meshes are in world coordinates at qpos0 with identity node transforms. Quaternions are [w,x,y,z]. FK: T(body k) = T_base_delta . screw(J1,q1-qpos0_1) ... screw(Jk,qk-qpos0_k), every J in qpos0 world coordinates; T_base_delta = T(frame.base) . T(base.qpos0)^-1 for free, poseT(pose, base.center) . base.home for euler6, identity for fixed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "id", "source_hash", "joints", "kin", "scenes"],
+  "properties": {
+    "schema": {"const": "hwc.robot/1"},
+    "id": {"$ref": "#/$defs/id"},
+    "source_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "hwc.project.source_hash: scenes, meshes, textures, home file, base and joints of hwc.json"},
+    "joints": {"type": "array", "description": "wire q order = this array order; index == position", "items": {"$ref": "#/$defs/joint"}},
+    "kin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["base", "bodies"],
+      "properties": {
+        "base": {"$ref": "#/$defs/base"},
+        "bodies": {"type": "array", "description": "topological order (parent index < own index); parent -1 = a root", "items": {"$ref": "#/$defs/body"}},
+        "mimics": {"type": "array", "description": "gear/pulley parts that turn about their own axis at gain x joint `of`", "items": {"$ref": "#/$defs/mimic"}}
+      }
+    },
+    "scenes": {
+      "type": "object",
+      "description": "scene name -> parts that never move in that scene (props, floor); every scene shares the robot body tree",
+      "required": ["default"],
+      "propertyNames": {"pattern": "^[a-z0-9_]{1,40}$"},
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["static"],
+        "properties": {"static": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/partId"}}}
+      }
+    },
+    "views": {
+      "type": "object",
+      "description": "name -> [azimuth deg, elevation deg, distance mm, [x, y, z] mm target]",
+      "additionalProperties": {
+        "type": "array",
+        "prefixItems": [{"type": "number"}, {"type": "number"}, {"type": "number"}, {"$ref": "#/$defs/vec3"}],
+        "minItems": 4,
+        "maxItems": 4
+      }
+    }
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,39}$"},
+    "jointName": {"type": "string", "pattern": "^[a-z0-9_]{1,40}$", "description": "GLTFLoader strips . [ ] : / and spaces from node names; hwc keeps names to [a-z0-9_]"},
+    "partId": {"type": "string", "pattern": "^[A-Za-z0-9_#-]{1,80}$", "description": "<body>-<k>; hierarchical display names live only in catalog.json"},
+    "vec3": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+    "pose": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["R", "t"],
+      "properties": {
+        "R": {"type": "array", "items": {"type": "number"}, "minItems": 9, "maxItems": 9, "description": "row-major 3x3"},
+        "t": {"$ref": "#/$defs/vec3"}
+      }
+    },
+    "joint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "index", "type", "range", "qpos0", "home", "actuator"],
+      "properties": {
+        "name": {"$ref": "#/$defs/jointName"},
+        "index": {"type": "integer", "minimum": 0},
+        "type": {"enum": ["hinge", "slide"]},
+        "range": {"anyOf": [{"type": "null"}, {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}], "description": "rad (hinge) or mm (slide); null = unlimited"},
+        "qpos0": {"type": "number", "description": "the value the meshes were exported at (MJCF qpos0)"},
+        "home": {"type": "number", "description": "from the home file, else qpos0"},
+        "actuator": {"type": ["string", "null"], "description": "MJCF actuator name for mj_position, null for external"}
+      }
+    },
+    "base": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": {"enum": ["fixed", "free", "euler6"]},
+        "body": {"type": "string"},
+        "qpos0": {"$ref": "#/$defs/pose", "description": "base pose the meshes were exported at, mm"},
+        "home": {"$ref": "#/$defs/pose", "description": "base pose of the home file, mm"},
+        "center": {"$ref": "#/$defs/vec3", "description": "euler6: the point the pose rotates about, mm"}
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {"if": {"properties": {"kind": {"const": "free"}}}, "then": {"required": ["body", "qpos0", "home"]}},
+        {"if": {"properties": {"kind": {"const": "euler6"}}}, "then": {"required": ["body", "qpos0", "home", "center"]}}
+      ]
+    },
+    "body": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "parent", "joint", "ids"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "parent": {"type": "integer", "minimum": -1},
+        "attach": {"enum": ["base", "world"], "description": "roots only: moves with the base, or stays in the world"},
+        "joint": {
+          "anyOf": [
+            {"type": "null"},
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["index", "point", "dir"],
+              "properties": {"index": {"type": "integer", "minimum": 0}, "point": {"$ref": "#/$defs/vec3"}, "dir": {"$ref": "#/$defs/vec3"}}
+            }
+          ]
+        },
+        "ids": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/partId"}}
+      },
+      "if": {"properties": {"parent": {"const": -1}}},
+      "then": {"required": ["attach"]},
+      "else": {"not": {"required": ["attach"]}}
+    },
+    "mimic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ids", "point", "dir", "gain", "of"],
+      "properties": {
+        "ids": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/partId"}},
+        "point": {"$ref": "#/$defs/vec3"},
+        "dir": {"$ref": "#/$defs/vec3"},
+        "gain": {"type": "number"},
+        "of": {"type": "integer", "minimum": 0}
+      }
+    }
+  }
+}

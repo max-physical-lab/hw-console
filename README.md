@@ -1,0 +1,71 @@
+# hw-console (`hwc`)
+
+One toolset for robots simulated in MuJoCo that share a browser viewer, a websocket contract and a few numeric gates.
+It is a set of plain JSON files, JSON Schemas, small Python modules and one CLI. There are no generators and no plug-in discovery.
+
+A robot project (yours, in your repo) holds an MJCF, its meshes, a hand-written `hwc.json` and optionally a home-pose file.
+hw-console holds only toy robots (`tests/fixtures/`).
+
+## The contract, `hwc/1`
+
+Frozen in `hwc/schema/`. Additions are allowed; renames, removals and unit changes mean `hwc/2`.
+
+| File | Written by | Schema |
+|---|---|---|
+| `hwc.json` | you | hand validator (`hwc/project.py`), field-exact messages |
+| `<assets>/robot.json` | `hwc build` (never by hand) | `robot.schema.json` |
+| wire messages (websocket text frames) | the host | `wire.schema.json` |
+| run files for replay | the host | `run.schema.json` |
+
+Units: **mm, rad, s**, quaternions `[w,x,y,z]`, Z up. Physics stays in SI; conversion happens in `hwc.wire` and `hwc build` only.
+
+### hwc.json
+
+```json
+{
+  "schema": "hwc.config/1", "id": "biped_lite", "assets": "assets",
+  "scenes": {"default": "biped.xml", "step": "biped_step.xml"},
+  "base": {"kind": "free", "body": "pelvis"},
+  "joints": null,
+  "home": "home.json",
+  "rate": {"frame_hz": 60, "ctrl_hz": 50},
+  "actuators": {"kind": "external", "spec": "specs/actuators.json"},
+  "specs": {"bus": "specs/bus.json", "mcu": "specs/mcu.json", "imu": "specs/imu.json"},
+  "modes": ["stand", "walk"]
+}
+```
+
+- `base.kind`: `fixed`, `free` (one `<freejoint>` on `base.body`) or `euler6`. The robot is `base.body` and its subtree; everything else in the MJCF is a prop.
+- `joints`: `null` = every hinge/slide joint of the robot in MJCF order, or an explicit ordered list. Names match `[a-z0-9_]+`, unique, at most 40 characters. This order is the wire `q` order.
+- `scenes`: named MJCFs, `default` required. The robot body tree must be identical in all of them; props differ and become static parts. `hello` carries `scene`.
+- `actuators`: `{"kind": "mj_position"}` (each joint has a position actuator named like it) or `{"kind": "external", "spec": path}`. Specs (`bus`, `mcu`, `imu`, the external actuator) are opaque to hwc, except that a top-level `placeholders` list in a `.json` spec is reported by `hwc check`.
+- `home`: `{"units": {"joints": "rad", "base.p": "m"}, "joints": {name: rad}, "base": {"p": [m], "quat": [w,x,y,z]}}`. It sets `q_home` and the base home; the MJCF qpos0 stays the frame the meshes are exported in.
+- Optional: `modes`, `scenarios` (`name -> "module:function"`), `tol`, `parity.traj`.
+
+### Wire
+
+Server to page: `hello` on connect (robot, `robot_hash`, `joints`, `q_home`, `scene`, modes, rate) and `frame` at `frame_hz` (`t`, `w`, `q`, `base`, `mode`, `paused`, `k`).
+Page to server, defined by hwc: `mode`, `power`, `pause`, `timescale`, `targets` (`q` as an array in `joints` order or a `{joint: rad}` object), `reset`.
+**Every other `type` is consumer-defined and never rejected.** Extra top-level keys on `hello` and `frame` are consumer payload.
+`hwc.wire.hello/frame` build messages from SI values; `hwc.wire.check(hello, frame, robot)` returns every problem with a field path and a fix.
+
+## CLI
+
+```
+hwc check [DIR] [--json] [--hello F --frame F]   # config, MJCF scenes, home, specs, built assets, optional wire files
+hwc status [DIR] [--json]                        # id, base, scenes, assets missing|fresh|stale|invalid, hashes
+hwc schema robot|wire|run                        # print a schema
+```
+
+Exit code 0 = ok, 1 = problems, 2 = bad usage. With `--json` stdout is one object: `{"ok", "errors": [{"where", "message", "fix"}], "warnings", "placeholders", "summary"}`.
+
+## Develop
+
+```
+uv sync && npm ci
+npm run lint                         # ruff, tsc, basedpyright
+uv run pytest && node --test tests/*.test.mjs
+HWC_UPDATE=1 uv run pytest           # re-record tests/golden/ after an intended contract change; review the diff
+```
+
+Consumers pin hwc by git rev: `[tool.uv.sources] hwc = { git = "https://github.com/max-physical-lab/hw-console", rev = "<sha>" }`. Rules for contributors: `CLAUDE.md`.

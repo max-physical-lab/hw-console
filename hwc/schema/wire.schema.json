@@ -1,0 +1,527 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "hwc/1",
+  "title": "hwc/1 wire: JSON text frames over a websocket (permessage-deflate)",
+  "description": "Units: mm, rad, s; quaternions [w,x,y,z]; euler6 pose deg. Required keys are the minimum: every other key at the top level is consumer payload, untouched, and the generic client ignores it. Dispatch on `type`. hwc defines hello, frame (server->page) and mode, power, pause, timescale, targets, reset, refused, error; any OTHER type is consumer-defined (robot-specific commands, a vx/vy/wz `cmd`, ...) and is passed through to the consumer: this schema never rejects an unknown type.",
+  "$defs": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]{1,40}$"
+    },
+    "vec3": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "hello": {
+      "description": "server -> page, on every connect",
+      "type": "object",
+      "required": [
+        "type",
+        "proto",
+        "robot",
+        "robot_hash",
+        "rate",
+        "joints",
+        "q_home",
+        "scene",
+        "mode",
+        "modes",
+        "power",
+        "paused",
+        "k"
+      ],
+      "properties": {
+        "type": {
+          "const": "hello"
+        },
+        "proto": {
+          "const": "hwc/1"
+        },
+        "robot": {
+          "type": "string"
+        },
+        "robot_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "hwc.robot.robot_hash: sha256 of the canonical JSON of robot.json"
+        },
+        "build": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "git rev of the host, or null"
+        },
+        "you": {
+          "type": "string",
+          "description": "page id"
+        },
+        "rate": {
+          "type": "object",
+          "required": [
+            "frame_hz",
+            "ctrl_hz"
+          ],
+          "properties": {
+            "frame_hz": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "ctrl_hz": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          }
+        },
+        "joints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/name"
+          },
+          "description": "== robot.json joints[].name in order"
+        },
+        "q_home": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "rad (mm for slide), length N"
+        },
+        "scene": {
+          "$ref": "#/$defs/name"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "modes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "label"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "power": {
+          "type": "string"
+        },
+        "paused": {
+          "type": "boolean"
+        },
+        "k": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "timescale"
+        }
+      }
+    },
+    "base": {
+      "description": "free: p mm, quat [w,x,y,z] unit; euler6: pose [x,y,z mm, roll,pitch,yaw deg]; fixed: omit the key",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "p",
+            "quat"
+          ],
+          "properties": {
+            "p": {
+              "$ref": "#/$defs/vec3"
+            },
+            "quat": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 4,
+              "maxItems": 4
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "pose"
+          ],
+          "properties": {
+            "pose": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 6,
+              "maxItems": 6
+            }
+          }
+        }
+      ]
+    },
+    "frame": {
+      "description": "server -> page, frame_hz wall",
+      "type": "object",
+      "required": [
+        "type",
+        "t",
+        "w",
+        "q",
+        "mode",
+        "paused",
+        "k"
+      ],
+      "properties": {
+        "type": {
+          "const": "frame"
+        },
+        "t": {
+          "type": "number",
+          "description": "sim s"
+        },
+        "w": {
+          "type": "number",
+          "description": "host wall s (playout pacing)"
+        },
+        "q": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "N rad, rounded to 1e-5"
+        },
+        "base": {
+          "$ref": "#/$defs/base"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "paused": {
+          "type": "boolean"
+        },
+        "k": {
+          "type": "number"
+        },
+        "rt": {
+          "type": "number",
+          "description": "real-time factor"
+        }
+      }
+    },
+    "mode": {
+      "type": "object",
+      "required": [
+        "type",
+        "mode"
+      ],
+      "properties": {
+        "type": {
+          "const": "mode"
+        },
+        "mode": {
+          "type": "string"
+        }
+      }
+    },
+    "power": {
+      "type": "object",
+      "required": [
+        "type",
+        "action"
+      ],
+      "properties": {
+        "type": {
+          "const": "power"
+        },
+        "action": {
+          "enum": [
+            "enable",
+            "release",
+            "stop",
+            "clear"
+          ]
+        }
+      }
+    },
+    "pause": {
+      "type": "object",
+      "required": [
+        "type",
+        "on"
+      ],
+      "properties": {
+        "type": {
+          "const": "pause"
+        },
+        "on": {
+          "type": "boolean"
+        }
+      }
+    },
+    "timescale": {
+      "type": "object",
+      "required": [
+        "type",
+        "k"
+      ],
+      "properties": {
+        "type": {
+          "const": "timescale"
+        },
+        "k": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "refused": {
+      "description": "server -> sender only",
+      "type": "object",
+      "required": [
+        "type",
+        "re",
+        "message"
+      ],
+      "properties": {
+        "type": {
+          "const": "refused"
+        },
+        "re": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      }
+    },
+    "error": {
+      "type": "object",
+      "required": [
+        "type",
+        "message"
+      ],
+      "properties": {
+        "type": {
+          "const": "error"
+        },
+        "message": {
+          "type": "string"
+        },
+        "fatal": {
+          "type": "boolean"
+        }
+      }
+    },
+    "reset": {
+      "description": "page -> server: back to the home pose, t = 0 (the consumer decides what else resets)",
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "const": "reset"
+        }
+      }
+    },
+    "targets": {
+      "description": "page/client -> server: joint position targets in rad. An array in hello.joints order (length N) or an object joint name -> rad (a partial object leaves the other joints as they are). `hwc.wire.check_targets` checks the length and the names against robot.json.",
+      "type": "object",
+      "required": [
+        "type",
+        "q"
+      ],
+      "properties": {
+        "type": {
+          "const": "targets"
+        },
+        "q": {
+          "type": [
+            "array",
+            "object"
+          ],
+          "items": {
+            "type": "number"
+          },
+          "propertyNames": {
+            "pattern": "^[a-z0-9_]{1,40}$"
+          },
+          "additionalProperties": {
+            "type": "number"
+          }
+        }
+      }
+    }
+  },
+  "type": "object",
+  "required": [
+    "type"
+  ],
+  "properties": {
+    "type": {
+      "type": "string"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "hello"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/hello"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "frame"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/frame"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "mode"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/mode"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "power"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/power"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "pause"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/pause"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "timescale"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/timescale"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "targets"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/targets"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "reset"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/reset"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "refused"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/refused"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "error"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/error"
+      }
+    }
+  ]
+}
