@@ -361,6 +361,23 @@
           }
         }
       }
+    },
+    "scene": {
+      "type": "object",
+      "description": "page -> server: switch to another scene of the same robot (hwc.json scenes); the server answers with a fresh hello carrying the new scene, or refused",
+      "required": [
+        "type",
+        "scene"
+      ],
+      "properties": {
+        "type": {
+          "const": "scene"
+        },
+        "scene": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
     }
   },
   "type": "object",
@@ -491,6 +508,21 @@
       },
       "then": {
         "$ref": "#/$defs/reset"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "scene"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/scene"
       }
     },
     {

@@ -70,7 +70,7 @@ def test_robot_cross_reference_errors(biped, mutate, expect):
 
 
 def test_wire_unknown_types_pass_through():
-    """Stewart commands, OMD's reset/targets, a vx/vy/wz cmd: consumer-defined types are never rejected."""
+    """Stewart commands, duck-sim's reset/targets, a vx/vy/wz cmd: consumer-defined types are never rejected."""
     for msg in ({"type": "cmd", "vx": 0.1}, {"type": "place", "pose": [0] * 6}, {"type": "whatever"}):
         assert schemas.validate("wire", msg) == []
     assert schemas.validate("wire", {"type": "reset"}) == []
@@ -83,6 +83,8 @@ def test_wire_known_types_are_checked():
     assert "mode" in where(schemas.validate("wire", {"type": "mode"}))
     assert "q" in where(schemas.validate("wire", {"type": "targets", "q": "x"}))
     assert schemas.validate("wire", {"type": "targets", "q": {"left_hip": 0.1}}) == []
+    assert schemas.validate("wire", {"type": "scene", "scene": "garden"}) == []
+    assert "scene" in where(schemas.validate("wire", {"type": "scene"}))
 
 
 def test_run_schema():
