@@ -1,0 +1,6 @@
+{
+  "units": {"joints": "rad", "base.p": "m"},
+  "joints": {"arm_yaw": 0.4, "elbow": -0.2, "slide_y": 0.01, "tail_pitch": 0.1, "ref_hinge": 0.6},
+  "base": {"p": [0.1, -0.2, 0.55], "quat": [0.9238795, 0, 0, 0.3826834]},
+  "source": "hand-written for the importer tests"
+}

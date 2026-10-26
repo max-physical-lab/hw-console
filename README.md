@@ -39,7 +39,7 @@ Units: **mm, rad, s**, quaternions `[w,x,y,z]`, Z up. Physics stays in SI; conve
 - `joints`: `null` = every hinge/slide joint of the robot in MJCF order, or an explicit ordered list. Names match `[a-z0-9_]+`, unique, at most 40 characters. This order is the wire `q` order.
 - `scenes`: named MJCFs, `default` required. The robot body tree must be identical in all of them; props differ and become static parts. `hello` carries `scene`.
 - `actuators`: `{"kind": "mj_position"}` (each joint has a position actuator named like it) or `{"kind": "external", "spec": path}`. Specs (`bus`, `mcu`, `imu`, the external actuator) are opaque to hwc, except that a top-level `placeholders` list in a `.json` spec is reported by `hwc check`.
-- `home`: `{"units": {"joints": "rad", "base.p": "m"}, "joints": {name: rad}, "base": {"p": [m], "quat": [w,x,y,z]}}`. It sets `q_home` and the base home; the MJCF qpos0 stays the frame the meshes are exported in.
+- `home`: `{"units": {"joints": "rad", "base.p": "m"}, "joints": {name: rad}, "base": {"p": [m], "quat": [w,x,y,z]}}`. It sets `q_home` and the base home; the MJCF qpos0 stays the frame the meshes are exported in. An optional `source` string says where the numbers come from.
 - Optional: `modes`, `scenarios` (`name -> "module:function"`), `tol`, `parity.traj`.
 
 ### Wire
@@ -53,11 +53,28 @@ Page to server, defined by hwc: `mode`, `power`, `pause`, `timescale`, `targets`
 
 ```
 hwc check [DIR] [--json] [--hello F --frame F]   # config, MJCF scenes, home, specs, built assets, optional wire files
+hwc build [DIR] [--json] [--no-verify]           # MJCF scenes -> <assets>/robot.json, model.glb, catalog.json, provenance.json
 hwc status [DIR] [--json]                        # id, base, scenes, assets missing|fresh|stale|invalid, hashes
 hwc schema robot|wire|run                        # print a schema
 ```
 
 Exit code 0 = ok, 1 = problems, 2 = bad usage. With `--json` stdout is one object: `{"ok", "errors": [{"where", "message", "fix"}], "warnings", "placeholders", "summary"}`.
+
+## `hwc build`
+
+Reads every scene of `hwc.json` through MuJoCo's compiler and writes, into `<assets>`:
+
+- `robot.json` (`hwc.robot/1`): joints in wire order, kinematic bodies (joint line in qpos0 world coordinates, mm), base poses, per-scene static parts.
+- `model.glb`: mm, world coordinates at qpos0, identity node transforms, one node per visible geom (MuJoCo groups 0 to 2), ids `<body>-<k>` (k counts all geoms of the body, so hiding one never renumbers). Props and floors are static parts; a part that differs between scenes gets the id `<scene>#<id>`.
+- `catalog.json` (`hwc.catalog/1`): id -> hierarchical display name (`root/arm/forearm/wedge_b`) and kind.
+- `provenance.json`: source hash, robot hash, per-file sha256, hwc and mujoco versions.
+
+Poses and mesh vertices are MuJoCo's own (`mj_forward` at qpos0), so `pos|quat|euler|axisangle|fromto`, `<compiler angle|eulerseq|meshdir>`, `childclass`, `ref` and mesh `scale` need no re-implementation. Same sources give byte-identical `robot.json` and `model.glb`.
+After writing, the build reads the files back and compares FK (`hwc.kin.fk` on the glb vertices, random joints and base pose) with `mj_forward`; it fails above 1e-6 m.
+
+Material mapping (lossy): rgba -> baseColorFactor (sRGB-coded values converted to linear), `1 - shininess` -> roughness, `reflectance` -> metalness (MJCF 3.3 `roughness`/`metallic` win when set), `2 x specular` -> KHR_materials_specular, 2D textures -> baseColorTexture on primitives (UVs generated; a mesh geom gets the texture's mean colour). A geom `rgba` that differs from MuJoCo's default overrides its material.
+
+Not imported (reported as warnings): hfield and sdf geoms, tendons, equality constraints (joint couplings), flex, skin; ball joints and bodies with two wire joints are errors. Lights and skyboxes are the viewer's business. An endless plane (size 0) becomes a 10 m patch.
 
 ## Develop
 

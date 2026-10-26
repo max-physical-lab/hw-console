@@ -28,6 +28,7 @@
 | 指令 | 用途 |
 |---|---|
 | `uv run hwc check [DIR] [--json] [--hello F --frame F]` | 驗 hwc.json、MJCF 場景、home 檔、specs、已建資產；可選驗 wire 訊息檔 |
+| `uv run hwc build [DIR] [--json] [--no-verify]` | MJCF 場景 → `<assets>/{robot.json, model.glb, catalog.json, provenance.json}`；預設跑 FK 閘門（對 MuJoCo，1e-6 m） |
 | `uv run hwc status [DIR] [--json]` | id、base、scenes、資產 missing/fresh/stale/invalid、雜湊 |
 | `uv run hwc schema robot\|wire\|run` | 印 schema |
 | `npm run lint` | ruff + tsc + basedpyright |
@@ -35,8 +36,8 @@
 
 ## 檔案地圖
 
-`hwc/project.py` hwc.json 載入與手寫驗證 · `hwc/schemas.py` schema 載入、`Problem` · `hwc/robot.py` robot.json 雜湊與交叉檢查 · `hwc/wire.py` hello／frame 編碼與 `check` · `hwc/mjmodel.py` 讀 MJCF（唯一 import mujoco 處） · `hwc/check.py`、`home.py`、`source.py` · `hwc/cli.py` · `tests/fixtures/{arm2,biped_lite}` 玩具機器人 · `tests/toy_robot.py` 測試用的 robot.json 產生器（**不是**importer）· `tests/golden/` 凍結的 wire／robot 範例，node 測試用 ajv 驗同一份 schema。
+`hwc/project.py` hwc.json 載入與手寫驗證 · `hwc/schemas.py` schema 載入、`Problem` · `hwc/robot.py` robot.json 雜湊與交叉檢查 · `hwc/wire.py` hello／frame 編碼與 `check` · `hwc/mjmodel.py` 讀 MJCF 結構 · `hwc/build.py` importer 主流程、`mjscene.py`（geom → 世界座標網格）、`mjkin.py`（關節/本體/基座 → robot.json）、`materials.py`（MJCF 材質 → PBR）、`tessellate.py`（基本幾何）、`glb.py`（確定性 GLB/PNG 寫入）、`kin.py`（參考 FK，不含 mujoco）、`fkgate.py`（讀回 glb+robot.json 對 mujoco 的閘門）；import mujoco 的只有 mjmodel／mjscene／mjkin／materials／build／fkgate · `hwc/check.py`、`home.py`、`source.py` · `hwc/cli.py` · `tests/fixtures/{arm2,biped_lite}` 玩具機器人 · `tests/fixtures/zoo` 特徵動物園（degree＋eulerseq zyx、ref、slide、傾斜軸、childclass、貼圖、雙場景）· `tests/toy_robot.py` 舊測試用的 robot.json 產生器（**不是**importer，真用途走 `hwc build`；`tests/builder.py` 用真 importer 建 fixture）· `tests/golden/` 凍結的 wire／robot 範例，node 測試用 ajv 驗同一份 schema。
 
 ## 路線（尚未做）
 
-viewer＋FK（`hwc/web/`）→ importer `hwc build`（MJCF → glb＋robot.json）→ serve／wire 伺服端 → run／replay → `hwc.tol`、`parity`、`stamp`。細節在 stewart-platform-2-0 的 hw-console 設計備忘。
+viewer＋FK（`hwc/web/`）→ serve／wire 伺服端（importer `hwc build` 已完成） → run／replay → `hwc.tol`、`parity`、`stamp`。細節在 stewart-platform-2-0 的 hw-console 設計備忘。
