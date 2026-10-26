@@ -1,0 +1,50 @@
+// Shared bootstrap for the pages: load model + catalog + robot (hwc build's <assets>/model.glb, catalog.json,
+// robot.json; a legacy v1 rig file is read through the adapter) and assemble viewer, parts and the robot's
+// kinematics. Adds no input handlers: the agent page (read-only) and the operator pages each wire their own
+// operation on top, and each tab owns its scene. `progress` hears the stages as they happen (an operator page's
+// startup bar): download (the files' bytes, fetchbytes.js), parse, scene.
+//
+// Options: assets, the directory the files are in (a URL ending in /); files, the names when they are not hwc
+// build's ({catalog, robot, model}); scene, the MJCF scene whose static parts are drawn; ground, 'pedestal' (a
+// disc under a bounded model) or 'endless' (a walker's grid floor; default: endless for a free base); attach(drawn, ctx)
+// -> kin, a consumer's own handle on the drawn robot (`drawn` is attachRobot's; default kin = drawn); extend(ctx),
+// what the consumer adds to the scene stage (its result is merged into boot's).
+import { createViewer } from './viewer.js';
+import { organize } from './parts.js';
+import { attachRobot } from './robot.js';
+import { asRobot } from './kin/rigv1.js';
+import { fetchBytes, makeTally, parseJson } from './fetchbytes.js';
+
+const SILENT = { begin(..._a) {}, bytes(..._a) {}, end(..._a) {} };
+const NAMES = { catalog: 'catalog.json', robot: 'robot.json', model: 'model.glb' };
+
+// container: where the canvas goes; status: element a consumer's playback writes its readout into (null: none);
+// coalesce: one render per animation frame (viewer.js; the interactive pages).
+export async function boot(container, status, { coalesce = false, progress = SILENT, assets = './assets/', files = {}, scene = 'default',
+  ground = undefined, attach = (drawn, ..._a) => drawn, extend = (..._a) => ({}) } = {}) {
+  const names = { ...NAMES, ...files };
+  const urls = [names.catalog, names.robot, names.model].map((n) => `${assets}${n}`);
+  const v = createViewer(container, { coalesce });
+  progress.begin('download');
+  const tally = makeTally(urls.map((url) => url.split('/').pop()), (loaded, total, done, waiting) =>
+    progress.bytes('download', loaded, total,
+      `${done}/${urls.length} files${waiting.length ? ` · waiting for ${waiting.join(', ')}` : ''}`));
+  const [cat, rigBytes, glb] = await Promise.all(urls.map((url, i) =>
+    fetchBytes(url, tally.part(i)).then((b) => { tally.end(i); return b; })));
+  progress.end('download');
+  progress.begin('parse');
+  const meshes = await v.load(glb.buffer);
+  const [catalog, raw] = [cat, rigBytes].map(parseJson);
+  const robot = asRobot(raw);
+  progress.end('parse', `${meshes.size} meshes`);
+  progress.begin('scene');
+  if (robot.views?.home) v.setHome(robot.views.home);
+  const parts = organize(v, meshes, catalog);
+  v.stage.adopt(parts.root); // shadows, reflections, pedestal fitted to the model
+  if ((ground ?? (robot.kin.base.kind === 'free' ? 'endless' : 'pedestal')) === 'endless') v.stage.endless();
+  const drawn = attachRobot(v, parts.byId, robot, { scene });
+  const kin = attach(drawn, { v, parts, robot, raw });
+  const more = extend({ v, parts, kin, drawn, robot, raw, catalog, status });
+  progress.end('scene');
+  return { v, parts, kin, drawn, robot, raw, catalog, ...more };
+}

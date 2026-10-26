@@ -1,0 +1,23 @@
+// The agent page's URL parameters, and the node resolver hook consumers' node tests use (`hwc path resolver`).
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { test } from 'node:test';
+import { baseFromParam } from '../hwc/web/agent.js';
+
+test('?base= by kind: free (3 or 7 numbers), euler6 (6), fixed takes none', () => {
+  assert.deepEqual(baseFromParam('free', '10,20,300'), { p: [10, 20, 300], quat: [1, 0, 0, 0] });
+  assert.deepEqual(baseFromParam('free', '0,0,300,0.7071,0,0,0.7071'), { p: [0, 0, 300], quat: [0.7071, 0, 0, 0.7071] });
+  assert.deepEqual(baseFromParam('euler6', '1,2,3,4,5,6'), { pose: [1, 2, 3, 4, 5, 6] });
+  assert.throws(() => baseFromParam('free', '1,2'), /free base is x,y,z \(mm\) or x,y,z,w,qx,qy,qz, got 2 numbers/);
+  assert.throws(() => baseFromParam('euler6', '1,2,3'), /euler6 base is 6 numbers/);
+  assert.throws(() => baseFromParam('free', '1,2,x'), /base must be numbers, got 1,2,x/);
+  assert.throws(() => baseFromParam('fixed', '1,2,3'), /fixed base takes no \?base=/);
+});
+
+test('node --import node-resolve.mjs resolves hwc/… like the importmap does', () => {
+  const resolver = fileURLToPath(new URL('../hwc/web/node-resolve.mjs', import.meta.url));
+  const code = "const m = await import('hwc/shared/kin/math.js'); console.log(typeof m.poseT, typeof (await import('three')).Scene);";
+  const out = execFileSync(process.execPath, ['--import', resolver, '--input-type=module', '-e', code], { encoding: 'utf8' });
+  assert.equal(out.trim(), 'function function');
+});
