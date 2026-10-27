@@ -38,5 +38,7 @@ export async function startOperator({ title = document.title, scenes = [], follo
   await setup(ctx, bar, link); // the page's own cards exist before the hello that fills them
   bar.hello(h);
   onHello(h, ctx);
-  return { ctx, bar, link, cam };
+  const page = { ctx, bar, link, cam };
+  /** @type {any} */ (window).operator = page; // for an agent with a browser tool to look at (window.twin's counterpart on this page)
+  return page;
 }
