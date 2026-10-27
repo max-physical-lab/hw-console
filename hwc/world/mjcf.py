@@ -4,7 +4,9 @@
 
 Scene fields: floor=(texture, half size m, reflectance, texrepeat), sky=(top rgb, bottom rgb), materials={name: rgba},
 textures=[names of extra textures, used as material "tex:<name>"], props=[(name, box|cylinder|sphere, pos, size, euler deg, material, collides[, opts])],
-opts: {"mass": kg} makes the prop a free body (a ball to kick, a block to push): a body "<name>" with a free joint "<name>_free", colliding.
+opts: {"mass": kg} makes the prop a free body (a ball to kick, a block to push): a body "<name>" with a free joint "<name>_free", colliding;
+{"solref": "t d"} on a prop sets its contact softness (a damping ratio d > 1 takes the bounce out: a ball that stays in a net);
+{"rolling": mu} gives a prop rolling resistance (condim 6, rolling friction mu in m: a ball stops by itself, decel ~ mu*g/r).
 lights=[{dir, pos, diffuse, specular, shadow}]. Physics: floor and colliding props take `friction` (default 0.8 0.01 0.001); the rest is decor (no contact).
 """
 
@@ -63,7 +65,12 @@ def _parts(sc: dict, friction: str) -> tuple[str, str]:
         mat = "tex_" + mat[4:] if mat.startswith("tex:") else mat
         contact = f'contype="1" conaffinity="1" friction="{friction}"' if collide else 'contype="0" conaffinity="0"'
         geom = f'type="{typ}" size="{_f(size_)}" material="{mat}" {contact}'
-        mass = opts[0].get("mass") if opts else None
+        o = opts[0] if opts else {}
+        mass = o.get("mass")
+        geom += f' solref="{o["solref"]}"' if "solref" in o else ""
+        if "rolling" in o:
+            a, b, _ = (friction.split() + ["0", "0", "0"])[:3]
+            geom = geom.replace(f'friction="{friction}"', f'friction="{a} {b} {o["rolling"]}" condim="6"')
         if mass:  # a free body: the pose is the body's, the geom sits at its origin
             world.append(
                 f'<body name="{name}" pos="{_f(pos)}" euler="{_f(np.radians(e) for e in eul)}"><freejoint name="{name}_free"/>'
