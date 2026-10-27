@@ -1,0 +1,42 @@
+// The operator page for one robot, the common part: the line to the host (link.js), the top bar (bar.js), the robot drawn from the
+// host's frames, an orbit camera that follows a walker. What is the robot's own goes in through the hooks:
+//   startOperator({ title, scenes, follow, view, onHello(h, ctx), onFrame(m, ctx), onMessage(m, ctx), setup(ctx, bar, link), ...boot options })
+// The host is the only controller: this page sends commands ({type: ...}) and draws what comes back. A host that switches scene
+// says a fresh hello; the page reloads then (the scene's static parts are chosen at boot). The scene boots as the first hello says.
+import { boot } from '../shared/boot.js';
+import { makeBar } from './bar.js';
+import { orbit } from './camera.js';
+import { makeLink } from './link.js';
+
+export async function startOperator({ title = document.title, scenes = [], follow = true, view = null, onHello = (..._a) => {}, onFrame = (..._a) => {},
+  onMessage = (..._a) => {}, setup = async (..._a) => {}, status = null, ...bootOptions } = {}) {
+  let ctx = null, bar = null, link = null, first = null, scene = null;
+  const ready = new Promise((resolve) => { first = resolve; });
+  link = makeLink({
+    onHello: (h) => {
+      if (scene !== null && h.scene !== scene) { location.reload(); return; }
+      if (scene === null) { scene = h.scene; first(h); }
+      bar?.hello(h);
+      if (ctx) onHello(h, ctx);
+    },
+    onFrame: (m) => {
+      if (!ctx) return;
+      ctx.drawn.place(m.q, m.base);
+      bar.state(m);
+      onFrame(m, ctx);
+    },
+    onMessage: (m) => { if (m.type === 'refused') bar?.refused(m); else if (ctx) onMessage(m, ctx); },
+    onState: (s) => { if (status) status.textContent = s === 'up' ? 'connected' : 'connecting…'; },
+  });
+  bar = makeBar(document.body, { title, scenes, send: (m) => link.send(m) });
+  const h = await ready;
+  ctx = await boot(document.body, status, { coalesce: true, scene: h.scene, ...bootOptions });
+  const { v } = ctx;
+  const cam = orbit(v);
+  if (view) v.view(...view);
+  if (follow) v.follow(true);
+  bar.hello(h);
+  onHello(h, ctx);
+  await setup(ctx, bar, link);
+  return { ctx, bar, link, cam };
+}
