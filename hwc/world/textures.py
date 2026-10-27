@@ -74,8 +74,19 @@ def studio(rng: Rng) -> np.ndarray:
     return out
 
 
+def pitch(rng: Rng) -> np.ndarray:
+    """Mown grass in stripes with a white centre circle and line (one texture = one 2 m x 2 m field of the pitch)."""
+    g = 0.5 * noise(rng, 2) + 0.3 * noise(rng, 6) + 0.2 * noise(rng, 0.8)
+    yy, xx = np.mgrid[:N, :N] / N
+    stripe = (np.floor(xx * 4) % 2)[..., None]
+    out = (np.array([70, 132, 58]) + stripe * np.array([8, 14, 6])) + g[..., None] * np.array([12, 16, 9])
+    r = np.hypot(xx - 0.5, yy - 0.5)
+    line = (np.abs(r - 0.28) < 0.006) | (np.abs(xx - 0.5) < 0.004)
+    return np.where(line[..., None], np.array([236, 238, 232]), out)
+
+
 RECIPES: dict[str, Callable[[Rng], np.ndarray]] = {
-    f.__name__: f for f in (oak, grass, rug, stone, wood2, terracotta, studio)
+    f.__name__: f for f in (oak, grass, rug, stone, wood2, terracotta, studio, pitch)
 }
 
 

@@ -162,6 +162,30 @@ def cmd_path(a: argparse.Namespace) -> int:
     return 0
 
 
+def world_friction() -> str:
+    from hwc.world.mjcf import FRICTION
+
+    return FRICTION
+
+
+def cmd_world(a: argparse.Namespace) -> int:
+    from hwc import world
+
+    if a.action == "list":
+        for name in world.scene_names():
+            sc = world.SCENES[name]
+            props = [p[0] for p in sc["props"]]
+            print(f"{name:8} floor {sc['floor'][0]:8} props {len(props):2} {', '.join(props[:6])}{' …' if len(props) > 6 else ''}")
+        return 0
+    try:
+        out = world.write_scene(a.scene, a.robot, a.out, friction=a.friction)
+    except KeyError as e:
+        print(f"error: {e.args[0]}", file=sys.stderr)
+        return 1
+    print(f"wrote {out} (+ textures in {out.parent / 'tex'})")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="hwc", description="hw-console: check a robot project, read its status, print the hwc/1 schemas.")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -201,6 +225,15 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("b")
     q.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_parity)
+    p = sub.add_parser("world", help="the scene library: list it, or write a scene MJCF around a robot file")
+    ws = p.add_subparsers(dest="action", required=True)
+    ws.add_parser("list", help="the scenes: floor texture and props")
+    q = ws.add_parser("write", help="SCENE ROBOT.xml OUT.xml: the scene around the robot file (path relative to OUT), textures in OUT's tex/")
+    q.add_argument("scene")
+    q.add_argument("robot")
+    q.add_argument("out")
+    q.add_argument("--friction", default=world_friction(), metavar='"S T R"', help="floor and colliding props' friction (default: %(default)s)")
+    p.set_defaults(fn=cmd_world)
     a = ap.parse_args(argv)
     return a.fn(a)
 

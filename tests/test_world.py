@@ -43,3 +43,14 @@ def test_a_project_can_set_the_floor_friction_and_a_prop_can_be_a_free_body(tmp_
     assert list(model.geom_friction[floor]) == [1, 0.005, 0.0001]
     ball = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "ball")
     assert ball >= 0 and model.body_mass[ball] > 0 and model.nq == 14  # two free joints: the robot's and the ball's
+
+
+def test_world_cli_lists_and_writes(tmp_path, capsys):
+    from hwc.cli import main
+
+    assert main(["world", "list"]) == 0
+    assert "pitch" in capsys.readouterr().out
+    (tmp_path / "bot.xml").write_text('<mujoco><worldbody><body name="b" pos="0 0 1"><freejoint/><geom size="0.05"/></body></worldbody></mujoco>')
+    assert main(["world", "write", "pitch", "bot.xml", str(tmp_path / "s.xml")]) == 0
+    assert mujoco.MjModel.from_xml_path(str(tmp_path / "s.xml")).ngeom >= 9
+    assert main(["world", "write", "nope", "bot.xml", str(tmp_path / "x.xml")]) == 1
