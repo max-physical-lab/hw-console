@@ -142,3 +142,11 @@ def test_cli_build_json_and_exit_codes(tmp_path, capsys):
     edit(root, "biped.xml", r"<freejoint[^>]*/>", "")
     assert main(["build", str(root)]) == 1
     assert "freejoint" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("name", FIXTURES)
+def test_catalog_names_are_unique_across_scenes(tmp_path, name):
+    """The viewer addresses parts by name: a scene's own version of a shared name (id `scene#…`) must not repeat another's."""
+    project, r = built(name, tmp_path, verify=False)
+    names = [p["name"] for p in json.loads((project.assets / "catalog.json").read_text())["parts"].values()]
+    assert len(names) == len(set(names)), sorted(n for n in names if names.count(n) > 1)

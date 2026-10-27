@@ -35,8 +35,8 @@ export async function startOperator({ title = document.title, scenes = [], follo
   const cam = orbit(v);
   if (view) v.view(...view);
   if (follow) v.follow(true);
+  await setup(ctx, bar, link); // the page's own cards exist before the hello that fills them
   bar.hello(h);
   onHello(h, ctx);
-  await setup(ctx, bar, link);
   return { ctx, bar, link, cam };
 }
