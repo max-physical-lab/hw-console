@@ -19,7 +19,7 @@ export function makeBar(parent, { title, send, scenes = [] }) {
   const rates = RATES.map((k) => opt(sim, `${k}×`, () => send({ type: 'timescale', k })));
   const modeSec = section('MODE'), sceneSec = section('SCENE'), powerSec = section('POWER');
   const power = opt(powerSec, 'On', () => send({ type: 'power', power: power.classList.contains('on') ? 'off' : 'on' }));
-  let modeBtns = new Map(), sceneBtns = new Map(), timer = /** @type {any} */ (0);
+  let modeBtns = new Map(), sceneBtns = new Map(), scene = null, timer = /** @type {any} */ (0);
 
   function fill(map, sec, items, type, key) {
     map.forEach((b) => b.remove());
@@ -30,6 +30,7 @@ export function makeBar(parent, { title, send, scenes = [] }) {
   function hello(h) {
     fill(modeBtns, modeSec, h.modes ?? [], 'mode', 'mode');
     fill(sceneBtns, sceneSec, (h.scenes ?? scenes).map((s) => (typeof s === 'string' ? { name: s } : s)), 'scene', 'scene');
+    scene = h.scene ?? null; // frames do not carry the scene: the hello's stands
     state(h);
   }
   function state(m) {
@@ -37,7 +38,7 @@ export function makeBar(parent, { title, send, scenes = [] }) {
     document.body.classList.toggle('sim-paused', !!m.paused);
     rates.forEach((b, i) => b.classList.toggle('on', RATES[i] === m.k));
     modeBtns.forEach((b, n) => b.classList.toggle('on', n === m.mode));
-    sceneBtns.forEach((b, n) => b.classList.toggle('on', n === m.scene));
+    sceneBtns.forEach((b, n) => b.classList.toggle('on', n === (m.scene ?? scene)));
     if (m.power !== undefined) { power.classList.toggle('on', m.power === 'on'); power.textContent = m.power === 'on' ? 'Power on' : 'Power off'; }
   }
   function say(text, ms = 4000) {
