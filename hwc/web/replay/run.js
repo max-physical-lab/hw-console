@@ -1,7 +1,8 @@
 // Is this run file playable on this robot? The page's twin of hwc/run.py `check` (the Python side also checks robot_hash:
 // the page does not hash robot.json, a secure-context-only call and a canonical form it would have to reproduce digit
-// for digit; it checks id, scene, widths and base kind, which is what drawing needs). -> null, or one sentence naming the
-// field, the value and a fix.
+// for digit; it checks id, scene, widths and base kind, which is what drawing needs; a different robot_hash is runWarning's,
+// compared as strings with the hash the build wrote into provenance.json). -> null, or one sentence naming the field, the
+// value and a fix.
 const SCHEMA = 'hwc.run/1';
 const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
 
@@ -31,4 +32,12 @@ export function runProblem(run, robot, { rerecord = null } = {}) {
   const b = (run.base ?? []).findIndex((x) => !key.every((k) => Array.isArray(x?.[k]) && x[k].every(isNum)));
   if (b >= 0) return `"base[${b}]" needs ${key.join(' and ')} (the robot has a ${kind} base)`;
   return null;
+}
+
+// Not a refusal: the run is playable (runProblem is null) but was recorded on another build of the robot, so the motion may not
+// match the model drawn. The hashes are compared as strings: the run's own robot_hash against the build's (shared/boot.js
+// `robotHash`, from provenance.json). -> null, or a sentence. No hash on either side: nothing to compare, no warning.
+export function runWarning(run, robotHash) {
+  if (typeof robotHash !== 'string' || typeof run?.robot_hash !== 'string' || run.robot_hash === robotHash) return null;
+  return `recorded against a different robot build (run ${run.robot_hash.slice(0, 8)}, loaded ${robotHash.slice(0, 8)}): the motion may not match this model; record it again after \`hwc build\``;
 }

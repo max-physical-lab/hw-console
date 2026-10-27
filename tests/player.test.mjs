@@ -111,3 +111,44 @@ test('nothing loaded: seek and play do nothing', () => {
   assert.deepEqual(got, []);
   assert.ok(!p.playing());
 });
+
+test('a null at either end is no value, also for nested arrays and when the other end is not an array', () => {
+  const got = [];
+  const p = makePlayer((s) => got.push(s), { interp: { a: 'lin', b: 'lin', c: 'lin' } });
+  p.load({ t: [0, 1], q: [[0], [1]], extra: { a: [[1, 2], null], b: [null, [1, 2]], c: [[[1, 2], [3, 4]], [null, [5, 6]]] } });
+  p.seek(0.5);
+  const e = got.at(-1).extra;
+  assert.equal(e.a, null); // lerp([1,2], null) used to throw
+  assert.equal(e.b, null);
+  assert.deepEqual(e.c, [null, [4, 5]]);
+});
+
+test('strings, booleans and objects step whatever the declared interp (the default lin gave "aNaN" and 0.5)', () => {
+  const got = [];
+  const p = makePlayer((s) => got.push(s), { interp: { quat_label: 'quat' } });
+  p.load({ t: [0, 1], q: [[0], [1]],
+    extra: { label: ['a', 'b'], flag: [false, true], flags: [[true, 0], [false, 4]], quat_label: ['x', 'y'], obj: [{ k: 1 }, { k: 2 }], n: [0, 10] } });
+  p.seek(0.5);
+  const e = got.at(-1).extra;
+  assert.equal(e.label, 'a');
+  assert.equal(e.flag, false);
+  assert.deepEqual(e.flags, [true, 2]); // per element: the number blends, the boolean steps
+  assert.equal(e.quat_label, 'x');
+  assert.deepEqual(e.obj, { k: 1 });
+  assert.equal(e.n, 5); // numbers still blend by default
+  p.seek(1);
+  assert.equal(got.at(-1).extra.label, 'b');
+});
+
+test('a euler6 pose turns the angles the shorter way round (deg); position and q are plain linear', () => {
+  const got = [];
+  const p = makePlayer((s) => got.push(s));
+  p.load({ t: [0, 1], q: [[3], [-3]], // a revolute joint may pass pi: q is not wrapped
+    base: [{ pose: [0, 0, 100, 10, -170, 179] }, { pose: [10, 20, 200, 30, 170, -179] }] });
+  p.seek(0.5);
+  const s = got.at(-1);
+  close(s.q, [0]);
+  close(s.base.pose, [5, 10, 150, 20, -180, 180]); // yaw 179 -> -179 passes 180 (not 0); pitch -170 -> 170 passes -180
+  p.seek(0.25);
+  close(got.at(-1).base.pose.slice(3), [15, -175, 179.5]);
+});

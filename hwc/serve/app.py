@@ -2,7 +2,7 @@
 
     app = make_app(Config(build=my_build), allow=os.environ.get("MY_ALLOW"), bind=None, prewarm=True)
     app.router.add_get("/api/…", …)       # the consumer's own routes, then its static files (the catch-all last)
-    web.run_app(app, …)
+    run_app(app, host=…, port=…)          # web.run_app with the Config's shutdown timeout (not aiohttp's 60 s, not SHUTDOWN)
 
 What it does (a consumer's server in ~40 lines):
 - /ws: every page sees the same session. It is built when the server starts (`prewarm`) or on the first page, in an
@@ -285,3 +285,11 @@ def make_app(config: Config, *, allow: str | None = None, bind: str | None = Non
     app.router.add_get("/ws", socket)
     serve.mount(app, prefix)
     return app
+
+
+def run_app(app: web.Application, **kwargs: Any) -> None:
+    """aiohttp's web.run_app for an app from make_app, with `shutdown_timeout` = the app's `Config.shutdown` unless given: the
+    pages' handlers end within what the Config says (a launchd ExitTimeOut must be longer). Calling web.run_app directly
+    waits aiohttp's own default, not this."""
+    kwargs.setdefault("shutdown_timeout", app[HUB].config.shutdown)
+    web.run_app(app, **kwargs)

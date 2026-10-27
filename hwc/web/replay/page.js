@@ -1,6 +1,7 @@
 // The replay page: recorded runs (hwc.run/1, hwc/run.py; the consumer serves them at <runs>index.json and <runs><name>.json)
 // played back on the robot. The robot is drawn from the run's q and base by the tree FK, nothing is solved here (no IK in
-// a page); what a run carries beyond that (`extra`) is the consumer's layer: startReplay hands it every blended frame.
+// a page; the index lists each as {name, label} or, for a file hwc.run.write_index could not read, {…, invalid: why}: shown
+// disabled with the reason); what a run carries beyond that (`extra`) is the consumer's layer: startReplay hands it every blended frame.
 // This is an operator-class page (a picker, a transport, an orbit camera); the read-only page is agent.js.
 //
 // The page's HTML has: #left (a .stack inside it gets the transport card), #right, #bottom (docks the model is centred
@@ -14,11 +15,12 @@
 //   controls(ctx) -> [nodes]  appended to the transport card        ready(ctx)   after the layout, before the first run
 //   onLoad(run, ctx) -> string?  a run is chosen and valid (a returned sentence joins the status)
 //   onFrame(state, run, ctx)     after q/base are drawn at every change (player.js: t, i, q, base, extra, ended)
+// A run whose robot_hash is not the build's (boot's robotHash, from provenance.json) plays with a warning in the status line.
 import { boot as hwcBoot } from '../shared/boot.js';
 import { getTheme, initTheme, setTheme, setThemeKey } from '../shared/theme.js';
 import { centerBetweenDocks, orbit } from '../operator/camera.js';
 import { makePlayer } from './player.js';
-import { runProblem } from './run.js';
+import { runProblem, runWarning } from './run.js';
 import * as defaultUi from './ui.js';
 
 async function json(url) {
@@ -50,7 +52,7 @@ export async function startReplay({ boot: bootWith = hwcBoot, ui = defaultUi, ru
   const clearFail = () => { if (sys) { sys.textContent = ''; sys.hidden = true; } };
 
   const app = await bootWith(document.body, null, { coalesce: true, ...bootOptions });
-  const { v, drawn, robot } = app;
+  const { v, drawn, robot, robotHash = null } = app; // robotHash: the build's (a consumer's own boot may not give it: no comparison)
   let list = [], listed = true;
   try { list = await json(`${runs}index.json`); } catch (e) { listed = false; fail(`run list: ${e.message}`); }
   loading?.remove();
@@ -83,6 +85,7 @@ export async function startReplay({ boot: bootWith = hwcBoot, ui = defaultUi, ru
   // ---- the transport card ----
   const status = ui.note();
   const usable = new Map(await Promise.all(list.map(async (r) => {
+    if (r.invalid) return [r.name, `not a run file: ${r.invalid}`]; // hwc.run.write_index found it unreadable: no point asking for it
     try { return [r.name, (await read(r.name)).problem]; } catch { return [r.name, undefined]; } // null: playable; a sentence: why not; undefined: did not read (stays enabled)
   })));
   const want = new URLSearchParams(location.search).get('run');
@@ -125,7 +128,8 @@ export async function startReplay({ boot: bootWith = hwcBoot, ui = defaultUi, ru
     time.span(0, run.t[run.t.length - 1]);
     player.load(run);
     player.speed(+menu.get());
-    status.set(`${run.t.length} samples${more ? ` · ${more}` : ''}`);
+    const warn = runWarning(run, robotHash); // not a refusal: the run plays, the status says it may not match
+    status.set(`${run.t.length} samples${more ? ` · ${more}` : ''}${warn ? ` · ${warn}` : ''}`, warn ? 'warn' : '');
     history.replaceState(null, '', `?run=${encodeURIComponent(name)}`);
   }
   ctx.open = open;
