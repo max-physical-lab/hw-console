@@ -2,6 +2,6 @@
 
 from __future__ import annotations
 
-from . import desk, garden, pitch, studio
+from . import course, desk, garden, pitch, studio
 
-SCENES: dict[str, dict] = {"studio": studio.SCENE, "desk": desk.SCENE, "garden": garden.SCENE, "pitch": pitch.SCENE}
+SCENES: dict[str, dict] = {"studio": studio.SCENE, "desk": desk.SCENE, "garden": garden.SCENE, "pitch": pitch.SCENE, "course": course.SCENE}

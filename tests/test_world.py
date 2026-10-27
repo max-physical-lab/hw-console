@@ -54,3 +54,14 @@ def test_world_cli_lists_and_writes(tmp_path, capsys):
     assert main(["world", "write", "pitch", "bot.xml", str(tmp_path / "s.xml")]) == 0
     assert mujoco.MjModel.from_xml_path(str(tmp_path / "s.xml")).ngeom >= 9
     assert main(["world", "write", "nope", "bot.xml", str(tmp_path / "x.xml")]) == 1
+
+
+def test_prop_builders_place_things_on_the_floor(tmp_path):
+    from hwc.world.library import props as P
+
+    (x, y, z), (hw, _, _) = P.ramp("r", 1.0, 0.0, 0.5, 0.4, 10.0, "m")[0][2], P.ramp("r", 1.0, 0.0, 0.5, 0.4, 10.0, "m")[0][3]
+    assert 1.0 < x < 1.5 and 0 < z < 0.1 and abs(hw - 0.25) < 1e-9  # starts at the floor, rises along +x
+    (cone,) = P.pylons("c", [(0.5, 0.0)], "m", height=0.12)
+    assert abs(cone[2][2] - 0.06) < 1e-9 and cone[6] is True
+    bumps = P.bumps("b", 1.0, 0.0, 3, 0.2, 0.6, 0.01, "m")
+    assert [round(b[2][0], 2) for b in bumps] == [1.0, 1.2, 1.4] and all(b[2][2] + b[3][0] - 0.01 < 1e-9 for b in bumps)  # top of each at 1 cm
