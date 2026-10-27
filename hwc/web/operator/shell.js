@@ -35,6 +35,10 @@ export async function startOperator({ title = document.title, scenes = [], follo
     onState: (s) => { if (status) status.textContent = s === 'up' ? 'connected' : 'connecting…'; },
   });
   bar = makeBar(document.body, { title, scenes, send: (m) => link.send(m) });
+  // the bar wraps to two rows on a narrow window: what sits under it starts at its bottom edge (topbar.css reads --bar-bottom)
+  const fit = () => document.documentElement.style.setProperty('--bar-bottom', `${Math.ceil(bar.root.getBoundingClientRect().bottom)}px`);
+  new ResizeObserver(fit).observe(bar.root);
+  fit();
   const h = await ready;
   ctx = await boot(document.body, status, { coalesce: true, scene: h.scene, ...bootOptions });
   const { v } = ctx;
