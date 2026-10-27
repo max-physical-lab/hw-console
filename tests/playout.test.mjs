@@ -28,12 +28,18 @@ test('held at the ends: before the first frame and past the newest', () => {
   assert.equal(play.at(1000 + 10000).q[0], 9);
 });
 
-test('a burst of frames does not make the picture lurch: the same instant gives the same picture', () => {
-  const calm = makePlayout(), burst = makePlayout();
-  stream(calm);
-  stream(burst, 1000, 50, 10, true);
-  const a = calm.at(1000 + 250), b = burst.at(1000 + 250);
-  assert.ok(Math.abs(a.q[0] - b.q[0]) < 1.01, `${a.q[0]} vs ${b.q[0]}`); // the offset is the quickest frame's: a late burst is still drawn in time
+test('a stream that comes in late bursts is kept behind by about its longest hold-up, and the picture never goes back', () => {
+  const play = makePlayout({ delay: 60 });
+  let last = -Infinity, still = 0, shownCount = 0;
+  const hz = 50;
+  for (let i = 0; i < 200; i++) { // frames 20 ms apart, delivered five at a time when the fifth of them is made (the first waits 80 ms)
+    const w = i / hz;
+    if (i % 5 === 4) for (let k = i - 4; k <= i; k++) play.push(frame(k / hz, k), 1000 + w * 1000);
+    const f = play.at(1000 + w * 1000);
+    if (f && i > 100) { shownCount++; if (f.q[0] < last) assert.fail('the picture went back'); if (f.q[0] === last) still++; last = f.q[0]; }
+  }
+  assert.ok(play.delay() >= 80 && play.delay() <= 140, String(play.delay()));
+  assert.ok(still / shownCount < 0.05, `${still}/${shownCount} display frames stood still`);
 });
 
 test('quaternions blend the short way and props move with the frame', () => {
