@@ -3,8 +3,9 @@
     write_scene("desk", "duck.xml", "models/x/scene_desk.xml")   # also writes the scene's textures to models/x/tex/
 
 Scene fields: floor=(texture, half size m, reflectance, texrepeat), sky=(top rgb, bottom rgb), materials={name: rgba},
-textures=[names of extra textures, used as material "tex:<name>"], props=[(name, box|cylinder|sphere, pos, size, euler deg, material, collides)],
-lights=[{dir, pos, diffuse, specular, shadow}]. Physics: floor and colliding props are friction 0.8; the rest is decor (no contact).
+textures=[names of extra textures, used as material "tex:<name>"], props=[(name, box|cylinder|sphere, pos, size, euler deg, material, collides[, opts])],
+opts: {"mass": kg} makes the prop a free body (a ball to kick, a block to push): a body "<name>" with a free joint "<name>_free", colliding.
+lights=[{dir, pos, diffuse, specular, shadow}]. Physics: floor and colliding props take `friction` (default 0.8 0.01 0.001); the rest is decor (no contact).
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ import numpy as np
 from hwc.world import textures
 from hwc.world.library import SCENES
 
-FRICTION = "0.8 0.01 0.001"
+FRICTION = "0.8 0.01 0.001"  # the floor and the colliding props; a project whose physics was trained on another passes its own
 
 
 def _f(values) -> str:
@@ -38,7 +39,7 @@ def needed_textures(name: str) -> set[str]:
     return {sc["floor"][0], *sc["textures"]}
 
 
-def _parts(sc: dict) -> tuple[str, str]:
+def _parts(sc: dict, friction: str) -> tuple[str, str]:
     floor, size, refl, rep = sc["floor"]
     top, bot = sc["sky"]
     asset = [
@@ -52,24 +53,30 @@ def _parts(sc: dict) -> tuple[str, str]:
             f'<material name="tex_{t}" texture="t_{t}" texrepeat="1 1" specular="0.15" shininess="0.2"/>',
         ]
     asset += [f'<material name="{m}" rgba="{_f(c)}" specular="0.3" shininess="0.4"/>' for m, c in sc["materials"].items()]
-    world = [f'<geom name="floor" type="plane" size="{size} {size} 0.1" material="floor" contype="1" conaffinity="1" friction="{FRICTION}"/>']
+    world = [f'<geom name="floor" type="plane" size="{size} {size} 0.1" material="floor" contype="1" conaffinity="1" friction="{friction}"/>']
     for L in sc["lights"]:
         world.append(
             f'<light directional="true" castshadow="{str(L["shadow"]).lower()}" pos="{_f(L["pos"])}" dir="{_f(L["dir"])}" '
             f'diffuse="{_f(L["diffuse"])}" specular="{_f(L["specular"])}"/>'
         )
-    for name, typ, pos, size_, eul, mat, collide in sc["props"]:
+    for name, typ, pos, size_, eul, mat, collide, *opts in sc["props"]:
         mat = "tex_" + mat[4:] if mat.startswith("tex:") else mat
-        contact = f'contype="1" conaffinity="1" friction="{FRICTION}"' if collide else 'contype="0" conaffinity="0"'
-        world.append(
-            f'<geom name="{name}" type="{typ}" pos="{_f(pos)}" size="{_f(size_)}" euler="{_f(np.radians(e) for e in eul)}" material="{mat}" {contact}/>'
-        )
+        contact = f'contype="1" conaffinity="1" friction="{friction}"' if collide else 'contype="0" conaffinity="0"'
+        geom = f'type="{typ}" size="{_f(size_)}" material="{mat}" {contact}'
+        mass = opts[0].get("mass") if opts else None
+        if mass:  # a free body: the pose is the body's, the geom sits at its origin
+            world.append(
+                f'<body name="{name}" pos="{_f(pos)}" euler="{_f(np.radians(e) for e in eul)}"><freejoint name="{name}_free"/>'
+                f'<geom name="{name}" {geom} mass="{mass}"/></body>'
+            )
+        else:
+            world.append(f'<geom name="{name}" pos="{_f(pos)}" euler="{_f(np.radians(e) for e in eul)}" {geom}/>')
     return "\n    ".join(asset), "\n    ".join(world)
 
 
-def scene_xml(name: str, robot_file: str, texturedir: str = "tex") -> str:
+def scene_xml(name: str, robot_file: str, texturedir: str = "tex", friction: str = FRICTION) -> str:
     sc = _scene(name)
-    asset, world = _parts(sc)
+    asset, world = _parts(sc, friction)
     top, bot = sc["sky"]
     fog = " ".join(f"{(a + b) / 2:.2f}" for a, b in zip(top, bot, strict=True)) + " 1"
     return f"""<mujoco model="hwc world {name}">
@@ -92,9 +99,9 @@ def scene_xml(name: str, robot_file: str, texturedir: str = "tex") -> str:
 """
 
 
-def write_scene(name: str, robot_file: str, out: str | pathlib.Path) -> pathlib.Path:
+def write_scene(name: str, robot_file: str, out: str | pathlib.Path, friction: str = FRICTION) -> pathlib.Path:
     """Write `out` (the scene MJCF) and the textures it needs to `<out dir>/tex/`; robot_file is relative to `out`."""
     out = pathlib.Path(out)
     textures.write(needed_textures(name), out.parent / "tex")
-    out.write_text(scene_xml(name, robot_file))
+    out.write_text(scene_xml(name, robot_file, friction=friction))
     return out

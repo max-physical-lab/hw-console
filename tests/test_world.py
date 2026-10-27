@@ -33,3 +33,13 @@ def test_unknown_names_say_what_exists():
         world.scene_xml("nope", "bot.xml")
     with pytest.raises(KeyError, match="oak"):
         textures.write(["nope"], __import__("pathlib").Path("/nonexistent"))
+
+
+def test_a_project_can_set_the_floor_friction_and_a_prop_can_be_a_free_body(tmp_path):
+    (tmp_path / "bot.xml").write_text('<mujoco><worldbody><body name="b" pos="0 0 1"><freejoint/><geom size="0.05"/></body></worldbody></mujoco>')
+    out = world.write_scene("studio", "bot.xml", tmp_path / "scene.xml", friction="1 0.005 0.0001")
+    model = mujoco.MjModel.from_xml_path(str(out))
+    floor = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, "floor")
+    assert list(model.geom_friction[floor]) == [1, 0.005, 0.0001]
+    ball = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "ball")
+    assert ball >= 0 and model.body_mass[ball] > 0 and model.nq == 14  # two free joints: the robot's and the ball's

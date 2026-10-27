@@ -7,21 +7,24 @@ import { boot } from '../shared/boot.js';
 import { makeBar } from './bar.js';
 import { orbit } from './camera.js';
 import { makeLink } from './link.js';
+import { makeProps } from './props.js';
 
 export async function startOperator({ title = document.title, scenes = [], follow = true, view = null, onHello = (..._a) => {}, onFrame = (..._a) => {},
   onMessage = (..._a) => {}, setup = async (..._a) => {}, status = null, ...bootOptions } = {}) {
-  let ctx = null, bar = null, link = null, first = null, scene = null;
+  let ctx = null, bar = null, link = null, first = null, scene = null, props = null;
   const ready = new Promise((resolve) => { first = resolve; });
   link = makeLink({
     onHello: (h) => {
       if (scene !== null && h.scene !== scene) { location.reload(); return; }
       if (scene === null) { scene = h.scene; first(h); }
       bar?.hello(h);
+      props?.hello(h);
       if (ctx) onHello(h, ctx);
     },
     onFrame: (m) => {
       if (!ctx) return;
       ctx.drawn.place(m.q, m.base);
+      props?.frame(m);
       bar.state(m);
       onFrame(m, ctx);
     },
@@ -32,11 +35,13 @@ export async function startOperator({ title = document.title, scenes = [], follo
   const h = await ready;
   ctx = await boot(document.body, status, { coalesce: true, scene: h.scene, ...bootOptions });
   const { v } = ctx;
+  props = makeProps(ctx);
   const cam = orbit(v);
   if (view) v.view(...view);
   if (follow) v.follow(true);
   await setup(ctx, bar, link); // the page's own cards exist before the hello that fills them
   bar.hello(h);
+  props.hello(h);
   onHello(h, ctx);
   const page = { ctx, bar, link, cam };
   /** @type {any} */ (window).operator = page; // for an agent with a browser tool to look at (window.twin's counterpart on this page)
