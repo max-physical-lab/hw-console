@@ -13,12 +13,14 @@ import { makeProps } from './props.js';
 
 export async function startOperator({ title = document.title, scenes = [], follow = true, view = null, onHello = (..._a) => {}, onFrame = (..._a) => {},
   onMessage = (..._a) => {}, onGround = null, setup = async (..._a) => {}, status = null, ...bootOptions } = {}) {
-  let ctx = null, bar = null, link = null, first = null, scene = null, props = null, markers = null;
+  let views = null, ctx = null, bar = null, link = null, first = null, scene = null, props = null, markers = null, last = null, overview = null, cam = null;
   const ready = new Promise((resolve) => { first = resolve; });
   link = makeLink({
     onHello: (h) => {
       if (scene !== null && h.scene !== scene) { location.reload(); return; }
       if (scene === null) { scene = h.scene; first(h); }
+      overview = h.overview ?? null;
+      views?.(overview);
       bar?.hello(h);
       props?.hello(h);
       if (ctx) onHello(h, ctx);
@@ -26,6 +28,7 @@ export async function startOperator({ title = document.title, scenes = [], follo
     onFrame: (m) => {
       if (!ctx) return;
       ctx.drawn.place(m.q, m.base);
+      last = m;
       props?.frame(m);
       markers.show(m.nav ?? []);
       bar.state(m);
@@ -44,9 +47,15 @@ export async function startOperator({ title = document.title, scenes = [], follo
   const { v } = ctx;
   props = makeProps(ctx);
   markers = makeMarkers(v);
-  const cam = orbit(v);
+  cam = orbit(v);
   if (view) v.view(...view);
   if (follow) v.follow(true);
+  const sec = bar.section('VIEW');
+  const followBtn = bar.opt(sec, 'Follow', () => { const on = !followBtn.classList.contains('on'); v.follow(on); followBtn.classList.toggle('on', on); if (on && last) cam.look(view?.[0] ?? -125, view?.[1] ?? 16, { dist: view?.[2], at: [last.base.p[0], last.base.p[1], view?.[3]?.[2] ?? 100] }); });
+  followBtn.classList.toggle('on', follow);
+  const top = bar.opt(sec, 'Overview', () => { if (!overview) return; v.follow(false); followBtn.classList.remove('on'); cam.look(-90, 89, { dist: overview[2], at: [overview[0], overview[1], 0] }); });
+  views = (o) => { top.hidden = !o; };
+  views(overview);
   await setup(ctx, bar, link); // the page's own cards exist before the hello that fills them
   bar.hello(h);
   props.hello(h);
