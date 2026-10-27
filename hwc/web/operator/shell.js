@@ -1,17 +1,19 @@
 // The operator page for one robot, the common part: the line to the host (link.js), the top bar (bar.js), the robot drawn from the
 // host's frames, an orbit camera that follows a walker. What is the robot's own goes in through the hooks:
-//   startOperator({ title, scenes, follow, view, onHello(h, ctx), onFrame(m, ctx), onMessage(m, ctx), setup(ctx, bar, link), ...boot options })
+//   startOperator({ title, scenes, follow, view, onHello(h, ctx), onFrame(m, ctx), onMessage(m, ctx), onGround(x, y, page), setup(ctx, bar, link), ...boot options })
+// onGround: a click on the floor, in world mm (what it means is the robot's: a walker goes there). A frame's `nav` ([[x, y] mm …], the host's waypoints) is drawn as rings.
 // The host is the only controller: this page sends commands ({type: ...}) and draws what comes back. A host that switches scene
 // says a fresh hello; the page reloads then (the scene's static parts are chosen at boot). The scene boots as the first hello says.
 import { boot } from '../shared/boot.js';
 import { makeBar } from './bar.js';
 import { orbit } from './camera.js';
+import { groundClicks, makeMarkers } from './ground.js';
 import { makeLink } from './link.js';
 import { makeProps } from './props.js';
 
 export async function startOperator({ title = document.title, scenes = [], follow = true, view = null, onHello = (..._a) => {}, onFrame = (..._a) => {},
-  onMessage = (..._a) => {}, setup = async (..._a) => {}, status = null, ...bootOptions } = {}) {
-  let ctx = null, bar = null, link = null, first = null, scene = null, props = null;
+  onMessage = (..._a) => {}, onGround = null, setup = async (..._a) => {}, status = null, ...bootOptions } = {}) {
+  let ctx = null, bar = null, link = null, first = null, scene = null, props = null, markers = null;
   const ready = new Promise((resolve) => { first = resolve; });
   link = makeLink({
     onHello: (h) => {
@@ -25,6 +27,7 @@ export async function startOperator({ title = document.title, scenes = [], follo
       if (!ctx) return;
       ctx.drawn.place(m.q, m.base);
       props?.frame(m);
+      markers.show(m.nav ?? []);
       bar.state(m);
       onFrame(m, ctx);
     },
@@ -36,6 +39,7 @@ export async function startOperator({ title = document.title, scenes = [], follo
   ctx = await boot(document.body, status, { coalesce: true, scene: h.scene, ...bootOptions });
   const { v } = ctx;
   props = makeProps(ctx);
+  markers = makeMarkers(v);
   const cam = orbit(v);
   if (view) v.view(...view);
   if (follow) v.follow(true);
@@ -43,7 +47,8 @@ export async function startOperator({ title = document.title, scenes = [], follo
   bar.hello(h);
   props.hello(h);
   onHello(h, ctx);
-  const page = { ctx, bar, link, cam };
+  const page = { ctx, bar, link, cam, markers };
+  if (onGround) groundClicks(v, (x, y) => onGround(x, y, page));
   /** @type {any} */ (window).operator = page; // for an agent with a browser tool to look at (window.twin's counterpart on this page)
   return page;
 }
