@@ -1,4 +1,4 @@
-// The operator page's line to a host (hwc/1 /ws): hello on every connect, frames (played out by playout.js: drawn blended, 60 ms behind,
+// The operator page's line to a host (hwc/1 /ws): hello on every connect, frames (played out by playout.js: drawn blended, 40 ms behind or more,
 // once per animation frame), any other message to onMessage. A lost line is redialled every RETRY_MS;
 // commands sent while it is down are dropped (send returns false). The host's heartbeat finds a page that went away; this side
 // finds a host that went silent (a laptop asleep, WiFi gone): SILENT_MS without any message while frames are due drops the line.
@@ -6,7 +6,7 @@ import { makePlayout } from './playout.js';
 
 const RETRY_MS = 1000;
 const SILENT_MS = 4000;
-const DELAY_MS = 60; // behind the host: three frames at 50 Hz, enough to ride out the bursts a browser and a network make
+const DELAY_MS = 40; // behind the host: two frames at 50 Hz; bursts and jitter make the playout keep further behind by itself (playout.js)
 
 export function makeLink({ onHello = (..._a) => {}, onFrame = (..._a) => {}, onMessage = (..._a) => {}, onState = (..._a) => {},
   url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws` } = {}) {
