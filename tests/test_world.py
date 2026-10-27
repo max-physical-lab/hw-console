@@ -59,7 +59,8 @@ def test_world_cli_lists_and_writes(tmp_path, capsys):
 def test_prop_builders_place_things_on_the_floor(tmp_path):
     from hwc.world.library import props as P
 
-    (x, y, z), (hw, _, _) = P.ramp("r", 1.0, 0.0, 0.5, 0.4, 10.0, "m")[0][2], P.ramp("r", 1.0, 0.0, 0.5, 0.4, 10.0, "m")[0][3]
+    (ramp,) = P.ramp("r", 1.0, 0.0, 0.5, 0.4, 10.0, "m")
+    (x, _, z), (hw, _, _) = ramp[2], ramp[3]
     assert 1.0 < x < 1.5 and 0 < z < 0.1 and abs(hw - 0.25) < 1e-9  # starts at the floor, rises along +x
     (cone,) = P.pylons("c", [(0.5, 0.0)], "m", height=0.12)
     assert abs(cone[2][2] - 0.06) < 1e-9 and cone[6] is True
