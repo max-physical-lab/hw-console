@@ -111,6 +111,24 @@ def test_index_lists_newest_first(biped, tmp_path):
     assert json.loads((tmp_path / "index.json").read_text()) == runfile.write_index(tmp_path)
 
 
+def test_index_skips_a_bad_file_with_a_reason_and_is_written_whole(biped, tmp_path):
+    _, robot = biped
+    good = runfile.write(tmp_path / "good.json", biped_run(robot) | {"label": "a good one"}, robot)
+    os.utime(good, (1000, 1000))
+    (tmp_path / "cut.json").write_text('{"schema":"hwc.run/1","t":[0,0.0')  # truncated: a recording killed mid-write
+    (tmp_path / "list.json").write_text("[1, 2]")  # JSON, not an object
+    (tmp_path / "binary.json").write_bytes(b"\xff\xfe\x00")
+    listed = runfile.write_index(tmp_path)
+    index = {e["name"]: e for e in listed}
+    assert set(index) == {"good", "cut", "list", "binary"}
+    assert index["good"] == {"name": "good", "label": "a good one"}  # the others are untouched by the bad ones
+    assert "not valid JSON" in index["cut"]["invalid"] and "list" in index["list"]["invalid"] and index["binary"]["invalid"]
+    assert all(e["label"] == e["name"] for n, e in index.items() if n != "good")
+    assert json.loads((tmp_path / "index.json").read_text()) == listed
+    assert runfile.write_index(tmp_path) == listed  # a second run does not take index.json for a run file
+    assert list(tmp_path.glob("*.tmp")) == []  # no half-written index left behind
+
+
 def test_cli_run_check(biped, tmp_path, capsys):
     project, robot = biped
     good = runfile.write(tmp_path / "good.json", biped_run(robot), robot)

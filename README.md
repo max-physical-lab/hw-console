@@ -15,7 +15,7 @@ Frozen in `hwc/schema/`. Additions are allowed; renames, removals and unit chang
 | `hwc.json` | you | hand validator (`hwc/project.py`), field-exact messages |
 | `<assets>/robot.json` | `hwc build` (never by hand) | `robot.schema.json` |
 | wire messages (websocket text frames) | the host | `wire.schema.json` |
-| run files for replay | the host | `run.schema.json` |
+| run files for replay (`hwc.run/1`) | the host (`hwc.run.make/write`) | `run.schema.json` |
 
 Units: **mm, rad, s**, quaternions `[w,x,y,z]`, Z up. Physics stays in SI; conversion happens in `hwc.wire` and `hwc build` only.
 
@@ -55,6 +55,7 @@ Page to server, defined by hwc: `mode`, `power`, `pause`, `timescale`, `targets`
 hwc check [DIR] [--json] [--hello F --frame F]   # config, MJCF scenes, home, specs, built assets, optional wire files
 hwc build [DIR] [--json] [--no-verify]           # MJCF scenes -> <assets>/robot.json, model.glb, catalog.json, provenance.json
 hwc status [DIR] [--json]                        # id, base, scenes, assets missing|fresh|stale|invalid, hashes
+hwc run RUN.json… [--robot robot.json] [--json]  # check hwc.run/1 recordings (with --robot: id, hash, scene, joints, base)
 hwc schema robot|wire|run                        # print a schema
 hwc parity record -o a.json [--arg k=v]          # hash the consumer's parity.traj, per key
 hwc parity diff a.json b.json [--json]           # exit 1, names the first differing key
@@ -80,7 +81,8 @@ Not imported (reported as warnings): hfield and sdf geoms, tendons, equality con
 
 ## Browser modules (`hwc/web/`, package data)
 
-`shared/` (viewer, parts, batch, boot, render, theme, `kin/` FK), `look/` (design tokens, components, stage), `agent.js` (the read-only agent page: `?q=`, `?base=`, `view`, `iso`, `follow`, `eye`; `window.twin`).
+`shared/` (viewer, parts, batch, boot, render, theme, provenance, `kin/` FK), `look/` (design tokens, components, stage), `operator/camera.js` (orbit camera, docks), `replay/` (the replay page, below), `agent.js` (the read-only agent page: `?q=`, `?base=`, `view`, `iso`, `follow`, `eye`; `window.twin`).
+`boot` returns `robotHash`, the build's hash of `robot.json` from `provenance.json` (`null` without one), for pages that compare it with a host's or a recording's.
 No bundler: the consumer's HTML names three.js and hwc in its importmap, and mounts the files.
 
 ```python
@@ -95,6 +97,18 @@ serve.mount(app, "/hwc/")          # hwc/web/ at /hwc/, Cache-Control: no-cache
 
 FK is one function over `robot.json` `kin.bodies` + `q` + `base` (`shared/kin/fk.js`, `q − qpos0`, bases `fixed | free {p, quat} | euler6 {pose}`); a legacy v1 `rig.json` is read through `shared/kin/rigv1.js` (`fromRigV1`). A walker gets an endless grid ground (`ground: 'endless'`, default for a free base) and a follow camera (`viewer.follow(true)`; `viewer.track(p)` is fed by `attachRobot`).
 Node and tsc see the same modules: `uv run hwc path web` (a tsc `paths` target) and `node --import "$(uv run hwc path resolver)" --test …` (maps `hwc/…`).
+
+## Serve and replay
+
+```python
+from hwc.serve.app import Config, make_app, run_app
+app = make_app(Config(build=my_session_factory), prewarm=True)   # /ws, the pages' session, hwc's modules at /hwc/
+run_app(app, host="127.0.0.1", port=8710)                        # web.run_app with Config.shutdown as the shutdown timeout
+```
+
+`Config.build(emit)` returns a `Session` (`hwc/serve/app.py`; `tests/toy_session.py` is the smallest one). Call `run_app`, not `web.run_app`: aiohttp's own shutdown timeout is not the Config's.
+
+A recording is `hwc.run/1` (`hwc/run.py`): `make` builds the document, `write`/`read` check it (NaN refused, old formats refused with a fix), `write_index(dir)` writes `index.json` (`[{name, label}]`, newest first; a file that is truncated or not an object is listed with `invalid: why`, shown disabled, and does not stop the rest; written atomically). The replay page (`hwc/web/replay/page.js`, `startReplay`) plays a directory of them on the robot with the tree FK; `player.js` interpolates between samples: numbers linearly, quaternions the short way, a euler6 pose's angles the short way (deg), strings/booleans/objects step, `q` is never wrapped. A recording whose `robot_hash` differs from the loaded build's plays with a warning.
 
 ## Develop
 

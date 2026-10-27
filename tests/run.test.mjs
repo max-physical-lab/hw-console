@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import Ajv2020 from 'ajv/dist/2020.js';
-import { runProblem } from '../hwc/web/replay/run.js';
+import { runProblem, runWarning } from '../hwc/web/replay/run.js';
 
 const read = (p) => JSON.parse(readFileSync(new URL(`../${p}`, import.meta.url), 'utf8'));
 const run = () => read('tests/golden/run_biped_lite.json');
@@ -37,4 +37,13 @@ test('what cannot be drawn is refused naming the field', () => {
   const fixed = robot();
   fixed.kin.base.kind = 'fixed';
   assert.match(runProblem(run(), fixed), /"base" must be omitted/);
+});
+
+test('a run recorded on another build of the robot plays, with a warning (strings compared; nothing to compare, nothing said)', () => {
+  const r = run();
+  assert.equal(runProblem({ ...r, robot_hash: 'f'.repeat(64) }, robot()), null); // not a refusal
+  assert.equal(runWarning(r, r.robot_hash), null);
+  assert.match(runWarning(r, 'f'.repeat(64)), /^recorded against a different robot build \(run 509bf46f, loaded ffffffff\)/);
+  assert.equal(runWarning(r, null), null); // the build gave no hash (a v1 rig)
+  assert.equal(runWarning({ ...r, robot_hash: undefined }, r.robot_hash), null);
 });

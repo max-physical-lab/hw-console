@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -139,13 +140,32 @@ def write(path: str | Path, doc: dict[str, Any], robot: Mapping[str, Any] | None
     return path
 
 
+def _index_entry(f: Path) -> dict[str, str]:
+    """One run file's line in the index: {name, label}; a file that cannot be a run (unreadable, truncated, not JSON, not an
+    object) is {name, label: name, invalid: why}, and the replay page lists it disabled with that reason."""
+    try:
+        doc = json.loads(f.read_text())
+    except OSError as e:
+        return {"name": f.stem, "label": f.stem, "invalid": f"cannot read: {e.strerror}"}
+    except (json.JSONDecodeError, UnicodeDecodeError, RecursionError) as e:
+        return {"name": f.stem, "label": f.stem, "invalid": f"not valid JSON ({e}): a truncated or half-written file?"}
+    if not isinstance(doc, dict):
+        return {"name": f.stem, "label": f.stem, "invalid": f"not a run file: a JSON object is expected, this is a {type(doc).__name__}"}
+    label = doc.get("label")
+    return {"name": f.stem, "label": label if isinstance(label, str) else f.stem}
+
+
 def write_index(directory: str | Path) -> list[dict[str, str]]:
-    """<directory>/index.json: [{name, label}] of every run file there, newest first (the replay page's list)."""
+    """<directory>/index.json: [{name, label}] of every run file there, newest first (the replay page's list). A file that is not
+    JSON, or not an object, does not stop the others: it is listed with `invalid` (the reason), which the page shows disabled.
+    The index is written whole or not at all (a page fetching it meanwhile never reads half of it)."""
     d = Path(directory)
     files = sorted((f for f in d.glob("*.json") if f.name != "index.json"), key=lambda f: f.stat().st_mtime, reverse=True)
-    index = []
-    for f in files:
-        doc = json.loads(f.read_text())
-        index.append({"name": f.stem, "label": doc.get("label", f.stem)})
-    (d / "index.json").write_text(json.dumps(index))
+    index = [_index_entry(f) for f in files]
+    tmp = d / "index.json.tmp"  # not *.json: the glob above never takes it for a run
+    try:
+        tmp.write_text(json.dumps(index))
+        os.replace(tmp, d / "index.json")
+    finally:
+        tmp.unlink(missing_ok=True)
     return index

@@ -13,7 +13,8 @@ import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
 from hwc import wire
-from hwc.serve.app import HUB, Config, make_app
+from hwc.serve import app as serve_app
+from hwc.serve.app import HUB, Config, make_app, run_app
 from hwc.serve.gate import Gate
 from hwc.serve.inbox import CAP, Inbox, refusal
 from hwc.serve.lease import LEASE, Lease
@@ -242,3 +243,17 @@ def test_gate_opens_only_watched_and_not_paused():
     assert g.version == v + 1
     g.close()
     assert g.open
+
+
+def test_run_app_waits_the_configs_shutdown_not_the_modules(biped, monkeypatch):
+    """run_app hands aiohttp the Config's shutdown (a consumer with its own value used to get SHUTDOWN or aiohttp's default)."""
+    project, robot = biped
+    seen: dict = {}
+    monkeypatch.setattr(serve_app.web, "run_app", lambda app, **kw: seen.update(kw))
+    mine = make_app(Config(build=lambda emit: ToySession(project, robot, emit), shutdown=2.5), allow="")
+    run_app(mine, host="127.0.0.1", port=1)
+    assert seen == {"shutdown_timeout": 2.5, "host": "127.0.0.1", "port": 1}
+    seen.clear()
+    run_app(mine, shutdown_timeout=9.0)
+    assert seen == {"shutdown_timeout": 9.0}  # an explicit one wins
+    assert mine[HUB].config.shutdown != serve_app.SHUTDOWN
