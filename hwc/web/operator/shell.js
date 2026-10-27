@@ -51,9 +51,18 @@ export async function startOperator({ title = document.title, scenes = [], follo
   if (view) v.view(...view);
   if (follow) v.follow(true);
   const sec = bar.section('VIEW');
-  const followBtn = bar.opt(sec, 'Follow', () => { const on = !followBtn.classList.contains('on'); v.follow(on); followBtn.classList.toggle('on', on); if (on && last) cam.look(view?.[0] ?? -125, view?.[1] ?? 16, { dist: view?.[2], at: [last.base.p[0], last.base.p[1], view?.[3]?.[2] ?? 100] }); });
+  // Follow and Overview each end in one camera state. A turn of the camera (cam.look, ~320 ms) and a following camera would both move it: the
+  // follow is off while a turn runs and on again after it, so the turn ends where it was aimed.
+  let later = /** @type {any} */ (0);
+  const setFollow = (on) => { clearTimeout(later); v.follow(on); followBtn.classList.toggle('on', on); };
+  const followBtn = bar.opt(sec, 'Follow', () => {
+    if (followBtn.classList.contains('on')) { setFollow(false); return; }
+    setFollow(false);
+    if (last) cam.look(view?.[0] ?? -125, view?.[1] ?? 16, { dist: view?.[2], at: [last.base.p[0], last.base.p[1], view?.[3]?.[2] ?? 100] });
+    later = setTimeout(() => setFollow(true), 380);
+  });
   followBtn.classList.toggle('on', follow);
-  const top = bar.opt(sec, 'Overview', () => { if (!overview) return; v.follow(false); followBtn.classList.remove('on'); cam.look(-90, 89, { dist: overview[2], at: [overview[0], overview[1], 0] }); });
+  const top = bar.opt(sec, 'Overview', () => { if (!overview) return; setFollow(false); cam.look(-90, 89, { dist: overview[2], at: [overview[0], overview[1], 0] }); });
   views = (o) => { top.hidden = !o; };
   views(overview);
   await setup(ctx, bar, link); // the page's own cards exist before the hello that fills them
