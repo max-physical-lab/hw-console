@@ -19,13 +19,15 @@ export function makeProps(ctx) {
     /** a frame: put each prop where it is */
     frame(m) {
       if (!m.props) return;
+      let any = false;
       for (const [name, pose] of Object.entries(m.props)) {
         const h = home.get(name);
         if (!h) continue;
         const T = matrix(pose).multiply(h.inv);
         for (const mesh of h.meshes) { mesh.matrix.copy(T); mesh.matrixWorldNeedsUpdate = true; }
+        any = true;
       }
-      if (home.size) { v.moved(); v.render(); }
+      if (any) { v.moved(); v.render(); }
     },
   };
 }
