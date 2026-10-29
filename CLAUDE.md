@@ -6,7 +6,7 @@
 
 多個 MuJoCo 機器人共用的一套工具：契約（hwc.json、robot.json、wire、run）、檢查器、CLI、importer（`hwc build`）、viewer／FK、serve、run／replay、gates（tol／parity／stamp／mj）。**是工具箱，不是框架**：沒有 generator、scaffolding、plug-in discovery、base class registry。拿不定主意就取小的。
 
-使用者：stewart-platform-2-0（研究專案，`~/project/stewart-platform-2-0`）、duck-sim（Microduck，`~/project/duck-sim`）。機器人資產（MJCF、mesh、hwc.json、home 檔）一律放在**消費者**的 repo，hw-console 只有 `tests/fixtures/` 的玩具機器人。
+使用者：stewart-platform-2-0（研究專案，`~/project/max-physical-lab/stewart-platform-2-0`）、duck-sim（Microduck，`~/project/max-physical-lab/duck-sim`）。機器人資產（MJCF、mesh、hwc.json、home 檔）一律放在**消費者**的 repo，hw-console 只有 `tests/fixtures/` 的玩具機器人。
 
 ## 鐵律
 
