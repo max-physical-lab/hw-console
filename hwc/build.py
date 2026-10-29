@@ -89,6 +89,8 @@ def _assemble(project: Project, r: Result) -> tuple[dict[str, Any], bytes, dict[
             if pid in static and static[pid].key != p.key:
                 pid = f"{scene}#{p.id}"
             if pid not in static:
+                if pid != p.id:  # a scene's own part of a shared name: the name must stay unique too (the viewer keys parts by name)
+                    p.name = f"{scene}/{p.name}"
                 p.mesh.id, p.id = pid, pid
                 static[pid] = p
             statics[scene].append(pid)

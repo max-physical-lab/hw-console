@@ -19,6 +19,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createStage } from '../look/stage.js';
 import { createRender } from './render.js';
+import { makeSmoother } from './follow.js';
 
 // the interactive page (coalesce) redraws shadows at most every SHADOW_MS while the
 // model moves: every other frame at 60 Hz (the shadow trails the model by at
@@ -73,18 +74,23 @@ export function createViewer(container, { coalesce = false } = {}) {
   // Following a moving robot (a walker leaves any fixed view): track(p) says where the followed point is now (the
   // robot's centre, mm). The stage's light, shadow and ground go with it always; the camera and its target only
   // while follow(true): they move by what the point moved, so the view keeps its angle and distance.
-  let following = false, at = null;
+  // The camera follows a smoothed copy of the point (follow.js: the robot's sway and bob are not the camera's); the stage keeps the raw one.
+  let following = false, at = null, seen = null;
+  const smoother = makeSmoother();
   const track = (p) => {
     const now = new THREE.Vector3(p[0], p[1], p[2]);
+    const [sx, sy, sz] = smoother.step(p, performance.now());
+    seen = new THREE.Vector3(sx, sy, sz);
     if (following && at && !lens) {
-      const d = now.clone().sub(at);
+      const d = seen.clone().sub(at);
       target.add(d);
       camera.position.add(d);
     }
-    at = now;
+    at = seen;
     stage.track(now);
   };
-  const follow = (on = true) => { following = on; };
+  // switching it on starts from where the camera is: no swoop, no jump
+  const follow = (on = true) => { following = on; smoother.reset(); at = null; };
 
   // Full window, or the sensor's aspect letterboxed (tinted, so the image
   // edge is visible) while looking through the rig camera.

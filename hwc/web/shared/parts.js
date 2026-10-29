@@ -77,6 +77,8 @@ export function organize(viewer, meshes, catalog) {
   const parts = new Map(); // name -> { mesh, entry }
   const extra = [...meshes.keys()].filter((id) => !list.some((e) => e.id === id));
   if (extra.length) throw new Error(`model meshes not in catalog: ${extra.slice(0, 5)}`);
+  const dup = list.map((e) => e.name).filter((n, i, all) => all.indexOf(n) !== i);
+  if (dup.length) throw new Error(`catalog part names are not unique: ${[...new Set(dup)].slice(0, 5)} (the viewer addresses parts by name; rebuild with hwc build)`);
   for (const e of list) {
     const mesh = meshes.get(e.id);
     if (!mesh) throw new Error(`catalog part missing from model: ${e.id} (${e.name})`);

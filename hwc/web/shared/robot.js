@@ -4,7 +4,9 @@
 import { placeParts, rigidSets, followPoint } from './kin/fk.js';
 import { batchModel } from './batch.js';
 
-export function attachRobot(viewer, byId, robot, { scene = 'default' } = {}) {
+// followCentre: the point (mm, build pose) a following camera keeps in view; default the stage's: the whole model's centre. A walker passes its own
+// (boot.js): the whole model includes a floor and a course, and a turn of the base swings the model's centre round it, which is not the robot moving.
+export function attachRobot(viewer, byId, robot, { scene = 'default', followCentre = null } = {}) {
   for (const m of byId.values()) m.matrixAutoUpdate = false; // parents are identity
   // the model holds every scene's props: the ones this scene does not place are not drawn
   const placed = new Set(placeParts(robot, null, undefined, scene).place.keys());
@@ -28,7 +30,7 @@ export function attachRobot(viewer, byId, robot, { scene = 'default' } = {}) {
       if (!m) throw new Error(`robot part missing from model: ${id}`);
       put(m, T);
     }
-    if (state.delta) viewer.track(followPoint(state.delta, viewer.stage.centre().toArray())); // (a state without a base: placed parts only)
+    if (state.delta) viewer.track(followPoint(state.delta, followCentre ?? viewer.stage.centre().toArray())); // (a state without a base: placed parts only)
     viewer.moved(); // shadows follow
     viewer.render();
   }
