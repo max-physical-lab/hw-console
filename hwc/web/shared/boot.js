@@ -22,8 +22,9 @@ const SILENT = { begin(..._a) {}, bytes(..._a) {}, end(..._a) {} };
 const NAMES = { catalog: 'catalog.json', robot: 'robot.json', model: 'model.glb', provenance: 'provenance.json' };
 
 // container: where the canvas goes; status: element a consumer's playback writes its readout into (null: none);
-// coalesce: one render per animation frame (viewer.js; the interactive pages).
-export async function boot(container, status, { coalesce = false, progress = SILENT, assets = './assets/', files = {}, scene = 'default',
+// coalesce: one render per animation frame (viewer.js; the interactive pages); simplify: draw the parts with fewer triangles,
+// within this bound relative to each part's extent (simplify.js; 0: as built).
+export async function boot(container, status, { coalesce = false, simplify = 0, progress = SILENT, assets = './assets/', files = {}, scene = 'default',
   ground = undefined, robotId = undefined, attach = (drawn, ..._a) => drawn, extend = (..._a) => ({}) } = {}) {
   const names = { ...NAMES, ...files };
   const urls = [names.catalog, names.robot, names.model].map((n) => `${assets}${n}`);
@@ -37,10 +38,11 @@ export async function boot(container, status, { coalesce = false, progress = SIL
     fetchBytes(url, tally.part(i)).then((b) => { tally.end(i); return b; })));
   progress.end('download');
   progress.begin('parse');
-  const meshes = await v.load(glb.buffer);
+  const meshes = await v.load(glb.buffer, { simplify });
   const [catalog, raw] = [cat, rigBytes].map(parseJson);
   const robot = asRobot(raw, robotId);
-  progress.end('parse', `${meshes.size} meshes`);
+  const lod = v.simplified;
+  progress.end('parse', `${meshes.size} meshes${lod ? ` · ${Math.round(lod.before / 1e3)}k → ${Math.round(lod.after / 1e3)}k triangles (${lod.ms} ms)` : ''}`);
   progress.begin('scene');
   if (robot.views?.home) v.setHome(robot.views.home);
   const parts = organize(v, meshes, catalog);

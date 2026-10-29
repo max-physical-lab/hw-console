@@ -19,6 +19,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createStage } from '../look/stage.js';
 import { createRender } from './render.js';
+import { loadSimplifier, simplifyMeshes } from './simplify.js';
 
 // the interactive page (coalesce) redraws shadows at most every SHADOW_MS while the
 // model moves: every other frame at 60 Hz (the shadow trails the model by at
@@ -144,11 +145,16 @@ export function createViewer(container, { coalesce = false } = {}) {
 
   // Load a GLB (its url, or its bytes: an ArrayBuffer, boot.js counts them as
   // they download); returns Map(node name -> Mesh). Node names are part ids.
-  async function load(src) {
+  // simplify: a bound relative to each part's extent (simplify.js, e.g. 0.003): the parts keep their names and
+  // looks, their geometry has fewer triangles; `simplified` says what it saved, and `simplifier` is the library
+  // (null: not asked for, or it could not load) for a consumer's own coarser copies.
+  let simplified = null, simplifier = null;
+  async function load(src, { simplify = 0 } = {}) {
     const loader = new GLTFLoader();
     const gltf = await (typeof src === 'string' ? loader.loadAsync(src) : loader.parseAsync(src, ''));
     const meshes = new Map();
     gltf.scene.traverse((o) => { if (/** @type {any} */ (o).isMesh) meshes.set(o.name, o); });
+    if (simplify > 0 && (simplifier = await loadSimplifier())) simplified = await simplifyMeshes(simplifier, THREE, meshes, { error: simplify });
     return meshes;
   }
 
@@ -158,6 +164,6 @@ export function createViewer(container, { coalesce = false } = {}) {
   const warm = () => { renderer.compileAsync(scene, camera); };
 
   view();
-  return { warm, track, follow, setHome, THREE, scene, camera, target, renderer, stage, look, load, view, eye, render, flush, moved: stage.moved,
+  return { get simplified() { return simplified; }, get simplifier() { return simplifier; }, warm, track, follow, setHome, THREE, scene, camera, target, renderer, stage, look, load, view, eye, render, flush, moved: stage.moved,
     later, homeView: HOME, addPass: (fn, first = false) => (first ? passes.unshift(fn) : passes.push(fn)) };
 }
