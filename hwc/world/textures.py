@@ -91,9 +91,10 @@ RECIPES: dict[str, Callable[[Rng], np.ndarray]] = {
 
 
 def write(names: set[str] | list[str], dst: pathlib.Path) -> None:
-    dst.mkdir(parents=True, exist_ok=True)
     for name in sorted(set(names)):
         if name not in RECIPES:
             raise KeyError(f"unknown texture {name!r}; hwc.world.textures.RECIPES has {sorted(RECIPES)}")
+    dst.mkdir(parents=True, exist_ok=True)
+    for name in sorted(set(names)):
         rgb = np.clip(RECIPES[name](np.random.default_rng(zlib.crc32(name.encode()))), 0, 255).astype(np.uint8)
         (dst / f"{name}.png").write_bytes(png(rgb))
