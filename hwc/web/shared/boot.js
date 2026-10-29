@@ -48,7 +48,14 @@ export async function boot(container, status, { coalesce = false, simplify = 0, 
   const parts = organize(v, meshes, catalog);
   v.stage.adopt(parts.root); // shadows, reflections, pedestal fitted to the model
   if ((ground ?? (robot.kin.base.kind === 'free' ? 'endless' : 'pedestal')) === 'endless') v.stage.endless();
-  const drawn = attachRobot(v, parts.byId, robot, { scene });
+  // a walker follows itself, not the model's centre (which holds the floor and the props of every scene)
+  let followCentre = null;
+  if (robot.kin.base.kind === 'free') {
+    const box = new v.THREE.Box3();
+    for (const b of robot.kin.bodies) for (const id of b.ids) { const m = parts.byId.get(id); if (m) box.expandByObject(m); }
+    if (!box.isEmpty()) followCentre = box.getCenter(new v.THREE.Vector3()).toArray();
+  }
+  const drawn = attachRobot(v, parts.byId, robot, { scene, followCentre });
   const kin = attach(drawn, { v, parts, robot, raw });
   const more = extend({ v, parts, kin, drawn, robot, raw, catalog, status });
   progress.end('scene');
