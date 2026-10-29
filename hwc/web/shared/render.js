@@ -25,9 +25,11 @@ export function quality() {
   return phone || (navigator.hardwareConcurrency || 8) <= 4 ? 'low' : 'high';
 }
 
-export function createRender(renderer, scene, camera, target) {
+// msaa: samples of the scene target (4: the agent page's exact captures; the interactive pages ask 2, which at their pixel ratio looks the same)
+export function createRender(renderer, scene, camera, target, { msaa: samples = 4 } = {}) {
   const tier = quality();
   const flag = new URLSearchParams(location.search).get('ao');
+  const msaa = +(new URLSearchParams(location.search).get('msaa') ?? samples); // ?msaa=0|2|4 overrides
   let ao = flag === null ? tier === 'high' : flag !== '0';
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = EXPOSURE;
@@ -50,7 +52,7 @@ export function createRender(renderer, scene, camera, target) {
     if (rt && rt.width === w && rt.height === h) return;
     rt?.dispose(); rt?.depthTexture?.dispose(); aoRt?.dispose();
     const depth = new THREE.DepthTexture(w, h);
-    rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4, depthTexture: depth,
+    rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: msaa, depthTexture: depth,
       minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     aoRt = new THREE.WebGLRenderTarget(Math.ceil(w / 2), Math.ceil(h / 2), { depthBuffer: false,
       minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });

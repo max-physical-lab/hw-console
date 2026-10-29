@@ -29,6 +29,10 @@ const SHADOW_MS = 29;
 // target it looks at is HOME_TARGET until a robot says its own (setHome, from robot.json views.home)
 const HOME_VIEW = [-60, 25, 900]; // the default; a viewer's own is HOME (setHome)
 const HOME_TARGET = [0, 0, 60];
+// the interactive page draws at most this many device pixels (a 1024x768 window at DPR 2): a larger window or screen gets a pixel
+// ratio below its DPR, the 3D softer by what the eye cannot tell at 1.5, the frame time bounded whatever the window (pixel cost
+// is most of a draw: MSAA target, occlusion, resolve); ?pr=1.5 sets the ratio, the agent page draws at min(2, DPR) always
+const PIXEL_BUDGET = 3.2e6;
 
 export function createViewer(container, { coalesce = false } = {}) {
   // alpha: the page's CSS background (light/dark theme) shows through. The
@@ -41,7 +45,7 @@ export function createViewer(container, { coalesce = false } = {}) {
   const camera = new THREE.PerspectiveCamera(35, 1, 1, 10000);
   camera.up.set(0, 0, 1);
   const target = new THREE.Vector3(...HOME_TARGET);
-  const look = createRender(renderer, scene, camera, target); // tone mapping, occlusion, quality tier (render.js)
+  const look = createRender(renderer, scene, camera, target, { msaa: coalesce ? 2 : 4 }); // tone mapping, occlusion, quality tier (render.js)
   const HOME = [...HOME_VIEW];
   const stage = createStage(renderer, scene, look.tier); // lights, reflections, shadows, pedestal (look/)
   let frame = 0, timer = /** @type {any} */ (0), due = Infinity;
@@ -89,9 +93,14 @@ export function createViewer(container, { coalesce = false } = {}) {
 
   // Full window, or the sensor's aspect letterboxed (tinted, so the image
   // edge is visible) while looking through the rig camera.
+  function pixelRatio(W, H) {
+    const dpr = Math.min(2, window.devicePixelRatio), flag = new URLSearchParams(location.search).get('pr');
+    if (flag) return +flag;
+    return coalesce ? Math.min(dpr, Math.max(1, Math.sqrt(PIXEL_BUDGET / (W * H)))) : dpr;
+  }
   function resize() {
     const W = window.innerWidth, H = window.innerHeight;
-    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio)); // DPR changes with monitor; a phone's 3 is 2.25× the pixels for no visible gain
+    renderer.setPixelRatio(pixelRatio(W, H)); // DPR changes with monitor; a phone's 3 is 2.25× the pixels for no visible gain
     renderer.setSize(W, H);
     renderer.setScissorTest(!!lens);
     renderer.setClearColor(0x808080, lens ? 0.25 : 0);
