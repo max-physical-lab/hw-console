@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import threading
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -127,7 +128,8 @@ def read(path: str | Path, robot: Mapping[str, Any] | None = None) -> dict[str, 
 
 
 def write(path: str | Path, doc: dict[str, Any], robot: Mapping[str, Any] | None = None) -> Path:
-    """Check `doc` (against `robot` when given) and write it as compact JSON. NaN is refused: a diverged run is not a recording."""
+    """Check `doc` (against `robot` when given) and write it as compact JSON. NaN is refused: a diverged run is not a recording.
+    The file is written whole or not at all (<name>.json.part, then renamed): a crash never leaves a half run behind."""
     try:
         text = json.dumps(doc, separators=(",", ":"), allow_nan=False)
     except ValueError as e:
@@ -136,7 +138,12 @@ def write(path: str | Path, doc: dict[str, Any], robot: Mapping[str, Any] | None
         raise ConfigError(str(path), problems)
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+    part = path.with_suffix(".json.part")  # not *.json: write_index never takes it for a run
+    try:
+        part.write_text(text)
+        os.replace(part, path)
+    finally:
+        part.unlink(missing_ok=True)
     return path
 
 
@@ -152,7 +159,13 @@ def _index_entry(f: Path) -> dict[str, str]:
     if not isinstance(doc, dict):
         return {"name": f.stem, "label": f.stem, "invalid": f"not a run file: a JSON object is expected, this is a {type(doc).__name__}"}
     label = doc.get("label")
-    return {"name": f.stem, "label": label if isinstance(label, str) else f.stem}
+    entry = {"name": f.stem, "label": label if isinstance(label, str) else f.stem}
+    if (old := _old_format(doc)) is not None:  # another format (or none): listed, disabled with why
+        entry["invalid"] = f"\"schema\" {old.message}"
+    meta = doc.get("meta")
+    if isinstance(meta, dict) and isinstance(meta.get("kind"), str):
+        entry["kind"] = meta["kind"]  # an index column only (the page may group by it), not a hwc.run/1 field
+    return entry
 
 
 def write_index(directory: str | Path) -> list[dict[str, str]]:
@@ -162,7 +175,7 @@ def write_index(directory: str | Path) -> list[dict[str, str]]:
     d = Path(directory)
     files = sorted((f for f in d.glob("*.json") if f.name != "index.json"), key=lambda f: f.stat().st_mtime, reverse=True)
     index = [_index_entry(f) for f in files]
-    tmp = d / "index.json.tmp"  # not *.json: the glob above never takes it for a run
+    tmp = d / f"index.json.{os.getpid()}.{threading.get_ident()}.tmp"  # not *.json; its own per writer (two servers, one directory)
     try:
         tmp.write_text(json.dumps(index))
         os.replace(tmp, d / "index.json")

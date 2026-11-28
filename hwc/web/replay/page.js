@@ -21,6 +21,7 @@ import { getTheme, initTheme, setTheme, setThemeKey } from '../shared/theme.js';
 import { centerBetweenDocks, orbit } from '../operator/camera.js';
 import { makePlayer } from './player.js';
 import { runProblem, runWarning } from './run.js';
+import { withRun } from './url.js';
 import * as defaultUi from './ui.js';
 
 async function json(url) {
@@ -130,7 +131,7 @@ export async function startReplay({ boot: bootWith = hwcBoot, ui = defaultUi, ru
     player.speed(+menu.get());
     const warn = runWarning(run, robotHash); // not a refusal: the run plays, the status says it may not match
     status.set(`${run.t.length} samples${more ? ` · ${more}` : ''}${warn ? ` · ${warn}` : ''}`, warn ? 'warn' : '');
-    history.replaceState(null, '', `?run=${encodeURIComponent(name)}`);
+    history.replaceState(null, '', withRun(location.href, name));
   }
   ctx.open = open;
 
