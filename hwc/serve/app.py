@@ -75,6 +75,7 @@ class Config:
     max_msg: int = MAX_MSG
     shutdown: float = SHUTDOWN
     allow_hint: str = HINT  # where a refused client is told to look (access.Allow.hint)
+    on_page: Callable[[int, web.Request | None], None] = lambda page, request: None  # a page joined (its request: Origin, query) or left (None)
     lease: Lease = field(init=False)
 
     def __post_init__(self) -> None:
@@ -191,6 +192,8 @@ class Hub:
         async with self.lock:
             me, _ = self.pages.pop(ws, (None, None))
             self.lease.leave(me)
+            if me is not None:
+                self.config.on_page(me, None)
             if not self.pages and self.live is not None:
                 self.live.gate.watch(False)  # kept, parked: the next page (a reload) finds it as it was
 
@@ -239,6 +242,7 @@ async def socket(request: web.Request) -> web.WebSocketResponse:
     try:
         try:
             me = await hub.join(ws, request.transport, told=request.query.get("progress") == "1")
+            hub.config.on_page(me, request)  # (the consumer's: e.g. who the connection is, by its Origin)
         except Exception as e:  # the page is told why there is no session
             if not ws.closed:  # a page gone meanwhile hears nothing
                 await ws.send_str(json.dumps({"type": "error", "message": f"no live session: {e}", "fatal": True}))

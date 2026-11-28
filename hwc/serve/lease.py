@@ -50,6 +50,11 @@ class Lease:
         if not self._free(msg):
             self.holder, self.last = page, self.clock()
 
+    def hand(self, page) -> None:
+        """The lease is `page`'s now, whoever held it and however recently (a consumer's explicit takeover, e.g. a person's
+        two-step "take control" over a script's renewals; who may ask is the consumer's rule, not this module's)."""
+        self.holder, self.last = page, self.clock()
+
     def leave(self, page) -> None:
         if self.holder == page:
             self.holder = None
