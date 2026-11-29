@@ -124,6 +124,7 @@
   --stage-shadow: 0.22;         /* contact shadow opacity */
   --stage-grid: #5d6975;        /* the endless ground's grid lines (a walking robot) */
   --stage-ghost: #9ccdf2;       /* target-pose ghost */
+  --stage-simghost: #f0a35e;    /* the shadow twin's ghost (sim, P2.5): amber, over the real machine */
   --stage-sky: #e6e7e3;         /* what the camera under the cover sees above the model */
   /* collision heat map (control/heat.js, where the distances of the stops
      are): inside the other part, contact, warm, cool; the contact curves */
@@ -171,6 +172,7 @@
     --stage-shadow: 0.45;
     --stage-grid: #7b8794;
     --stage-ghost: #8fc3ea;
+    --stage-simghost: #e39b5c;
     --stage-sky: #2b2d31;
     --sys: rgba(54, 56, 63, 0.8);
     --sys-line: rgba(255, 255, 255, 0.09);
@@ -214,6 +216,7 @@
   --stage-shadow: 0.45;
   --stage-grid: #7b8794;
   --stage-ghost: #8fc3ea;
+  --stage-simghost: #e39b5c;
   --stage-sky: #2b2d31;
   --sys: rgba(54, 56, 63, 0.8);
   --sys-line: rgba(255, 255, 255, 0.09);
