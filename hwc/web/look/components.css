@@ -237,8 +237,4 @@ table.grid td, table.grid th { white-space: pre; overflow: hidden; text-overflow
 /* the view sets the panel width: at its narrowest still wider than the title */
 .eyecam-view { resize: horizontal; overflow: hidden; min-width: 200px; max-width: calc(100vw - 36px); }
 .eyecam-view canvas { border-radius: var(--radius-chip); }
-.eyecam-fov { display: grid; grid-template-columns: auto 1fr 3.2em auto; gap: var(--space-3); align-items: center;
-  margin-top: var(--space-2); color: var(--panel-muted); }
-.eyecam-fov input { min-width: 0; margin: 0; }
-.eyecam-fov output { color: var(--panel-ink); text-align: right; font-variant-numeric: tabular-nums; }
 .eyecam-view p { margin: var(--space-2) 0 0; color: var(--panel-muted); font-size: var(--text-label); }
