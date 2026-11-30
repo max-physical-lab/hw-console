@@ -1,6 +1,9 @@
 // The agent page's URL parameters, and the node resolver hook consumers' node tests use (`hwc path resolver`).
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { cpSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { baseFromParam, qFromParam } from '../hwc/web/agent.js';
@@ -26,4 +29,18 @@ test('node --import node-resolve.mjs resolves hwc/… like the importmap does', 
   const code = "const m = await import('hwc/shared/kin/math.js'); console.log(typeof m.poseT, typeof (await import('three')).Scene);";
   const out = execFileSync(process.execPath, ['--import', resolver, '--input-type=module', '-e', code], { encoding: 'utf8' });
   assert.equal(out.trim(), 'function function');
+});
+
+test('hwc installed outside the project (a shared venv): its modules take bare packages from the working directory', () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'hwc-venv-'));
+  try {
+    const web = join(tmp, 'web');
+    cpSync(fileURLToPath(new URL('../hwc/web/', import.meta.url)), web, { recursive: true });  // no node_modules above it
+    const code = "const m = await import('hwc/look/stage.js'); console.log(Object.keys(m).length > 0);";
+    const out = execFileSync(process.execPath, ['--import', join(web, 'node-resolve.mjs'), '--input-type=module', '-e', code],
+      { encoding: 'utf8', cwd: fileURLToPath(new URL('..', import.meta.url)) });
+    assert.equal(out.trim(), 'true');
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
 });
