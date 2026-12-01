@@ -7,6 +7,7 @@ import { Window } from 'happy-dom';
 const win = new Window();
 Object.assign(globalThis, { window: win, document: win.document });
 const { button, buttons, select, checkbox, numberField, slider } = await import('../hwc/web/ui/controls.js');
+const { lockNode, retitleNode } = await import('../hwc/web/ui/lock.js');
 
 const fire = (/** @type {Element} */ node, type) => node.dispatchEvent(/** @type {any} */ (new win.Event(type)));
 
@@ -149,11 +150,16 @@ test('slider: limit clamps a user value and writes the clamp back to both inputs
   assert.equal(s.range.value, '4');
 });
 
-test('slider: scale maps the range 0..1000 to a log value; the box shows the value', () => {
-  const scale = { to: (/** @type {number} */ x) => Math.log(x) / Math.log(100), from: (/** @type {number} */ p) => 100 ** p };
+// a log scale of the ends: lo..hi over the range's 0..1000
+const logScale = (/** @type {number} */ lo, /** @type {number} */ hi) => ({
+  to: (/** @type {number} */ x) => Math.log(x / lo) / Math.log(hi / lo),
+  from: (/** @type {number} */ p) => lo * (hi / lo) ** p,
+});
+
+test('slider: scale is a function of the ends; the range runs 0..1000 through it and the box shows the value', () => {
   const inputs = [];
-  const s = slider({ label: 'f', min: 1, max: 100, step: 0.1, value: 10, scale, onInput: (x) => inputs.push(x) });
-  assert.equal(s.range.getAttribute('max'), '1000');
+  const s = slider({ label: 'f', min: 1, max: 100, step: 0.001, value: 10, scale: logScale, onInput: (x) => inputs.push(x) });
+  assert.equal(s.range.getAttribute('max'), '1000', 'the range is 0..1000 whatever the ends');
   assert.equal(s.range.value, '500', 'value 10 is the middle of a 1..100 log scale');
   s.range.value = '1000';
   fire(s.range, 'input');
@@ -164,6 +170,69 @@ test('slider: scale maps the range 0..1000 to a log value; the box shows the val
   s.set(50);
   assert.equal(s.num.value, '50');
   assert.equal(s.range.value, '849', 'log10(50)/2 = 0.8495 of the way, rounded to the 0..1000 step');
+});
+
+test('slider: a scaled value is quantized to step before onInput (a log slider emits 15.85, not 15.8489…)', () => {
+  const inputs = [];
+  const changes = [];
+  const s = slider({ label: 'f', min: 1, max: 100, step: 0.01, value: 10, scale: logScale, onInput: (x) => inputs.push(x), onChange: (x) => changes.push(x) });
+  s.range.value = '600'; // 100 ** 0.6 = 15.8489…
+  fire(s.range, 'input');
+  assert.equal(inputs[0], 15.85);
+  assert.equal(s.num.value, '15.85');
+  fire(s.range, 'change');
+  assert.deepEqual(changes, [15.85]);
+  const fine = slider({ label: 'g', min: 0, max: 1, step: 0.005, value: 0, onInput: (x) => inputs.push(x) });
+  fine.range.value = '0.333';
+  fire(fine.range, 'input');
+  assert.equal(inputs.at(-1), 0.335, '0.3330 snapped to the 0.005 grid, to its decimals');
+});
+
+test('slider: span with a scale re-maps the bar, keeps the value inside the new ends, and fires nothing', () => {
+  const inputs = [];
+  const s = slider({ label: 'f', min: 1, max: 100, step: 0.01, value: 10, scale: logScale, onInput: (x) => inputs.push(x) });
+  s.span(10, 1000);
+  assert.equal(s.get(), 10, 'the value is at the new low end');
+  assert.equal(s.range.value, '0', 'so the bar is at the start of the new scale');
+  assert.equal(s.num.value, '10');
+  s.set(100);
+  assert.equal(s.range.value, '500', 'log(100/10)/log(1000/10) = 0.5 of the way on the new scale');
+  s.span(1, 100);
+  assert.equal(s.get(), 100);
+  assert.equal(s.range.value, '1000', 'the value at the new high end');
+  s.span(1, 50);
+  assert.equal(s.get(), 50, 'the value kept inside the ends');
+  assert.equal(s.num.value, '50');
+  assert.equal(s.num.getAttribute('max'), '50');
+  assert.equal(s.range.value, '1000');
+  assert.deepEqual(inputs, [], 'span and set paint without firing');
+});
+
+test('slider: a typed value outside [min, max] is clamped (limit after), the range shows the clamp, the box settles on enter', () => {
+  const inputs = [];
+  const changes = [];
+  const s = slider({ label: 'x', min: 0, max: 100, step: 1, value: 5, limit: (x) => Math.min(x, 60),
+    onInput: (x) => inputs.push(x), onChange: (x) => changes.push(x) });
+  s.num.value = '150';
+  fire(s.num, 'input');
+  assert.deepEqual(inputs, [60], 'clamped to max, then limit');
+  assert.equal(s.range.value, '60', 'the range shows the clamp at once');
+  assert.equal(s.num.value, '150', 'the typed text stays while it is typed');
+  fire(s.num, 'change');
+  assert.equal(s.num.value, '60', 'the box settles on the value in effect');
+  assert.deepEqual(changes, [60]);
+  s.num.value = '-5';
+  fire(s.num, 'input');
+  assert.equal(inputs.at(-1), 0);
+  assert.equal(s.range.value, '0');
+});
+
+test('slider: range and number box carry aria-labels from label (the box also says value)', () => {
+  const s = slider({ label: 'speed', min: 0, max: 1, step: 0.1, value: 0.5 });
+  assert.equal(s.range.getAttribute('aria-label'), 'speed');
+  assert.equal(s.num.getAttribute('aria-label'), 'speed value');
+  const sc = slider({ label: 'freq', min: 1, max: 10, scale: logScale, value: 2 });
+  assert.equal(sc.range.getAttribute('aria-label'), 'freq');
 });
 
 test('slider: span sets the ends and keeps the value inside them; set paints without firing', () => {
@@ -187,4 +256,38 @@ test('slider: lock disables both inputs; unlock restores the box own title (its 
   s.lock(null);
   assert.equal(s.range.disabled, false);
   assert.equal(s.num.title, 'mm');
+});
+
+test('lock: the own title is the title attribute; lock(true) keeps it, a reason replaces it, false/null/undefined/"" give it back', () => {
+  const b = button('Go', () => {}, { title: 'own words' });
+  assert.equal(b.getAttribute('title'), 'own words');
+  lockNode(b, true);
+  assert.equal(b.disabled, true);
+  assert.equal(b.getAttribute('title'), 'own words', 'lock(true): the own title kept');
+  lockNode(b, 'busy: a run is loading');
+  assert.equal(b.getAttribute('title'), 'busy: a run is loading');
+  for (const off of [false, null, undefined, '']) {
+    lockNode(b, true);
+    lockNode(b, off);
+    assert.equal(b.disabled, false, `lock(${JSON.stringify(off)}) enables`);
+    assert.equal(b.getAttribute('title'), 'own words', `lock(${JSON.stringify(off)}) gives the own title back`);
+  }
+});
+
+test('lock: a control with no own title gets no title attribute back (not an empty one)', () => {
+  const raw = document.createElement('button');
+  lockNode(raw, 'why not');
+  assert.equal(raw.getAttribute('title'), 'why not');
+  lockNode(raw, null);
+  assert.equal(raw.hasAttribute('title'), false);
+});
+
+test('lock: retitle while locked keeps the reason; after unlock the new own title shows', () => {
+  const raw = document.createElement('button');
+  raw.setAttribute('title', 'first');
+  lockNode(raw, 'refused');
+  retitleNode(raw, 'second');
+  assert.equal(raw.getAttribute('title'), 'refused');
+  lockNode(raw, false);
+  assert.equal(raw.getAttribute('title'), 'second');
 });

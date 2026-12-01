@@ -16,6 +16,7 @@ export function table({ columns, rows, rowHead = (id) => String(id), className =
   /** @type {Map<string | number, { tr: HTMLTableRowElement, cells: Map<string, HTMLTableCellElement> }>} */
   const byId = new Map();
   for (const id of rows) {
+    if (byId.has(id)) throw new Error(`table: duplicate row id ${id} (each row needs its own id)`);
     const cells = new Map();
     const tds = columns.map((c) => { const td = el('td', { class: cls(c) }); cells.set(c.key, td); return td; });
     byId.set(id, { tr: el('tr', {}, el('th', { scope: 'row' }, rowHead(id)), ...tds), cells });

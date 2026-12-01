@@ -7,7 +7,7 @@
 // The page's HTML has: #left (a .stack inside it gets the transport card), #right, #bottom (docks the model is centred
 // between), #loading (removed once the list is in), #sys-status (a failure stays there), optionally #theme (a button).
 // startReplay({ ...boot options, ...options }) -> ctx (boot's context plus { player, orbit, ui, open, fail }):
-//   boot       a consumer's own boot around hwc's (its context is what the hooks get)      ui         a toolkit (hwc/web/ui/index.js: el, card, button, buttons, select, slider, note with these names)
+//   boot       a consumer's own boot around hwc's (its context is what the hooks get)      ui         a toolkit (Toolkit below)
 //   runs       the directory of run files (default ./runs/)       speeds, speed   the speed menu and its first choice
 //   rerecord   how to record again: the sentence an old file is refused with            themeKey   the stored light/dark key
 //   interp     {extra name: 'lin' | 'quat' | 'step'} (player.js)
@@ -23,14 +23,29 @@ import { makePlayer } from './player.js';
 import { runProblem, runWarning } from './run.js';
 import { withRun } from './url.js';
 import * as defaultUi from '../ui/index.js';
+import { fetchJSON } from '../ui/dom.js';
 
-async function json(url) {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
-  return r.json();
-}
 const put = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 
+// The toolkit startReplay draws with (the `ui` option). hwc/web/ui/index.js has each name; a consumer's own toolkit must too.
+// Each entry is the real signature, so a consumer's toolkit is checked against the one the page calls.
+/**
+ * @typedef {object} Toolkit
+ * @property {typeof import('../ui/dom.js').el} el                      el(tag, attrs, ...children) -> the element
+ * @property {typeof import('../ui/card.js').card} card                 card(title, ...children) -> section.card
+ * @property {typeof import('../ui/controls.js').button} button         button(label, onClick, {variant, size, title}) -> button
+ * @property {typeof import('../ui/controls.js').buttons} buttons       buttons(...nodes) -> div.buttons
+ * @property {typeof import('../ui/controls.js').select} select         select(label, [[value, text]], value, onChange) -> {root, get, set, options, lock}
+ * @property {typeof import('../ui/controls.js').slider} slider         slider({label, unit, min, max, step, value, onInput, onChange, limit, scale}) -> {root, range, num, set, get, span, lock}
+ * @property {typeof import('../ui/status.js').note} note               note(lines) -> {root, set(text, tone)}
+ * @property {typeof import('../ui/controls.js').checkbox} checkbox     checkbox(label, checked, onChange) -> {root, get, set, lock}
+ */
+/**
+ * @param {{ boot?: (...a: any[]) => Promise<any>, ui?: Toolkit, runs?: string, speeds?: number[], speed?: number,
+ *   rerecord?: string | null, themeKey?: string, interp?: Record<string, string>, setup?: (ctx: any) => void,
+ *   controls?: (ctx: any) => any[], ready?: (ctx: any) => void, onLoad?: (run: any, ctx: any) => string | undefined,
+ *   onFrame?: (state: any, run: any, ctx: any) => void, [option: string]: any }} [o]
+ */
 export async function startReplay({ boot: bootWith = hwcBoot, ui = defaultUi, runs = './runs/', speeds = [0.1, 0.25, 0.5, 1], speed = 0.25,
   rerecord = null, themeKey = undefined, interp = {}, setup = (..._a) => {}, controls = (..._a) => [], ready = (..._a) => {},
   onLoad = (..._a) => undefined, onFrame = (..._a) => {}, ...bootOptions } = {}) {
@@ -55,14 +70,14 @@ export async function startReplay({ boot: bootWith = hwcBoot, ui = defaultUi, ru
   const app = await bootWith(document.body, null, { coalesce: true, ...bootOptions });
   const { v, drawn, robot, robotHash = null } = app; // robotHash: the build's (a consumer's own boot may not give it: no comparison)
   let list = [], listed = true;
-  try { list = await json(`${runs}index.json`); } catch (e) { listed = false; fail(`run list: ${e.message}`); }
+  try { list = await fetchJSON(`${runs}index.json`); } catch (e) { listed = false; fail(`run list: ${e.message}`); }
   loading?.remove();
 
   let run = /** @type {any} */ (null), latest = 0; // latest: the newest pick (an answer to an older one is dropped)
   const cache = new Map(); // name -> the run read (a Map entry: the file, or the reason it cannot be played)
   const read = async (name) => {
     if (!cache.has(name)) {
-      cache.set(name, json(`${runs}${encodeURIComponent(name)}.json`).then((r) => ({ run: r, problem: runProblem(r, robot, { rerecord }) }),
+      cache.set(name, fetchJSON(`${runs}${encodeURIComponent(name)}.json`).then((r) => ({ run: r, problem: runProblem(r, robot, { rerecord }) }),
         (e) => { cache.delete(name); throw e; })); // a read that failed is asked again on the next pick
     }
     return cache.get(name);

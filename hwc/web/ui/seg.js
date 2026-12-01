@@ -1,6 +1,7 @@
-// A segmented choice: one of a few options, the chosen one filled. look: 'light' (.seg, the cards' choices), 'dark' (.seg.dark,
-// an instrument's title), 'tabs' (.segbar with .seg-b: role tablist, aria-selected). A press on the chosen option or on a
-// locked one does nothing; set(id) paints without firing onChange.
+// A segmented choice: one of a few options, the chosen one filled and aria-pressed. look: 'light' (.seg, the cards' choices),
+// 'dark' (.seg.dark, an instrument's title), 'tabs' (.segbar with .seg-b, a tab-like bar). Plain buttons in a role=group (with
+// the optional label): no roving tabindex, no arrow keys, so no tab or radio roles. A press on the chosen option or on a
+// locked one does nothing; set(id) paints without firing onChange. Locks and retitles: lock.js.
 import { el } from './dom.js';
 import { lockNode, retitleNode } from './lock.js';
 
@@ -8,12 +9,12 @@ import { lockNode, retitleNode } from './lock.js';
 
 /**
  * @param {{ options: SegOption[], value?: string | null, onChange?: (id: string) => void, look?: 'light' | 'dark' | 'tabs',
- *   size?: '' | 'sm', role?: string, label?: string }} o
+ *   size?: '' | 'sm', label?: string }} o
  * @returns {{ root: HTMLDivElement, get: () => string | null, set: (id: string | null) => void,
- *   lock: (why: string | null | ((id: string) => string | null)) => void, retitle: (id: string, title: string) => void,
+ *   lock: (why: boolean | string | null | ((id: string) => boolean | string | null)) => void, retitle: (id: string, title: string) => void,
  *   button: (id: string) => HTMLButtonElement }}
  */
-export function seg({ options, value = null, onChange = () => {}, look = 'light', size = '', role = undefined, label = '' }) {
+export function seg({ options, value = null, onChange = () => {}, look = 'light', size = '', label = '' }) {
   const tabs = look === 'tabs';
   let cur = value;
   /** @type {Map<string, HTMLButtonElement>} */
@@ -26,23 +27,24 @@ export function seg({ options, value = null, onChange = () => {}, look = 'light'
       paint();
       onChange(o.id);
     };
-    btns.set(o.id, el('button', { type: 'button', role: tabs ? 'tab' : 'radio', class: tabs ? 'seg-b' : null, title: o.title, onclick: press }, o.label));
+    btns.set(o.id, el('button', { type: 'button', class: tabs ? 'seg-b' : null, title: o.title, onclick: press }, o.label));
   }
   const paint = () => {
     for (const [id, b] of btns) {
       const on = id === cur;
       b.classList.toggle('on', on);
-      b.setAttribute(tabs ? 'aria-selected' : 'aria-checked', String(on));
+      b.setAttribute('aria-pressed', String(on));
     }
   };
   const cls = [tabs ? 'segbar' : 'seg', look === 'dark' ? 'dark' : '', size].filter(Boolean).join(' ');
-  const root = el('div', { class: cls, role: role ?? (tabs ? 'tablist' : 'radiogroup'), 'aria-label': label || null }, ...btns.values());
+  const root = el('div', { class: cls, role: 'group', 'aria-label': label || null }, ...btns.values());
   paint();
   return {
     root,
     get: () => cur,
     /** @param {string | null} id */
     set(id) { cur = id; paint(); },
+    /** @param {boolean | string | null | ((id: string) => boolean | string | null)} why */
     lock(why) {
       const reason = typeof why === 'function' ? why : () => why ?? null;
       for (const [id, b] of btns) lockNode(b, reason(id));

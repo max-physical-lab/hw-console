@@ -66,3 +66,15 @@ test('unknown row or column names throw a message that names what exists', () =>
   assert.throws(() => t.set('zz', 'map', '1'), /no row zz/);
   assert.throws(() => t.cell('a', 'nope'), /no column nope/);
 });
+
+test('duplicate row ids throw, naming the id', () => {
+  assert.throws(() => table({ columns: COLS, rows: ['a', 'b', 'a'] }), /duplicate row id a\b/);
+  assert.throws(() => table({ columns: COLS, rows: [3, 3] }), /duplicate row id 3\b/);
+});
+
+test('the numeric class is scoped to the table: .ui-table .n in components.css, no bare .n rule', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../hwc/web/look/components.css', import.meta.url), 'utf8');
+  assert.match(css, /(^|\n)\.ui-table \.n \{/);
+  assert.doesNotMatch(css, /(^|\n)\.n \{/, 'a bare .n would style every element with that class page-wide');
+});

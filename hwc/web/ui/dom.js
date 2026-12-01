@@ -4,8 +4,18 @@
 /** @typedef {Record<string, any>} Attrs */
 /** @typedef {Node | string | null | undefined} Child */
 
-// el(tag, attrs, ...children): attrs set as attributes ('class' as className, 'onX' as the listener, a null attribute left
-// off); null children are skipped
+// attributes onto e: a null, undefined or false value is left off; an on<event> key is the listener
+/** @param {Element} e @param {Attrs | null | undefined} attrs @returns {Element} */
+function setAttrs(e, attrs) {
+  for (const [k, v] of Object.entries(attrs ?? {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v);
+  }
+  return e;
+}
+
+// el(tag, attrs, ...children): attrs as attributes (see setAttrs); null children are skipped
 /**
  * @template {keyof HTMLElementTagNameMap} K
  * @param {K} tag
@@ -14,13 +24,7 @@
  * @returns {HTMLElementTagNameMap[K]}
  */
 export function el(tag, attrs = {}, ...children) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs ?? {})) {
-    if (v == null) continue;
-    if (k === 'class') e.className = v;
-    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
-    else e.setAttribute(k, v);
-  }
+  const e = /** @type {HTMLElementTagNameMap[K]} */ (setAttrs(document.createElement(tag), attrs));
   e.append(...children.filter((c) => c != null));
   return e;
 }
@@ -32,11 +36,7 @@ export const put = (node, text) => { if (node.textContent !== text) node.textCon
 // an SVG element with attributes (the SVG namespace, set once here)
 const SVG = 'http://www.w3.org/2000/svg';
 /** @param {string} tag @param {Attrs} [attrs] @returns {SVGElement} */
-export const svg = (tag, attrs = {}) => {
-  const e = /** @type {SVGElement} */ (document.createElementNS(SVG, tag));
-  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
-  return e;
-};
+export const svg = (tag, attrs = {}) => /** @type {SVGElement} */ (setAttrs(document.createElementNS(SVG, tag), attrs));
 
 // localStorage with values kept as JSON. A private window or a blocked store is a miss (get: null) and a dropped write.
 export const store = {
@@ -48,6 +48,9 @@ export const store = {
   remove(key) { try { localStorage.removeItem(key); } catch { /* private window: forget */ } },
 };
 
-// GET url as JSON; a non-2xx answer throws (its status in the message)
+// GET url as JSON; a non-2xx answer throws, naming the URL and the status
 /** @param {string} url @returns {Promise<any>} */
-export const fetchJSON = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
+export const fetchJSON = (url) => fetch(url).then((r) => {
+  if (!r.ok) throw new Error(`GET ${url}: HTTP ${r.status}`);
+  return r.json();
+});

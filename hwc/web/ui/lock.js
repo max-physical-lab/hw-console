@@ -1,29 +1,36 @@
-// The lock every control shares: a locked control is disabled and its title is the reason why; unlocked, its own title
-// comes back. The state sits per node (a WeakMap), so a control's own title survives any number of locks and retitles.
+// The lock every control shares. A locked control is disabled; its title is the reason (a string) or, for lock(true),
+// its own title. Unlocked, its own title comes back. The own title is read with getAttribute('title') at the control's
+// first lock, and restored with setAttribute / removeAttribute (never the .title property). retitleNode (where a control
+// offers retitle, as seg does) is the only way to change that own title; a direct attribute write is not tracked.
+// The state sits per node (a WeakMap), so a control's own title survives any number of locks and retitles.
 
 /** @typedef {HTMLButtonElement | HTMLInputElement | HTMLSelectElement} Lockable */
-/** @typedef {{ own: string, why: string | null }} LockState */
+/** @typedef {{ own: string | null, locked: boolean, why: string | null }} LockState */
 /** @type {WeakMap<Lockable, LockState>} */
 const states = new WeakMap();
 
 /** @param {Lockable} node @returns {LockState} */
 function stateOf(node) {
   let s = states.get(node);
-  if (!s) { s = { own: node.title, why: null }; states.set(node, s); }
+  if (!s) { s = { own: node.getAttribute('title'), locked: false, why: null }; states.set(node, s); }
   return s;
 }
 
 /** @param {Lockable} node @param {LockState} s */
 function paint(node, s) {
-  node.disabled = s.why != null;
-  node.title = s.why ?? s.own;
+  node.disabled = s.locked;
+  const title = s.locked && s.why != null ? s.why : s.own;
+  if (title == null) node.removeAttribute('title');
+  else node.setAttribute('title', title);
 }
 
-// why: null or undefined = enabled, the own title back; a string = disabled, that string as the title
-/** @param {Lockable} node @param {string | null | undefined} why */
+// why: true = locked, the own title kept; a non-empty string = locked, that string as the title;
+// false, null, undefined or '' = unlocked, the own title back
+/** @param {Lockable} node @param {boolean | string | null | undefined} why */
 export function lockNode(node, why) {
   const s = stateOf(node);
-  s.why = why ?? null;
+  s.why = typeof why === 'string' && why !== '' ? why : null;
+  s.locked = why === true || s.why != null;
   paint(node, s);
 }
 

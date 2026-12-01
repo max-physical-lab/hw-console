@@ -1,5 +1,5 @@
-// The readout formats (hwc/web/ui/format.js) and the status helpers (status.js): fixed width, true minus, never a cut digit,
-// the length thresholds, and the two-press arming.
+// The readout formats (hwc/web/ui/format.js) and the status helpers (status.js): fixed width, the minus of each format
+// (num ASCII, signed/int/length true minus), one rounding rule, never a cut digit, the length thresholds, two-press arming.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Window } from 'happy-dom';
@@ -22,9 +22,10 @@ test('num: fixed decimals, -0 and a value that rounds to zero print without a si
   assert.equal(UNKNOWN, '–');
 });
 
-test('num: a value longer than the width is never cut', () => {
-  assert.equal(num(12345.6, 1, 3), '12345.6');
+test('num: keeps the ASCII hyphen-minus (fixed-width readouts rely on it); a value longer than the width is never cut', () => {
   assert.equal(num(-98.765, 2, 4), '-98.77');
+  assert.equal(num(-3, 0), '-3');
+  assert.equal(num(12345.6, 1, 3), '12345.6');
 });
 
 test('signed: + for positive, the true minus for negative, a value that rounds to zero is unsigned, unknown is a dash', () => {
@@ -34,23 +35,33 @@ test('signed: + for positive, the true minus for negative, a value that rounds t
   assert.equal(signed(-0.001, 2), '0.00');
   assert.equal(signed(0), '0');
   assert.equal(signed(null, 2), UNKNOWN);
+  assert.equal(signed(-2.5, 0), `${MINUS}3`, 'a half rounds away from zero, as toFixed does');
+  assert.equal(signed(2.5, 0), '+3');
 });
 
-test('int: rounded, the true minus, unknown is a dash', () => {
+test('int: rounded as signed rounds, the true minus, unknown is a dash', () => {
   assert.equal(int(-3.4), `${MINUS}3`);
   assert.equal(int(2.5), '3');
   assert.equal(int(-0.4), '0');
   assert.equal(int(NaN), UNKNOWN);
   assert.equal(int(undefined), UNKNOWN);
+  assert.equal(int(-2.5), signed(-2.5, 0), 'int and signed agree on a half');
+  assert.equal(int(-2.5), `${MINUS}3`);
 });
 
-test('length: mm below a metre, metres with two decimals from a metre, one decimal from ten metres, unknown is a dash', () => {
+test('length: rounded to the mm first; mm below 1000; metres from 1000 (two decimals, one from 10000); the sign separate; unknown is a dash', () => {
   assert.equal(length(12), '12 mm');
   assert.equal(length(999.4), '999 mm');
+  assert.equal(length(999.6), '1.00 m', 'rounds to 1000 mm, which is a metre');
   assert.equal(length(1000), '1.00 m');
   assert.equal(length(1250), '1.25 m');
+  assert.equal(length(-1250), `${MINUS}1.25 m`);
+  assert.equal(length(-999.6), `${MINUS}1.00 m`);
   assert.equal(length(9999), '10.00 m');
+  assert.equal(length(10000), '10.0 m');
   assert.equal(length(12340), '12.3 m');
+  assert.equal(length(-0.4), '0 mm', 'rounds to zero: no sign');
+  assert.equal(length(NaN), UNKNOWN);
   assert.equal(length(null), UNKNOWN);
 });
 

@@ -1,5 +1,6 @@
-// The segmented choice (hwc/web/ui/seg.js): the three looks, single selection, a press fires once, set() paints silently,
-// a locked option does nothing, and retitling a locked option keeps the lock's reason.
+// The segmented choice (hwc/web/ui/seg.js): the three looks, single selection shown with aria-pressed (plain buttons in a
+// role=group: no tab or radio roles), a press fires once, set() paints silently, a locked option does nothing, and
+// retitling a locked option keeps the lock's reason.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Window } from 'happy-dom';
@@ -10,43 +11,49 @@ const { seg } = await import('../hwc/web/ui/seg.js');
 
 const OPTS = [{ id: 'a', label: 'Alpha' }, { id: 'b', label: 'Beta', title: 'the second' }, { id: 'c', label: 'Gamma' }];
 const on = (/** @type {HTMLElement} */ root) => [...root.querySelectorAll('button.on')].map((b) => b.textContent);
+const pressed = (/** @type {HTMLElement} */ root) => [...root.querySelectorAll('button')].map((b) => b.getAttribute('aria-pressed'));
 
-test('light: div.seg, radiogroup of radios with aria-checked; exactly one .on', () => {
+test('light: div.seg, a role=group with the label; plain buttons with aria-pressed; exactly one .on', () => {
   const picks = [];
   const s = seg({ options: OPTS, value: 'b', onChange: (id) => picks.push(id), label: 'mode' });
   assert.equal(s.root.tagName, 'DIV');
   assert.equal(s.root.className, 'seg');
-  assert.equal(s.root.getAttribute('role'), 'radiogroup');
+  assert.equal(s.root.getAttribute('role'), 'group');
   assert.equal(s.root.getAttribute('aria-label'), 'mode');
-  const btns = [...s.root.querySelectorAll('button')];
-  assert.deepEqual(btns.map((b) => b.getAttribute('role')), ['radio', 'radio', 'radio']);
-  assert.deepEqual(btns.map((b) => b.getAttribute('aria-checked')), ['false', 'true', 'false']);
+  assert.deepEqual(pressed(s.root), ['false', 'true', 'false']);
   assert.deepEqual(on(s.root), ['Beta']);
   assert.equal(s.get(), 'b');
   assert.equal(s.button('b').title, 'the second');
 });
 
-test('looks: dark is .seg.dark, size sm adds .sm, tabs is .segbar with .seg-b tabs and aria-selected', () => {
+test('no tab or radio roles and no aria-checked or aria-selected anywhere: the roles would promise keys we do not handle', () => {
+  for (const look of /** @type {const} */ (['light', 'dark', 'tabs'])) {
+    const s = seg({ options: OPTS, value: 'a', look });
+    assert.deepEqual([...s.root.querySelectorAll('[role]')], [], `${look}: no role on the buttons`);
+    assert.equal(s.root.getAttribute('role'), 'group');
+    assert.equal(s.root.querySelectorAll('[aria-checked], [aria-selected]').length, 0);
+  }
+  assert.equal(seg({ options: OPTS }).root.hasAttribute('aria-label'), false, 'no label: no aria-label');
+});
+
+test('looks: dark is .seg.dark, size sm adds .sm, tabs is .segbar with .seg-b buttons, all aria-pressed', () => {
   assert.equal(seg({ options: OPTS, look: 'dark' }).root.className, 'seg dark');
   assert.equal(seg({ options: OPTS, size: 'sm' }).root.className, 'seg sm');
   const t = seg({ options: OPTS, look: 'tabs', value: 'c' });
   assert.equal(t.root.className, 'segbar');
-  assert.equal(t.root.getAttribute('role'), 'tablist');
   const tabs = [...t.root.querySelectorAll('button')];
   assert.ok(tabs.every((b) => b.className === 'seg-b' || b.className === 'seg-b on'));
-  assert.deepEqual(tabs.map((b) => b.getAttribute('role')), ['tab', 'tab', 'tab']);
-  assert.deepEqual(tabs.map((b) => b.getAttribute('aria-selected')), ['false', 'false', 'true']);
-  assert.equal(tabs.some((b) => b.hasAttribute('aria-checked')), false);
+  assert.deepEqual(pressed(t.root), ['false', 'false', 'true']);
 });
 
-test('a press fires onChange once with the new id, moves .on and aria-checked; a press on the chosen one does nothing', () => {
+test('a press fires onChange once with the new id, moves .on and aria-pressed; a press on the chosen one does nothing', () => {
   const picks = [];
   const s = seg({ options: OPTS, value: 'a', onChange: (id) => picks.push(id) });
   s.button('b').click();
   assert.deepEqual(picks, ['b']);
   assert.equal(s.get(), 'b');
   assert.deepEqual(on(s.root), ['Beta']);
-  assert.equal(s.button('a').getAttribute('aria-checked'), 'false');
+  assert.equal(s.button('a').getAttribute('aria-pressed'), 'false');
   s.button('b').click();
   assert.deepEqual(picks, ['b'], 'the chosen option again: no fire');
 });
@@ -77,6 +84,15 @@ test('lock with a string disables every option with that reason; lock(null) enab
   assert.equal(s.button('b').disabled, false);
   assert.equal(s.button('b').title, 'the second', 'own title back');
   assert.equal(s.button('a').title, '');
+});
+
+test('lock(true) disables every option and keeps each own title', () => {
+  const s = seg({ options: OPTS, value: 'a' });
+  s.lock(true);
+  assert.equal(s.button('b').disabled, true);
+  assert.equal(s.button('b').title, 'the second');
+  s.lock(false);
+  assert.equal(s.button('b').disabled, false);
 });
 
 test('lock with a function locks per id; a locked id stays put and the rest press', () => {

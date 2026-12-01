@@ -1,4 +1,5 @@
-// The ui kit: one builder per components.css class. A page imports what it draws from here: import { button, seg, num } from 'hwc/ui/index.js'.
+// The ui kit: one builder per components.css class. A page imports it as hwc/ui/index.js, as pages write it through the
+// importmap (hwc/ → hwc/web/): import { button, seg, num } from 'hwc/ui/index.js'.
 export { el, put, svg, store, fetchJSON } from './dom.js';
 export { button, buttons, select, checkbox, numberField, slider } from './controls.js';
 export { seg } from './seg.js';

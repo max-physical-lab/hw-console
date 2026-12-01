@@ -1,5 +1,6 @@
 // The form controls: a button (the .btn family, or the topbar's .opt pill), a row of buttons, a select, a checkbox, a number
-// box and a range-plus-number slider. Each control with a lock(why) shows its own title unless locked (lock.js).
+// box and a range-plus-number slider. Each control takes lock(why) (lock.js): true = disabled with its own title kept,
+// a string = disabled with that reason as its title, false/null = enabled.
 import { el } from './dom.js';
 import { lockNode } from './lock.js';
 
@@ -42,7 +43,7 @@ export function select(label, list, value, onChange = () => {}) {
       s.replaceChildren(...options(next));
       s.value = next.some(([v]) => String(v) === keep) ? keep : String(fallback);
     },
-    /** @param {string | null} why */
+    /** @param {boolean | string | null} why */
     lock: (why) => lockNode(s, why),
   };
 }
@@ -61,7 +62,7 @@ export function checkbox(label, checked, onChange = () => {}) {
     get: () => c.checked,
     /** @param {boolean} v */
     set: (v) => { c.checked = v; },
-    /** @param {string | null} why */
+    /** @param {boolean | string | null} why */
     lock: (why) => lockNode(c, why),
   };
 }
@@ -99,15 +100,26 @@ export function numberField({ label, unit = '', min, max, step, value = 0, onCha
       cur = clampTo(cur);
       input.value = String(cur);
     },
-    /** @param {string | null} why */
+    /** @param {boolean | string | null} why */
     lock: (why) => lockNode(input, why),
   };
 }
 
-// A range and a number box kept in sync. onInput(x) while dragging or typing; onChange(x) once the value settles (release,
-// enter, blur); an emptied or invalid box falls back to the value in effect. limit(x) -> x' clamps a value the user asked
-// for, and a clamped value is written back to both. scale {to(x) -> 0..1, from(p) -> x}: the range then runs 0..1000 through
-// it (a log slider); the number box always shows the value. span(lo, hi) sets the ends anew (the value kept inside them).
+// decimals of a step: '0.01' -> 2, '5' -> 0, '1e-7' -> 7
+/** @param {number} step */
+const decimalsOf = (step) => { const [m, e] = String(step).split('e-'); return (m.split('.')[1] ?? '').length + (e ? +e : 0); };
+
+// A range and a number box kept in sync.
+// - onInput(x) while dragging or typing; onChange(x) once the value settles (release, enter, blur); an emptied or invalid box
+//   falls back to the value in effect.
+// - Every value the user asks for is quantized to step (a multiple of step from 0, to step's decimals), clamped to
+//   [min, max], then given to limit(x) -> x' (the host's own clamp; its result is taken as it is). onInput gets that value.
+// - The range shows it at once (a limit's change moves the dragged thumb; a quantized value does not, so a drag never sticks);
+//   a typed box keeps its text until the entry settles, then shows the value in effect (both inputs agree from then on).
+// - scale: (lo, hi) => {to(x) -> 0..1, from(p) -> x}, a function of the ends: it is evaluated for min and max at construction
+//   and again on span(lo, hi). With a scale the range is always 0..1000 through it (a log slider: the range's 1000 steps are the
+//   grid, the value is never rounded by the range itself); the box shows the value.
+// - span(lo, hi) sets the ends anew: the value kept inside them, both inputs repainted, nothing fired.
 /**
  * @typedef {object} SliderOpts
  * @property {string} label
@@ -119,31 +131,39 @@ export function numberField({ label, unit = '', min, max, step, value = 0, onCha
  * @property {(x: number) => void} [onInput]
  * @property {(x: number) => void} [onChange]
  * @property {((x: number) => number) | null} [limit]
- * @property {{ to: (x: number) => number, from: (p: number) => number } | null} [scale]
+ * @property {((lo: number, hi: number) => { to: (x: number) => number, from: (p: number) => number }) | null} [scale]
  */
 /**
  * @param {SliderOpts} o
  * @returns {{ root: HTMLDivElement, range: HTMLInputElement, num: HTMLInputElement, set: (x: number) => void, get: () => number,
- *   span: (lo: number, hi: number) => void, lock: (why: string | null) => void }}
+ *   span: (lo: number, hi: number) => void, lock: (why: boolean | string | null) => void }}
  */
 export function slider({ label, unit = '', min, max, step, value = 0, onInput = () => {}, onChange = () => {}, limit = null, scale = null }) {
+  let lo = min, hi = max;
+  let map = scale ? scale(lo, hi) : null;
   let cur = +value;
-  const pos = (/** @type {number} */ x) => String(scale ? Math.round(scale.to(x) * 1000) : x);
-  const range = el('input', scale
-    ? { type: 'range', min: 0, max: 1000, step: 1, value: pos(cur) }
-    : { type: 'range', min, max, step, value: pos(cur) });
-  const num = el('input', { type: 'number', min, max, step, value: String(cur), title: unit });
+  const quant = step != null && step > 0 ? (/** @type {number} */ x) => +(Math.round(x / step) * step).toFixed(decimalsOf(step)) : (/** @type {number} */ x) => x;
+  const clampTo = (/** @type {number} */ x) => Math.min(hi, Math.max(lo, x));
+  const pos = (/** @type {number} */ x) => String(map ? Math.min(1000, Math.max(0, Math.round(map.to(x) * 1000))) : x);
+  const range = el('input', map
+    ? { type: 'range', min: 0, max: 1000, step: 1, value: pos(cur), 'aria-label': label }
+    : { type: 'range', min, max, step, value: pos(cur), 'aria-label': label });
+  const num = el('input', { type: 'number', min, max, step, value: String(cur), title: unit, 'aria-label': `${label} value` });
   const paint = (/** @type {number} */ x) => { range.value = pos(x); num.value = String(x); };
-  // a value the user asked for: clamped by limit (written back to both), else the box follows a dragged range, the range a typed box
-  const take = (/** @type {number} */ x, /** @type {'range' | 'num'} */ from) => {
-    const y = limit ? limit(x) : x;
-    if (y !== x) paint(y);
-    else if (from === 'range') num.value = String(y);
-    else range.value = pos(y);
+  /** @param {number} x the raw value the user asked for @param {'range' | 'num'} from */
+  const take = (x, from) => {
+    const q = clampTo(quant(x));
+    const y = limit ? limit(q) : q;
     cur = y;
+    if (from === 'range') {
+      num.value = String(y); // the box follows a dragged range; the range stays under the thumb unless limit moved it
+      if (y !== q) range.value = pos(y);
+    } else {
+      range.value = pos(y); // a typed value: the range follows, the box keeps its text until it settles
+    }
     onInput(y);
   };
-  range.addEventListener('input', () => take(scale ? scale.from(+range.value / 1000) : +range.value, 'range'));
+  range.addEventListener('input', () => take(map ? map.from(+range.value / 1000) : +range.value, 'range'));
   range.addEventListener('change', () => onChange(cur));
   num.addEventListener('input', () => {
     const raw = num.value.trim();
@@ -158,15 +178,18 @@ export function slider({ label, unit = '', min, max, step, value = 0, onInput = 
     /** @param {number} x */
     set(x) { cur = x; paint(x); },
     get: () => cur,
-    /** @param {number} lo @param {number} hi */
-    span(lo, hi) {
-      if (!scale) { range.setAttribute('min', String(lo)); range.setAttribute('max', String(hi)); }
+    /** @param {number} a @param {number} b */
+    span(a, b) {
+      lo = a;
+      hi = b;
+      if (scale) map = scale(lo, hi);
+      else { range.setAttribute('min', String(lo)); range.setAttribute('max', String(hi)); }
       num.setAttribute('min', String(lo));
       num.setAttribute('max', String(hi));
-      cur = Math.min(hi, Math.max(lo, cur));
+      cur = clampTo(cur);
       paint(cur);
     },
-    /** @param {string | null} why */
+    /** @param {boolean | string | null} why */
     lock(why) { lockNode(range, why); lockNode(num, why); },
   };
 }

@@ -159,7 +159,7 @@ input[type=range]:disabled { opacity: var(--disabled-opacity); cursor: default; 
 .dock-bottom > .panel { flex: 1; max-width: 680px; }
 
 /* the ui kit's table (hwc/web/ui/table.js): a light data table; its numeric columns (.n) right-aligned, tabular */
-.n { text-align: right; font-variant-numeric: tabular-nums; }
+.ui-table .n { text-align: right; font-variant-numeric: tabular-nums; }
 .ui-table { width: 100%; border-collapse: collapse; font: var(--text-ui-s) var(--font-mono); color: var(--ink); }
 .ui-table th, .ui-table td { padding: var(--space-1) var(--space-2); text-align: left; font-weight: var(--weight-regular);
   border-bottom: 1px solid var(--card-line); }
@@ -176,7 +176,7 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; padding
    A live value never resizes or moves a box: a table's columns are fixed
    (the label column --label wide, the rest shared), a meter's value column
    is fixed, a one-line readout (.line) clips instead of wrapping, and a live
-   text (.keep1, .keep2, .keep3: the status's sentence and detail, ui.js
+   text (.keep1, .keep2, .keep3: the status's sentence and detail, hwc/web/ui/status.js
    note(lines)) keeps that many lines, empty or not. */
 table.grid { table-layout: fixed; }
 table.grid tr:first-child > :first-child { width: var(--label, 8ch); }
