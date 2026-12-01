@@ -34,7 +34,8 @@ test('what cannot be drawn is refused naming the field', () => {
   assert.match(bad((r) => { r.extra.contacts.pop(); }), /"extra\.contacts" has 3 entries, "t" has 4/);
   assert.match(bad((r) => { delete r.base; }), /"base" is missing: the robot has a free base/);
   assert.match(bad((r) => { delete r.base[2].quat; }), /"base\[2\]" needs p and quat/);
-  assert.match(bad((r) => { r.t = r.t.map((x) => x - r.t.at(-1)); }), /"t" must end above 0 \(its last frame is at 0 s\)/);
+  assert.equal(bad((r) => { r.t = r.t.map((x) => x - r.t.at(-1)); }), null, "a run whose last frame is at 0 s is playable (hwc/run.py accepts it)");
+  assert.equal(bad((r) => { r.t = [0]; r.q = [r.q[0]]; if (r.base) r.base = [r.base[0]]; for (const k of Object.keys(r.extra ?? {})) r.extra[k] = [r.extra[k][0]]; }), null, "a single sample at t = [0] is playable");
   const fixed = robot();
   fixed.kin.base.kind = 'fixed';
   assert.match(runProblem(run(), fixed), /"base" must be omitted/);

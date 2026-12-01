@@ -1,8 +1,9 @@
 // The one value path of the number controls (slider.js, number.js) and the checks their arguments share. A value the user
 // or a host gives is quantized to the step grid anchored at min (lo + k·step, to the decimals of step and lo), then clamped
-// to [lo, top]: top is the largest grid point at or under hi (hi itself when there is no step or hi is infinite), so a
-// value is always on the grid and never above hi. Without a step the value is only clamped to [lo, hi]. Errors name the
-// field, the value and a fix (errors.js).
+// to [lo, top]: top is the largest grid point at or under hi (hi itself when there is no step or hi is infinite), so a value
+// is always on the grid and never above hi (a hi within float error of a grid point is that point). Without a step the value
+// is only clamped to [lo, hi]. Grid rounding is half away from zero, as format.js rounds. Errors name the field, the value and
+// a fix (errors.js).
 import { describe, fail } from './errors.js';
 
 /** @param {number} step decimals of a step: '0.01' -> 2, '5' -> 0, '1e-7' -> 7 */
@@ -19,19 +20,37 @@ const at = (/** @type {number} */ lo, /** @type {number} */ step, /** @type {num
   return +(anchorOf(lo) + k * step).toFixed(d);
 };
 
+// Float tolerance of a grid point: z is on grid point g when |z − g| ≤ 8·EPS·max(1, |z|, |step·k|). Computing z and g costs
+// about one EPS of their magnitude each (|z| and |g − min| ≈ |step·k|), so eight ulps of the larger one covers the arithmetic,
+// and it stays far below the step: at step 1e-4 near x = 1000 that is 1.8e-12 against a step of 1e-4. The old fixed 1e-9 grid
+// units missed the float error of a grid with 1e7 points, and the tolerance scales with the value instead.
+const tolOf = (/** @type {number} */ z, /** @type {number} */ step, /** @type {number} */ k) => 8 * Number.EPSILON * Math.max(1, Math.abs(z), Math.abs(step * k));
+
+// the index of the grid point within float error of z, or null when z is between grid points
+const snapK = (/** @type {number} */ z, /** @type {number} */ lo, /** @type {number} */ step) => {
+  const k = Math.round((z - anchorOf(lo)) / step);
+  return Math.abs(z - (anchorOf(lo) + k * step)) <= tolOf(z, step, k) ? k : null;
+};
+
+// half away from zero (format.js's rule for a half): -2.5 -> -3, 2.5 -> 3
+const halfAway = (/** @type {number} */ v) => Math.sign(v) * Math.round(Math.abs(v));
+
 // x on the grid lo + k·step (the anchor is 0 when lo is unbounded); no step: x as it is
 /** @param {number} x @param {number} lo @param {number | null | undefined} step */
 export function quantize(x, lo, step) {
   if (step == null) return x;
-  return at(lo, step, Math.round((x - anchorOf(lo)) / step));
+  return at(lo, step, snapK(x, lo, step) ?? halfAway((x - anchorOf(lo)) / step));
 }
 
-// the largest grid point at or under hi; hi as it is without a step, or when hi is infinite. The floor's point can lie above
-// hi by float error (hi = 0.29999999995 on a 0.1 grid is 3.0000000005 steps): then the point below it.
+// the largest grid point at or under hi; hi as it is without a step, or when hi is infinite. A hi within float error of a
+// grid point is that point. Otherwise the floor's point is taken, and the one below it when float error puts the floor's point
+// above hi (hi = 0.29999999995 on a 0.1 grid is 3.0000000005 steps, a real gap: the point under 0.3 is 0.2).
 /** @param {number} lo @param {number} hi @param {number | null | undefined} step */
 export function gridEnd(lo, hi, step) {
   if (step == null || !Number.isFinite(hi)) return hi;
-  const k = Math.floor((hi - anchorOf(lo)) / step + 1e-9);
+  const near = snapK(hi, lo, step);
+  if (near !== null) return at(lo, step, near);
+  const k = Math.floor((hi - anchorOf(lo)) / step);
   const top = at(lo, step, k);
   return top > hi ? at(lo, step, k - 1) : top;
 }
@@ -40,13 +59,16 @@ export function gridEnd(lo, hi, step) {
 /** @param {number} x @param {number} lo @param {number} hi @param {number | null | undefined} step */
 export const fitTo = (x, lo, hi, step) => clampTo(quantize(x, lo, step), lo, gridEnd(lo, hi, step));
 
-// z (a limit's result, already clamped into the ends) on the grid, rounded from x, the grid point limit was given: down when
-// the limit lowered x (z < x), up when it raised x (z > x), to the nearest point when z === x. One step, no search: a limit
-// is called once per user value. step is given; lo is finite (a slider's min).
+// z (a limit's result, already clamped into the ends) on the grid, rounded from x, the grid point limit was given: down when the
+// limit lowered x (z < x), up when it raised x (z > x), to the nearest point when z is x (within the same float tolerance). One
+// step, no search: a limit is called once per user value. step is given; lo is finite (a slider's min).
 /** @param {number} z @param {number} x @param {number} lo @param {number} step @returns {number} */
 export function roundFrom(z, x, lo, step) {
+  const near = snapK(z, lo, step);
+  if (near !== null) return at(lo, step, near);
   const k = (z - anchorOf(lo)) / step;
-  return at(lo, step, z < x ? Math.floor(k + 1e-9) : z > x ? Math.ceil(k - 1e-9) : Math.round(k));
+  if (Math.abs(z - x) <= tolOf(z, step, Math.round(k))) return at(lo, step, halfAway(k));
+  return at(lo, step, z < x ? Math.floor(k) : Math.ceil(k));
 }
 
 // a finite number, or a throw naming the field (who), what was given and a fix

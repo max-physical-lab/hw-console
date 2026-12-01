@@ -3,9 +3,10 @@
 // characters. In the page's monospace font (shown with white-space: pre) nothing beside it moves. Pure: no DOM. The layout's
 // half is in look/components.css (stable readouts).
 // Rounding is one rule everywhere: toFixed (a half rounds away from zero), and a value that rounds to zero carries no sign.
-// Signs: num keeps the ASCII hyphen-minus (fixed-width readouts; existing consumers rely on it); signed, int and length
-// use the true minus (U+2212). A value is a number or null/undefined (the dash); anything else throws, naming the function,
-// the field and a fix. Decimals (d, digits) are an integer from 0 to 20.
+// Signs: num keeps the ASCII hyphen-minus (fixed-width readouts; existing consumers rely on it); signed, int and length use the
+// true minus (U+2212). A value is a number or null/undefined (the dash); anything else throws, naming the function, the field and
+// a fix. Decimals (d, digits) are an integer from 0 to 20; num's width (w) is a non-negative integer. show(x, digits) with a
+// non-finite x is the dash, as num is.
 import { describe, fail } from './errors.js';
 
 export const UNKNOWN = '–';
@@ -35,6 +36,7 @@ const checkDigits = (who, field, d, fix) => {
 export function num(v, d = 0, w = 0) {
   checkV('num()', 'v', v, 'num(Number(s), 2)');
   checkDigits('num()', 'd', d, 'num(v, 2)');
+  if (!Number.isInteger(w) || w < 0) throw fail('num()', `w must be a non-negative integer, got ${describe(w)}`, 'num(v, 2, 8)');
   if (unknown(v)) return UNKNOWN.padStart(w);
   return fixed(/** @type {number} */ (v), d).padStart(w);
 }
@@ -57,8 +59,9 @@ export function int(v) {
   return trueminus(fixed(/** @type {number} */ (v), 0));
 }
 
-// a length in millimetres: rounded to the mm first, then mm below 1000 ('12 mm', '999 mm'), else metres: two decimals
-// ('1.00 m', '1.25 m'), one from 10 m ('12.3 m'). The sign is applied separately ('−1.25 m'); 0 carries none. Unknown: a dash.
+// a length in millimetres: rounded to the mm first, then mm below 1000 ('12 mm', '999 mm'), else metres, rounded to the
+// centimetre first, with two decimals ('1.00 m', '1.25 m') and one from 10 m ('12.3 m'; a value that rounds to 10.00 m is
+// '10.0 m'). The sign is applied separately ('−1.25 m'); 0 carries none. Unknown: a dash.
 /** @param {number | null | undefined} mm @returns {string} */
 export function length(mm) {
   checkV('length()', 'mm', mm, 'length(Number(s))');
@@ -67,16 +70,18 @@ export function length(mm) {
   const whole = Number(fixed(Math.abs(v), 0)); // a non-negative whole mm
   const sign = v < 0 && whole > 0 ? MINUS : '';
   if (whole < 1000) return `${sign}${whole} mm`;
-  return `${sign}${(whole / 1000).toFixed(whole >= 10000 ? 1 : 2)} m`;
+  const m = whole / 1000;
+  const cm = Number(m.toFixed(2)); // the rounded metres pick the decimals
+  return `${sign}${(cm >= 10 ? m.toFixed(1) : m.toFixed(2))} m`;
 }
 
 // a host's value for a sentence: '–' for null or undefined; else its text as it is, or, with digits, the number fixed to
-// digits decimals (the value must be a number then)
+// digits decimals (the value must be a number then; a non-finite one is the dash)
 /** @param {unknown} x @param {number} [digits] @returns {string} */
 export function show(x, digits) {
   if (digits != null) checkDigits('show()', 'digits', digits, 'show(x, 2)');
   if (x == null) return UNKNOWN;
   if (digits == null) return `${x}`;
   if (typeof x !== 'number') throw fail('show()', `x must be a number when digits are given, got ${describe(x)}`, 'show(Number(s), 2)');
-  return x.toFixed(digits);
+  return Number.isFinite(x) ? x.toFixed(digits) : UNKNOWN;
 }

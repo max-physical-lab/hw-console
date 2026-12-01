@@ -86,7 +86,8 @@ test('lock: the own title is the title attribute; lock(true) keeps it, a reason 
   assert.equal(b.getAttribute('title'), 'own words', 'lock(true): the own title kept');
   lockNode(b, 'busy: a run is loading');
   assert.equal(b.getAttribute('title'), 'busy: a run is loading');
-  for (const off of [false, null, undefined, '']) {
+  assert.throws(() => lockNode(b, ''), /lockNode\(\): reason must be true, false, null or a non-empty string, got ""/, 'an empty string is no reason');
+  for (const off of [false, null, undefined]) {
     lockNode(b, true);
     lockNode(b, off);
     assert.equal(b.disabled, false, `lock(${JSON.stringify(off)}) enables`);

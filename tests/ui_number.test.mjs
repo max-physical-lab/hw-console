@@ -54,7 +54,10 @@ test('bounds() quantizes and clamps the value, fires nothing, and an inverted pa
   assert.equal(n.get(), 6);
   assert.equal(n.input.getAttribute('max'), '6');
   n.bounds(undefined, undefined);
-  assert.equal(n.input.hasAttribute('max'), false, 'no end: the attribute is left off');
+  assert.equal(n.get(), 6, 'an omitted end keeps its value: nothing moves');
+  assert.equal(n.input.getAttribute('max'), '6');
+  n.bounds(null, null);
+  assert.equal(n.input.hasAttribute('max'), false, 'null clears: the attribute is left off');
   assert.throws(() => n.bounds(5, 5), /numberField\("k"\)\.bounds: min must be below max, got min 5, max 5/);
   assert.deepEqual(fired, []);
 });

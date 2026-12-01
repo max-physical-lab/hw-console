@@ -179,7 +179,7 @@ test('a throwing limit on a drag: the range shows get() again (the effective val
   const inputs = [];
   const s = slider({ label: 'x', min: 0, max: 10, step: 1, value: 2, limit: (x) => (x > 5 ? NaN : x), onInput: (x) => inputs.push(x) });
   const report = errorsOf(() => drag(s, 9));
-  assert.match(report, /limit\(x\) result must be a finite number/);
+  assert.match(report, /limit\(x\) result must be a number/);
   assert.deepEqual(inputs, [], 'no value entered');
   assert.equal(s.get(), 2);
   assert.equal(s.range.value, String(s.get()));

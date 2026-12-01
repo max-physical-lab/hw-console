@@ -57,7 +57,7 @@ test('length: rounded to the mm first; mm below 1000; metres from 1000 (two deci
   assert.equal(length(1250), '1.25 m');
   assert.equal(length(-1250), `${MINUS}1.25 m`);
   assert.equal(length(-999.6), `${MINUS}1.00 m`);
-  assert.equal(length(9999), '10.00 m');
+  assert.equal(length(9999), '10.0 m', 'rounded to the metre first: 9.999 m is 10.0 m');
   assert.equal(length(10000), '10.0 m');
   assert.equal(length(12340), '12.3 m');
   assert.equal(length(-0.4), '0 mm', 'rounds to zero: no sign');

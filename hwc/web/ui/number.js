@@ -3,12 +3,15 @@
 // invalid entry falls back to the value in effect. onChange(x) fires once per commit whose value differs from the value in
 // effect before it (an entry that settles to the same value does not fire). set() and bounds() fire nothing. While the user
 // types, set() and bounds() leave the text in the box until the entry settles (change or blur); lock() settles it too (the box
-// shows the value in effect). A locked control's value cannot change (the user cannot type or drag; set() still paints it);
-// uncommitted typing is discarded. Every number given (min, max, value, the ends of bounds) must be a finite number: a string
-// or a non-finite one throws, naming the field.
+// shows the value in effect). A locked control's value cannot change (the user cannot type; set() still paints it); uncommitted
+// typing is discarded. Every number given (min, max, value, the ends of bounds) must be a finite number: a string or a
+// non-finite one throws, naming the field.
+// bounds(min, max): an end left out (undefined) keeps its current value; null clears it (no end); a given end is checked
+// against the other end (min below max), with the kept one. A cleared end drops the min or max attribute.
+// lock(why) takes one argument (the reason, lock.js); retitle(title) sets the own title of the box.
 import { el } from './dom.js';
 import { checkEnds, checkNumber, checkStep, fitTo } from './value.js';
-import { lockNode } from './lock.js';
+import { checkTitle, lockArg, lockNode, retitleNode } from './lock.js';
 
 /**
  * @param {{ label: string, unit?: string, min?: number, max?: number, step?: number, value?: number, onChange?: (x: number) => void }} o
@@ -49,15 +52,19 @@ export function numberField({ label, unit = '', min, max, step, value = 0, onCha
       const w = `${who}.bounds`;
       if (a != null) checkNumber(w, 'min', a, 'e.g. bounds(0, 10)');
       if (b != null) checkNumber(w, 'max', b, 'e.g. bounds(0, 10)');
-      if (a != null && b != null) checkEnds(w, a, b, ['min', 'max'], 'e.g. bounds(0, 10)');
-      lo = a ?? -Infinity;
-      hi = b ?? Infinity;
-      attr('min', a ?? undefined);
-      attr('max', b ?? undefined);
+      const nlo = a === undefined ? lo : a ?? -Infinity;
+      const nhi = b === undefined ? hi : b ?? Infinity;
+      if (Number.isFinite(nlo) && Number.isFinite(nhi)) checkEnds(w, nlo, nhi, ['min', 'max'], 'e.g. bounds(0, 10)');
+      lo = nlo;
+      hi = nhi;
+      if (a !== undefined) attr('min', a ?? undefined);
+      if (b !== undefined) attr('max', b ?? undefined);
       cur = fitTo(cur, lo, hi, step);
       paint();
     },
-    /** @param {boolean | string | null} why */
-    lock: (why) => { settleBox(); lockNode(input, why); },
+    /** @param {...any} args */
+    lock(...args) { const why = lockArg(who, args); settleBox(); lockNode(input, why); },
+    /** @param {string} title */
+    retitle(title) { checkTitle(`${who}.retitle()`, title); retitleNode(input, title); },
   };
 }

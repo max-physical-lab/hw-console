@@ -45,6 +45,9 @@ import { fetchJSON, put } from '../ui/dom.js';
  *   controls?: (ctx: any) => any[], ready?: (ctx: any) => void, onLoad?: (run: any, ctx: any) => string | undefined,
  *   onFrame?: (state: any, run: any, ctx: any) => void, [option: string]: any }} [o]
  */
+// the time slider's step, and the shortest span a run can have (a single sample at t = 0 spans one step)
+const TIME_STEP = 0.005;
+
 export async function startReplay({ boot: bootWith = hwcBoot, ui = defaultUi, runs = './runs/', speeds = [0.1, 0.25, 0.5, 1], speed = 0.25,
   rerecord = null, themeKey = undefined, interp = {}, setup = (..._a) => {}, controls = (..._a) => [], ready = (..._a) => {},
   onLoad = (..._a) => undefined, onFrame = (..._a) => {}, ...bootOptions } = {}) {
@@ -72,7 +75,7 @@ export async function startReplay({ boot: bootWith = hwcBoot, ui = defaultUi, ru
   try { list = await fetchJSON(`${runs}index.json`); } catch (e) { listed = false; fail(`run list: ${e.message}`); }
   loading?.remove();
 
-  let run = /** @type {any} */ (null), latest = 0; // latest: the newest pick (an answer to an older one is dropped)
+  let run = /** @type {any} */ (null), shown = '', latest = 0; // run: the run playing; shown: its name in the pick; latest: the newest pick (an older answer is dropped)
   const cache = new Map(); // name -> the run read (a Map entry: the file, or the reason it cannot be played)
   const read = async (name) => {
     if (!cache.has(name)) {
@@ -91,7 +94,7 @@ export async function startReplay({ boot: bootWith = hwcBoot, ui = defaultUi, ru
   const play = ui.button('Play', () => { if (player.playing()) player.pause(); else player.play(); sync(); }, { variant: 'primary' });
   const sync = () => put(play, player.playing() ? 'Pause' : 'Play');
   const restart = ui.button('Restart', () => { player.seek(0); player.play(); sync(); });
-  const time = ui.slider({ label: 't', unit: 's', min: 0, max: 1, step: 0.005, value: 0, onInput: (s) => { player.pause(); player.seek(s); sync(); } });
+  const time = ui.slider({ label: 't', unit: 's', min: 0, max: 1, step: TIME_STEP, value: 0, onInput: (s) => { player.pause(); player.seek(s); sync(); } });
   const ctx = { ...app, player, ui, orbit: null, open: null, fail };
 
   ctx.orbit = orbit(v);
@@ -128,24 +131,37 @@ export async function startReplay({ boot: bootWith = hwcBoot, ui = defaultUi, ru
       if (mine !== latest) return; // a later pick has the say
       fail(`${name}: ${e.message}`);
       status.set(`${name} did not load`, 'bad');
-      if (run) pick.set(run.name); // the run still playing is shown again; with none, the pick stays and the status says why
+      if (shown) pick.set(shown); // the run still playing is shown again; with none, the pick stays and the status says why
       return;
     }
     if (mine !== latest) return;
     if (got.problem) { // refused, and why: the run still shown stays
       status.set(`${name} cannot be replayed: ${got.problem}`, 'bad');
-      if (run) pick.set(run.name);
+      if (shown) pick.set(shown);
       return;
     }
     clearFail();
-    run = got.run;
-    const more = onLoad(run, ctx);
-    time.span(0, run.t[run.t.length - 1]);
-    player.load(run);
-    player.speed(+menu.get());
-    const warn = runWarning(run, robotHash); // not a refusal: the run plays, the status says it may not match
-    status.set(`${run.t.length} samples${more ? ` · ${more}` : ''}${warn ? ` · ${warn}` : ''}`, warn ? 'warn' : '');
-    history.replaceState(null, '', withRun(location.href, name));
+    // the run that plays now stays if this one cannot be opened: the new run is assigned only once everything has been set up
+    const prev = run, prevName = shown, wasPlaying = player.playing();
+    try {
+      const next = got.run;
+      const more = onLoad(next, ctx);
+      time.span(0, Math.max(next.t[next.t.length - 1], next.t[0] + TIME_STEP));
+      run = next;
+      shown = name;
+      player.load(next);
+      player.speed(menu.get());
+      const warn = runWarning(next, robotHash); // not a refusal: the run plays, the status says it may not match
+      status.set(`${next.t.length} samples${more ? ` · ${more}` : ''}${warn ? ` · ${warn}` : ''}`, warn ? 'warn' : '');
+      history.replaceState(null, '', withRun(location.href, name));
+    } catch (e) {
+      if (mine !== latest) return;
+      run = prev;
+      shown = prevName;
+      fail(`${name}: ${e.message}`);
+      status.set(`${name} cannot be opened: ${e.message}`, 'bad');
+      if (prev) { pick.set(prevName); if (wasPlaying) player.play(); sync(); }
+    }
   }
   ctx.open = open;
 

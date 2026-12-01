@@ -72,7 +72,7 @@ test('groups: each group is { caption: string, options: non-empty array }; a bad
   assert.throws(() => seg({ groups: [/** @type {any} */ ({ caption: 3, options: [{ id: 'a', label: 'A' }] })] }), new RegExp(`seg: groups\\[0\\]\\.caption must be a string, got 3; fix: ${eg.source}`));
   assert.throws(() => seg({ groups: [{ caption: 'X', options: [] }] }), new RegExp(`seg: groups\\[0\\]\\.options must be a non-empty array, got an empty array; fix: ${eg.source}`));
   assert.throws(() => seg({ groups: [null] }), new RegExp(`seg: groups\\[0\\] must be \\{ caption, options \\}, got null; fix: ${eg.source}`));
-  assert.throws(() => seg({ groups: /** @type {any} */ ({ caption: 'X' }) }), /seg: groups must be an array of \{ caption, options \}, got \[object Object\]/);
+  assert.throws(() => seg({ groups: /** @type {any} */ ({ caption: 'X' }) }), /seg: groups must be an array of \{ caption, options \}, got \{"caption":"X"\}/);
 });
 
 test('retitle(unknownId) throws like set(): it names the id and lists the options', () => {

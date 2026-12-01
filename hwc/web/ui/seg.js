@@ -2,18 +2,19 @@
 // 'dark' (.seg.dark, an instrument's title), 'tabs' (.segbar with .seg-b, a tab-like bar). groups instead of options: one
 // control with a caption per group (.segs > .grp > span.cap + div.seg; a group's flex-grow is its option count), one chosen
 // value across all the groups (light or dark looks only). Options are checked before anything is built: options is a non-empty
-// array; each option is { id, label, title?, attrs?, refire? } with a non-empty string id (unique across the groups) and a
-// label that is a string or a node; the first bad one is named, as options[j] or groups[i].options[j], with an example. A
-// group is { caption: string, options: a non-empty array }. Plain buttons in a role=group (with the optional label): no
-// roving tabindex, no arrow keys, so no tab or radio roles. A press on the chosen option or on a locked one does nothing,
-// except an option with refire: true, which fires onChange again ("ask again"). set(id) paints without firing onChange. An
-// option's attrs (a plain object; a listener is refused: the press goes to onChange) go to its button (aria-label, data-*;
-// class appended). lock(why): a reason, true, or false/null, or a function of the id (each option locked for its own reason).
-// Ids are unique across the groups; a value or set(id) that is no option throws (null = none chosen), and so does retitle(id)
-// for an id that is no option. Locks and retitles: lock.js.
-import { el, checkAttrs, isPlain } from './dom.js';
+// array; groups is a non-empty array; each option is { id, label, title?, attrs?, refire? } with a non-empty string id (unique
+// across the groups), a label that is a string or a node, and refire true or false when given; the first bad one is named, as
+// options[j] or groups[i].options[j], with an example. A group is { caption: string, options: a non-empty array }. Plain buttons
+// in a role=group (with the optional label): no roving tabindex, no arrow keys, so no tab or radio roles. A press on the chosen
+// option or on a locked one does nothing, except an option with refire: true, which fires onChange again ("ask again").
+// set(id) paints without firing onChange. An option's title is o.title, else its attrs.title. An option's attrs (a plain object;
+// a listener is refused: the press goes to onChange) go to its button (aria-label, data-*; class appended). lock(why): one
+// argument: a reason (true, false, null, a non-empty string), or a function of the id (each option locked for its own reason).
+// Ids are unique across the groups; a value or set(id) that is no option throws (null = none chosen), and so does retitle(id, title)
+// for an id that is no option, or a title that is not a string. Locks and retitles: lock.js.
+import { el, checkAttrs, isNode, isPlain } from './dom.js';
 import { describe, fail } from './errors.js';
-import { lockNode, retitleNode } from './lock.js';
+import { checkTitle, lockArg, lockNode, retitleNode } from './lock.js';
 
 /** @typedef {{ id: string, label: string | Node, title?: string, attrs?: Record<string, any>, refire?: boolean }} SegOption */
 /** @typedef {{ caption: string, options: SegOption[] }} SegGroup */
@@ -21,16 +22,14 @@ import { lockNode, retitleNode } from './lock.js';
 const EG_OPT = 'e.g. options: [{ id: "a", label: "A" }]';
 const EG = 'e.g. groups: [{ caption: "Speed", options: [{ id: "slow", label: "Slow" }] }]';
 
-/** a label is text or a DOM node (it has a nodeType) @param {unknown} l */
-const isLabel = (l) => typeof l === 'string' || (l != null && typeof l === 'object' && typeof (/** @type {any} */ (l)).nodeType === 'number');
-
 // one option, named by at ("options[1]", "groups[0].options[2]")
 /** @param {string} who @param {unknown} o @param {string} at @param {string} eg */
 function checkOption(who, o, at, eg) {
   if (!isPlain(o)) throw fail(who, `${at} must be { id, label }, got ${describe(o)}`, eg);
-  const { id, label } = /** @type {SegOption} */ (o);
+  const { id, label, refire } = /** @type {SegOption} */ (o);
   if (typeof id !== 'string' || id === '') throw fail(who, `${at}.id must be a non-empty string, got ${describe(id)}`, eg);
-  if (!isLabel(label)) throw fail(who, `${at}.label must be a string or a node, got ${describe(label)}`, eg);
+  if (!(typeof label === 'string' || isNode(label))) throw fail(who, `${at}.label must be a string or a node, got ${describe(label)}`, eg);
+  if (refire != null && typeof refire !== 'boolean') throw fail(who, `${at}.refire must be true or false, got ${describe(refire)}`, eg);
   checkAttrs(who, /** @type {SegOption} */ (o).attrs, 'onChange', `${at}.attrs`);
 }
 
@@ -43,10 +42,11 @@ function checkList(who, list, at, eg) {
   list.forEach((o, j) => checkOption(who, o, `${at}[${j}]`, eg));
 }
 
-// groups: an array of { caption: string, options: a non-empty array }; the first bad group or option is named, with an example
+// groups: a non-empty array of { caption: string, options: a non-empty array }; the first bad group or option is named, with an example
 /** @param {string} who @param {unknown} groups */
 function checkGroups(who, groups) {
   if (!Array.isArray(groups)) throw fail(who, `groups must be an array of { caption, options }, got ${describe(groups)}`, EG);
+  if (groups.length === 0) throw fail(who, 'groups must be a non-empty array, got an empty array', EG);
   groups.forEach((g, i) => {
     const at = `groups[${i}]`;
     if (!isPlain(g)) throw fail(who, `${at} must be { caption, options }, got ${describe(g)}`, EG);
@@ -59,8 +59,7 @@ function checkGroups(who, groups) {
  * @param {{ options?: SegOption[], groups?: SegGroup[], value?: string | null, onChange?: (id: string) => void, look?: 'light' | 'dark' | 'tabs',
  *   size?: '' | 'sm', label?: string }} o
  * @returns {{ root: HTMLDivElement, get: () => string | null, set: (id: string | null) => void,
- *   lock: (why: boolean | string | null | ((id: string) => boolean | string | null)) => void,
- *   retitle: (id: string, title: string) => void, button: (id: string) => HTMLButtonElement }}
+ *   lock: (...args: any[]) => void, retitle: (id: string, title: string) => void, button: (id: string) => HTMLButtonElement }}
  */
 export function seg({ options, groups, value = null, onChange = () => {}, look = 'light', size = '', label = '' }) {
   const who = label ? `seg("${label}")` : 'seg';
@@ -96,7 +95,7 @@ export function seg({ options, groups, value = null, onChange = () => {}, look =
       onChange(o.id);
     };
     const cls = [tabs ? 'seg-b' : '', o.attrs?.class].filter(Boolean).join(' ') || null;
-    btns.set(o.id, el('button', { ...o.attrs, type: 'button', class: cls, title: o.title, onclick: press }, o.label));
+    btns.set(o.id, el('button', { ...o.attrs, type: 'button', class: cls, title: o.title ?? o.attrs?.title ?? null, onclick: press }, o.label));
   }
   const paint = () => {
     for (const [id, b] of btns) {
@@ -123,14 +122,16 @@ export function seg({ options, groups, value = null, onChange = () => {}, look =
     get: () => cur,
     /** @param {string | null} id */
     set(id) { pick(id, `${who}.set()`, 'id'); cur = id; paint(); },
-    /** @param {boolean | string | null | ((id: string) => boolean | string | null)} why */
-    lock(why) {
+    /** @param {...any} args */
+    lock(...args) {
+      const why = lockArg(who, args, true);
       const reason = typeof why === 'function' ? why : () => why ?? null;
       for (const [id, b] of btns) lockNode(b, reason(id));
     },
     /** @param {string} id @param {string} title */
     retitle(id, title) {
       if (!ids.includes(id)) throw fail(`${who}.retitle()`, `id must be one of the options (${ids.join(', ') || 'none'}), got ${describe(id)}`, 'pass one of those');
+      checkTitle(`${who}.retitle()`, title);
       const b = btns.get(id);
       if (b) retitleNode(b, title);
     },

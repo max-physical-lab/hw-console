@@ -61,7 +61,7 @@ test('with runs: the page starts on the first playable run, the select shows it,
   files.set('./runs/index.json', [{ name: 'a', label: 'A' }, { name: 'b', label: 'B' }]);
   files.set('./runs/a.json', GOOD);
   files.set('./runs/b.json', { ...GOOD, t: [1, 0] });
-  const ctx = await startReplay({ boot: fakeBoot, ui: strictUi, runs: './runs/' });
+  const ctx = await startReplay({ boot: /** @type {any} */ (fakeBoot), ui: strictUi, runs: './runs/' });
   assert.equal(typeof ctx.open, 'function');
   assert.equal(document.querySelector('select').value, 'a');
   assert.match(document.body.textContent, /2 samples/);
@@ -70,7 +70,7 @@ test('with runs: the page starts on the first playable run, the select shows it,
 test('no runs: the page starts, the status says so, and the select is built with no null', async () => {
   page();
   files.set('./runs/index.json', []);
-  await startReplay({ boot: fakeBoot, ui: strictUi, runs: './runs/' });
+  await startReplay({ boot: /** @type {any} */ (fakeBoot), ui: strictUi, runs: './runs/' });
   assert.match(document.body.textContent, /No recorded runs yet\./);
 });
 
@@ -78,6 +78,28 @@ test('a run that cannot be read: the page starts, the failure stays in the syste
   page();
   files.set('./runs/index.json', [{ name: 'a', label: 'A' }]);
   files.set('./runs/a.json', 'HTTP 500');
-  await startReplay({ boot: fakeBoot, ui: strictUi, runs: './runs/' });
+  await startReplay({ boot: /** @type {any} */ (fakeBoot), ui: strictUi, runs: './runs/' });
   assert.match(document.getElementById('sys-status').textContent, /a: fetchJSON\("\.\/runs\/a\.json"\): status must be 2xx, got 500/);
+});
+
+test('a single-sample run (t = [0]) opens: the time span is the minimum, the status counts its one sample', async () => {
+  page();
+  files.set('./runs/one.json', { ...GOOD, t: [0], q: [[0.1]] });
+  files.set('./runs/index.json', [{ name: 'one', label: 'One' }]);
+  await startReplay({ boot: /** @type {any} */ (fakeBoot), ui: strictUi, runs: './runs/' });
+  assert.match(document.body.textContent, /1 samples/);
+  assert.equal(document.getElementById('sys-status').hidden, true, 'nothing failed');
+});
+
+test('a run whose open() fails keeps the previous run playing and reports the failure', async () => {
+  page();
+  files.set('./runs/a.json', GOOD);
+  files.set('./runs/b.json', { ...GOOD, t: [0], q: [[0.3]] });
+  files.set('./runs/index.json', [{ name: 'a', label: 'A' }, { name: 'b', label: 'B' }]);
+  const ctx = await startReplay({ boot: /** @type {any} */ (fakeBoot), ui: strictUi, runs: './runs/',
+    onLoad: (run) => { if (run.t.length === 1) throw new Error('onLoad refused a one-sample run'); return undefined; } });
+  await ctx.open('b');
+  assert.equal(document.querySelector('select').value, 'a', 'the pick goes back to the run still playing');
+  assert.match(document.getElementById('sys-status').textContent, /onLoad refused a one-sample run/);
+  assert.match(document.getElementById('sys-status').textContent, /b: fetchJSON|onLoad refused/);
 });

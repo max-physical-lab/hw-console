@@ -1,12 +1,13 @@
 // The form controls: a button (the .btn family, or the topbar's pill: .opt), a row of buttons, a drop-down, a checkbox. The
 // number box (number.js) and the slider (slider.js) are re-exported here: one module for a page's controls.
 // The API shape (index.js): a simple builder is positional, label first (button, select, checkbox); button's third argument
-// is its options object. Each control takes lock(why) (lock.js): true = disabled with its own title kept, a string = disabled
-// with that reason as its title, false/null = enabled. A button returns the bare node (no lock method): lock it with
-// lockNode(node, why), which the kit exports.
-import { el, isPlain, checkAttrs } from './dom.js';
+// is its options object. Each control takes lock(why) (lock.js, one argument) and retitle(title) (a string): lock true =
+// disabled with its own title kept, a string = disabled with that reason as its title, false/null = enabled. A button returns
+// the bare node (no lock or retitle method): lock it with lockNode(node, why) and retitle it with retitle(node, title), which
+// the kit exports.
+import { el, isNode, isPlain, checkAttrs } from './dom.js';
 import { describe, fail } from './errors.js';
-import { lockNode } from './lock.js';
+import { checkTitle, lockArg, lockNode, retitleNode } from './lock.js';
 
 export { numberField } from './number.js';
 export { slider, logScale } from './slider.js';
@@ -16,8 +17,8 @@ const SHAPES = ['btn', 'pill'];
 
 // A button: .btn with a variant ('' | 'primary' | 'danger' | 'quiet') and size ('' | 'sm'); shape 'pill' is the topbar's .opt,
 // which takes variant '' or 'danger'. opts (an object, or none): title (or attrs.title); attrs, passed to the element (aria-label,
-// data-*; its class is appended to the kit's; the kit's type wins). label: text, or a node (an icon and its text). onClick(ev),
-// or null for no listener.
+// data-*; its class is appended to the kit's; the kit's type wins). label: a non-empty string, or a node (an icon and its text).
+// onClick(ev), or null for no listener.
 /**
  * @param {string | Node} label
  * @param {((ev: Event) => void) | null} onClick
@@ -25,7 +26,10 @@ const SHAPES = ['btn', 'pill'];
  * @returns {HTMLButtonElement}
  */
 export function button(label, onClick, opts) {
-  const who = typeof label === 'string' ? `button("${label}")` : 'button(node)';
+  const who = typeof label === 'string' ? `button("${label}")` : 'button';
+  if (!(typeof label === 'string' ? label !== '' : isNode(label))) {
+    throw fail(who, `label must be a non-empty string or a node, got ${describe(label)}`, 'e.g. button("Go", () => save())');
+  }
   if (opts != null && !isPlain(opts)) {
     throw fail(who, `the third argument must be an options object, got ${describe(opts)}`, "e.g. { variant: 'primary' }");
   }
@@ -50,52 +54,67 @@ export function button(label, onClick, opts) {
 /** @param {...(Node | string)} bs @returns {HTMLDivElement} */
 export const buttons = (...bs) => el('div', { class: 'buttons' }, ...bs);
 
+// a pair of an option: [value, text], the value a string or a number, the text a string
+/** @param {unknown} p */
+const isPair = (p) => Array.isArray(p) && p.length === 2 && (typeof p[0] === 'string' || typeof p[0] === 'number') && typeof p[1] === 'string';
+
 /** @param {Array<[string | number, string]>} list */
 const options = (list) => list.map(([v, text]) => el('option', { value: String(v) }, text));
 
 // A drop-down: options [[value, text]]; onChange(value) on a pick. value (or set) null = none chosen; a value that is not
-// one of the options throws, naming it and listing them. set() paints without firing. options(list, fallback) replaces the
-// options, keeping the chosen value when it is still one of them, else the fallback (null: none). options() may change get()
-// silently (no onChange fires): the caller owns that state, and the fallback is what it gets when the choice is gone.
+// one of the options throws, naming it and listing them. get() gives the option's own value (a number stays a number). set()
+// paints without firing. options(list, fallback) replaces the options, keeping the chosen value when it is still one of them,
+// else the fallback (null: none). options() may change get() silently (no onChange fires): the caller owns that state, and the
+// fallback is what it gets when the choice is gone.
 /**
  * @param {string} label
  * @param {Array<[string | number, string]>} list
  * @param {string | number | null} [value]
  * @param {(v: string) => void} [onChange]
+ * @returns {{ root: HTMLLabelElement, get: () => string | number | null, set: (v: string | number | null) => void,
+ *   options: (next: Array<[string | number, string]>, fallback?: string | number | null) => void, lock: (...args: any[]) => void, retitle: (title: string) => void }}
  */
 export function select(label, list, value = null, onChange = () => {}) {
   const who = `select("${label}")`;
-  const s = el('select', { onchange: () => onChange(s.value) }, ...options(list));
-  let ids = list.map(([v]) => String(v));
+  if (!Array.isArray(list) || !list.every(isPair)) {
+    throw fail(who, `list must be an array of [value, text] pairs, got ${describe(list)}`, 'e.g. select("run", [["a", "Alpha"]])');
+  }
+  const s = el('select', { onchange: () => onChange(/** @type {string} */ (s.value)) }, ...options(list));
+  let items = new Map(list.map(([v]) => [String(v), v])); // the option's text value -> its own value
   /** @param {string | number | null} v @param {string} at */
   const choose = (v, at) => {
     if (v == null) { s.selectedIndex = -1; return; }
-    if (!ids.includes(String(v))) {
-      throw fail(at, `value must be one of the options (${ids.join(', ') || 'none'}), got ${describe(v)}`, 'pass one of those, or null for none');
+    if (!items.has(String(v))) {
+      throw fail(at, `value must be one of the options (${[...items.keys()].join(', ') || 'none'}), got ${describe(v)}`, 'pass one of those, or null for none');
     }
     s.value = String(v);
   };
   choose(value, who);
   return {
     root: el('label', { class: 'field' }, el('span', {}, label), s),
-    get: () => (s.selectedIndex < 0 ? null : s.value),
+    get: () => (s.selectedIndex < 0 ? null : /** @type {string | number} */ (items.get(s.value))),
     /** @param {string | number | null} v */
     set: (v) => choose(v, `${who}.set()`),
     /** @param {Array<[string | number, string]>} next @param {string | number | null} [fallback] */
     options(next, fallback = null) {
-      const nextIds = next.map(([v]) => String(v));
-      if (fallback != null && !nextIds.includes(String(fallback))) {
-        throw fail(`${who}.options()`, `fallback must be one of the new options (${nextIds.join(', ') || 'none'}), got ${describe(fallback)}`,
+      if (!Array.isArray(next) || !next.every(isPair)) {
+        throw fail(`${who}.options()`, `list must be an array of [value, text] pairs, got ${describe(next)}`, 'e.g. options([["a", "Alpha"]])');
+      }
+      const nextItems = new Map(next.map(([v]) => [String(v), v]));
+      if (fallback != null && !nextItems.has(String(fallback))) {
+        throw fail(`${who}.options()`, `fallback must be one of the new options (${[...nextItems.keys()].join(', ') || 'none'}), got ${describe(fallback)}`,
           'pass one of those, or null for none');
       }
       const keep = s.selectedIndex < 0 ? null : s.value;
-      ids = nextIds;
+      items = nextItems;
       s.replaceChildren(...options(next));
-      if (keep != null && nextIds.includes(keep)) s.value = keep;
+      if (keep != null && items.has(keep)) s.value = keep;
       else choose(fallback, `${who}.options()`);
     },
-    /** @param {boolean | string | null} why */
-    lock: (why) => lockNode(s, why),
+    /** @param {...any} args */
+    lock(...args) { lockNode(s, lockArg(who, args)); },
+    /** @param {string} title */
+    retitle(title) { checkTitle(`${who}.retitle()`, title); retitleNode(s, title); },
   };
 }
 
@@ -118,7 +137,9 @@ export function checkbox(label, checked, onChange = () => {}) {
       if (typeof v !== 'boolean') throw fail(`${who}.set()`, `value must be true or false, got ${describe(v)}`, 'e.g. set(true)');
       c.checked = v;
     },
-    /** @param {boolean | string | null} why */
-    lock: (why) => lockNode(c, why),
+    /** @param {...any} args */
+    lock(...args) { lockNode(c, lockArg(who, args)); },
+    /** @param {string} title */
+    retitle(title) { checkTitle(`${who}.retitle()`, title); retitleNode(c, title); },
   };
 }

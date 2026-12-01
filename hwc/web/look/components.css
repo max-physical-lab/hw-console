@@ -63,6 +63,7 @@
 .card > h2 small, .panel > h2 small, .title small, .win > .head .end, .win .mini {
   letter-spacing: 0; text-transform: none; font-weight: var(--weight-regular); }
 .card > h2 > :last-child, .panel > h2 > :last-child, .title > :last-child { margin-left: auto; }
+/* .hint in a card: the consumer repo's web/control/posecontrol.js (its pose card's hints) keeps this rule */
 .card .hint { font-size: var(--text-ui-s); color: var(--ink-muted); margin: var(--space-1) 0; }
 
 /* ---------- cards (light controls) and panels (dark instruments) ---------- */

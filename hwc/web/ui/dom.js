@@ -1,9 +1,14 @@
-// The DOM plumbing every page shares: element builders, a text write that skips no-op churn, SVG elements. Pure DOM plumbing,
-// except two parts that are not DOM: store (a JSON store in localStorage) and fetchJSON (a GET with fetch).
+// The DOM plumbing every page shares (hwc/web/ui/dom.js). Two parts are not DOM: store (a JSON store in localStorage) and fetchJSON
+// (a GET with fetch). The DOM part holds the builders el (an element) and svg (an SVG element), one attribute rule for both (a
+// null, undefined or false value is left off; an on<letter> key is a listener, a function or null, anything else throws),
+// checkAttrs (the attrs a control takes), isPlain and isNode (the checks the kit shares), and put (a text write that skips no-op churn).
 import { describe, fail } from './errors.js';
 
 /** @typedef {Record<string, any>} Attrs */
 /** @typedef {Node | string | null | undefined | false} Child */
+
+// a listener key: on, then a letter (onClick, onchange). A bare "on" is an attribute.
+const LISTENER = /^on[a-z]/i;
 
 // a plain object: an object literal (or Object.create(null)), not an array, an element or a class instance
 /** @param {unknown} x @returns {boolean} */
@@ -13,14 +18,22 @@ export const isPlain = (x) => {
   return p === Object.prototype || p === null;
 };
 
-// attributes onto e: a null, undefined or false value is left off; an on<event> key in any letter case is a listener (its
-// event name lower-cased: onClick listens for click), and a null listener is ignored
-/** @param {Element} e @param {Attrs | null | undefined} attrs @returns {Element} */
-function setAttrs(e, attrs) {
+// a DOM node (it has a nodeType): a label, an icon
+/** @param {unknown} x @returns {boolean} */
+export const isNode = (x) => x != null && typeof x === 'object' && typeof (/** @type {any} */ (x)).nodeType === 'number';
+
+// attributes onto e (where names the call in an error): a listener key gets a function (its event name lower-cased: onClick
+// listens for click) or null; any other on<letter> value throws. Other attributes: a null, undefined or false value is left off.
+/** @param {Element} e @param {Attrs | null | undefined} attrs @param {string} where @returns {Element} */
+function setAttrs(e, attrs, where) {
   for (const [k, v] of Object.entries(attrs ?? {})) {
-    if (v == null || v === false) continue;
-    if (/^on/i.test(k)) e.addEventListener(k.slice(2).toLowerCase(), v);
-    else e.setAttribute(k, v);
+    if (LISTENER.test(k)) {
+      if (v == null) continue;
+      if (typeof v !== 'function') throw fail(where, `attrs.${k} must be a function or null, got ${describe(v)}`, 'pass a function, e.g. { onclick: () => go() }');
+      e.addEventListener(k.slice(2).toLowerCase(), v);
+    } else if (v != null && v !== false) {
+      e.setAttribute(k, v);
+    }
   }
   return e;
 }
@@ -33,7 +46,7 @@ export function checkAttrs(where, attrs, listener = null, field = 'attrs') {
   if (attrs != null && !isPlain(attrs)) throw fail(where, `${field} must be an object, got ${describe(attrs)}`, 'e.g. { class: "btn" }');
   if (listener == null || attrs == null) return;
   const a = /** @type {Attrs} */ (attrs);
-  const on = Object.keys(a).find((k) => /^on/i.test(k) && a[k] != null);
+  const on = Object.keys(a).find((k) => LISTENER.test(k) && a[k] != null);
   if (on !== undefined) throw fail(where, `${field}.${on} is a listener, got ${typeof a[on]}`, `pass it as ${listener}, not in attrs`);
 }
 
@@ -46,8 +59,9 @@ export function checkAttrs(where, attrs, listener = null, field = 'attrs') {
  * @returns {HTMLElementTagNameMap[K]}
  */
 export function el(tag, attrs = {}, ...children) {
-  checkAttrs(`el("${tag}")`, attrs);
-  const e = /** @type {HTMLElementTagNameMap[K]} */ (setAttrs(document.createElement(tag), attrs));
+  const where = `el("${tag}")`;
+  checkAttrs(where, attrs);
+  const e = /** @type {HTMLElementTagNameMap[K]} */ (setAttrs(document.createElement(tag), attrs, where));
   e.append(.../** @type {(Node | string)[]} */ (children.filter((c) => c != null && c !== false)));
   return e;
 }
@@ -60,8 +74,9 @@ export const put = (node, text) => { if (node.textContent !== text) node.textCon
 const SVG = 'http://www.w3.org/2000/svg';
 /** @param {string} tag @param {Attrs | null} [attrs] @returns {SVGElement} */
 export function svg(tag, attrs = {}) {
-  checkAttrs(`svg("${tag}")`, attrs);
-  return /** @type {SVGElement} */ (setAttrs(document.createElementNS(SVG, tag), attrs));
+  const where = `svg("${tag}")`;
+  checkAttrs(where, attrs);
+  return /** @type {SVGElement} */ (setAttrs(document.createElementNS(SVG, tag), attrs, where));
 }
 
 // localStorage with values kept as JSON. A private window or a blocked store is a miss (get: null) and a dropped write.

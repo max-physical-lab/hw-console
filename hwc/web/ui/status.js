@@ -18,11 +18,15 @@ export function note(lines = 0) {
     root: p,
     /** @param {string} text @param {'' | 'ok' | 'bad' | 'warn'} [tone] */
     set(text, tone = '') {
+      if (typeof text !== 'string') throw fail('note().set()', `text must be a string, got ${describe(text)}`, "e.g. set('saved', 'ok')");
       if (!TONES.includes(tone)) throw fail('note().set()', `tone must be '', 'ok', 'warn' or 'bad', got ${describe(tone)}`, "e.g. set('saved', 'ok')");
       put(p, text);
       const cls = [tone === 'bad' ? 'note' : base, tone].filter(Boolean).join(' ');
       if (p.className !== cls) p.className = cls;
-      if (lines && p.title !== text) p.title = text;
+      if (lines) { // the full text is the title, written only while there is text (a clipped line's words)
+        if (text === '') p.removeAttribute('title');
+        else if (p.title !== text) p.title = text;
+      }
     },
   };
 }

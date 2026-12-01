@@ -55,7 +55,7 @@ test('value path: the grid is anchored at min (min .05, step .1: .05, .15, .25 â
   assert.equal(s.get(), 0.35);
   drag(s, 0.52);
   assert.equal(inputs.at(-1), 0.55, 'a drag lands on the grid too');
-  assert.equal(s.range.value, '0.55', 'the range shows the value in effect');
+  assert.equal(s.range.value, '0.52', 'a drag leaves the thumb where the user put it (paint does not rewrite the range)');
   typed(s, '0.2');
   assert.equal(s.get(), 0.25, 'a typed value takes the same grid');
 });
@@ -74,7 +74,7 @@ test('value path: limit runs on user input only; its result enters the path agai
 test('value path: limit returning NaN throws, naming the field', () => {
   const s = slider({ label: 'x', min: 0, max: 100, step: 1, value: 0, limit: () => NaN });
   const report = errorsOf(() => drag(s, 30));
-  assert.match(report, /slider\("x"\): the limit\(x\) result must be a finite number, got NaN/);
+  assert.match(report, /slider\("x"\): the limit\(x\) result must be a number, got NaN/);
   assert.equal(s.get(), 0, 'a refused value leaves the slider as it was');
 });
 
@@ -205,7 +205,7 @@ test('typed text is kept while the box is being typed in: set() and a repaint do
   assert.equal(s.num.value, '1', 'a set() while typing does not rewrite the box');
   fire(s.num, 'change');
   assert.equal(s.num.value, '9', 'change syncs the box to get()');
-  assert.deepEqual(changes, [9]);
+  assert.deepEqual(changes, [], 'set(9) made 9 the committed value: the change commits nothing new');
   s.num.value = '2';
   fire(s.num, 'input');
   s.set(6);
