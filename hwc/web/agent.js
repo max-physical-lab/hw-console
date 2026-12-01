@@ -8,7 +8,8 @@
 // A page for one robot is this module plus its own pieces: startAgent({ ...boot options, setup, extend, boot }).
 // extend(ctx) adds to boot's scene stage (boot.js); `boot` is a consumer's own boot around hwc's (its context is
 // what setup gets); setup(ctx, params) places the first picture (it may set more of window.twin) before
-// iso/view/eye are applied. window.twin.ready turns true when the URL's view is set up.
+// iso/view/eye are applied. window.twin.ready turns true only when the whole URL parsed and was applied; on a failure
+// window.twin.error holds the message (an agent reads it from the page object, not from the DOM).
 import { boot } from './shared/boot.js';
 
 // A URL parameter as comma-separated numbers, for this page and a consumer's own page. An empty or non-numeric field
@@ -38,6 +39,13 @@ export function baseFromParam(kind, text) {
   throw new Error(`a fixed base takes no ?base=`);
 }
 
+// ?view= as the camera: az, el (deg), dist (mm), and optionally the target x,y,z (mm); 3 or 6 numbers, any other count is a typo
+export function viewFromParam(text) {
+  const v = numsFromParam(text, 'view');
+  if (v.length !== 3 && v.length !== 6) throw new Error(`view is az,el,dist (deg, deg, mm) or az,el,dist,x,y,z (target mm), got ${v.length} numbers`);
+  return { az: v[0], el: v[1], dist: v[2], at: v.length === 6 ? v.slice(3) : null };
+}
+
 export async function startAgent({ status = document.getElementById('status'), home = true, setup = async (..._a) => {}, boot: bootWith = boot, ...bootOptions } = {}) {
   const ctx = await bootWith(document.body, status, bootOptions); // a consumer's own boot wraps hwc's and returns its context plus more
   const { v, parts, kin, drawn, robot, raw, catalog } = ctx;
@@ -56,10 +64,15 @@ export async function startAgent({ status = document.getElementById('status'), h
   const eye = () => { if (!robot.camera) throw new Error('this robot has no camera (robot.json camera)'); return v.eye(robot.camera); };
 
   /** @type {any} */ (window).twin = { ...v, ...parts, catalog, robot, raw, kin, place, setQ: (nq) => place(nq, base), setBase: (nb) => place(q, nb),
-    fk: drawn.fk, follow: v.follow, eye, ready: false };
+    fk: drawn.fk, follow: v.follow, eye, ready: false, error: null };
 
   const params = new URLSearchParams(location.search);
-  const failed = (e) => { show(`${status?.textContent ?? ''}\nERROR: ${e.message}`); };
+  let failedWith = null;
+  const failed = (e) => {
+    failedWith = e.message;
+    /** @type {any} */ (window).twin.error = e.message;
+    show(`${status?.textContent ?? ''}\nERROR: ${e.message}`);
+  };
   try {
     const nq = params.get('q') ? qFromParam(params.get('q')) : null;
     const nb = params.get('base') ? baseFromParam(robot.kin.base.kind, params.get('base')) : undefined;
@@ -70,12 +83,12 @@ export async function startAgent({ status = document.getElementById('status'), h
   if (params.get('iso')) parts.isolate(params.get('iso'));
   if (params.get('view')) {
     try {
-      const [az, el, dist, ...at] = numsFromParam(params.get('view'), 'view');
-      v.view(az, el, dist, at.length === 3 ? at : null);
+      const { az, el, dist, at } = viewFromParam(params.get('view'));
+      v.view(az, el, dist, at);
     } catch (e) { failed(e); }
   }
   if (params.has('eye')) { try { eye(); } catch (e) { failed(e); } }
-  /** @type {any} */ (window).twin.ready = true; // the URL's view is set up
+  if (!failedWith) /** @type {any} */ (window).twin.ready = true; // the URL parsed and its view is set up
   return ctx;
 }
 

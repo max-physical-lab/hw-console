@@ -6,7 +6,40 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { baseFromParam, numsFromParam, qFromParam } from '../hwc/web/agent.js';
+import { baseFromParam, numsFromParam, qFromParam, startAgent, viewFromParam } from '../hwc/web/agent.js';
+
+test('?view= is 3 numbers (az, el, dist) or 6 (with the target x,y,z); any other count is a typo', () => {
+  assert.deepEqual(viewFromParam('30,-20,1500'), { az: 30, el: -20, dist: 1500, at: null });
+  assert.deepEqual(viewFromParam('30,-20,1500,0,0,100'), { az: 30, el: -20, dist: 1500, at: [0, 0, 100] });
+  assert.throws(() => viewFromParam('0,0'), /view is az,el,dist .* got 2 numbers/);
+  assert.throws(() => viewFromParam('0,0,1000,5'), /got 4 numbers/);
+  assert.throws(() => viewFromParam('0,0,1000,1,2'), /got 5 numbers/);
+  assert.throws(() => viewFromParam('0,,1000'), /view must be numbers/);
+});
+
+test('startAgent: a parse error sets twin.error and leaves twin.ready false; a clean URL sets ready', async () => {
+  const saved = { window: globalThis.window, location: globalThis.location, document: globalThis.document };
+  globalThis.window = /** @type {any} */ (globalThis); // the page's window.twin is globalThis.twin here
+  globalThis.document = /** @type {any} */ ({ body: null, getElementById: () => null }); // startAgent reads document.body for boot
+  const robot = { id: 'toy', joints: [{ name: 'j', home: 0 }], kin: { base: { kind: 'fixed' } } };
+  // a stand-in for boot (no WebGL in node): only the context startAgent reads
+  const fakeBoot = /** @type {any} */ (async () => ({ v: { view() {} }, parts: {}, kin: {}, catalog: {}, raw: {}, robot, drawn: { place() {}, fk: null } }));
+  try {
+    globalThis.location = /** @type {any} */ ({ search: '?view=0,0' });
+    await startAgent({ status: null, boot: fakeBoot });
+    assert.match(globalThis.twin.error, /view is az,el,dist/);
+    assert.equal(globalThis.twin.ready, false);
+
+    globalThis.location = /** @type {any} */ ({ search: '?view=0,0,1000' });
+    await startAgent({ status: null, boot: fakeBoot });
+    assert.equal(globalThis.twin.error, null);
+    assert.equal(globalThis.twin.ready, true);
+  } finally {
+    globalThis.window = saved.window;
+    globalThis.location = saved.location;
+    globalThis.document = saved.document;
+  }
+});
 
 test('numsFromParam: every field a number; an empty or non-numeric field throws, never 0 or NaN', () => {
   assert.deepEqual(numsFromParam('1,2,3'), [1, 2, 3]);

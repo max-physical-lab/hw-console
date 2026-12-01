@@ -81,7 +81,7 @@ Not imported (reported as warnings): hfield and sdf geoms, tendons, equality con
 
 ## Browser modules (`hwc/web/`, package data)
 
-`shared/` (viewer, parts, batch, boot, render, theme, provenance, `kin/` FK), `look/` (design tokens, components, stage), `operator/camera.js` (orbit camera, docks), `replay/` (the replay page, below), `agent.js` (the read-only agent page: `?q=`, `?base=`, `view`, `iso`, `follow`, `eye`; `window.twin`).
+`shared/` (viewer, parts, batch, boot, render, theme, provenance, `kin/` FK), `look/` (design tokens, components, stage), `operator/camera.js` (orbit camera, docks), `replay/` (the replay page, below), `agent.js` (the read-only agent page: `?q=`, `?base=`, `view`, `iso`, `follow`, `eye`; `window.twin`, whose `ready` is true only when the whole URL parsed and `error` holds the failure otherwise; `numsFromParam(text, name)` is exported and strict: every comma-separated field must be a number, an empty or non-numeric field throws, never reads as 0 or NaN; a consumer's own URL parameters use it too).
 `boot` returns `robotHash`, the build's hash of `robot.json` from `provenance.json` (`null` without one), for pages that compare it with a host's or a recording's.
 No bundler: the consumer's HTML names three.js and hwc in its importmap, and mounts the files.
 
