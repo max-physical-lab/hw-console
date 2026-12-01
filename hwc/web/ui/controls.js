@@ -1,7 +1,8 @@
 // The form controls: a button (the .btn family, or the topbar's pill: .opt), a row of buttons, a drop-down, a checkbox.
 // The number box (number.js) and the slider (slider.js) are re-exported here: one module for a page's controls.
 // Each control takes lock(why, hint) (lock.js): true = disabled with its own title kept, a string = disabled with that reason
-// as its title (and written into hint, when given), false/null = enabled.
+// as its title (and written into hint, when given), false/null = enabled. A button returns the bare node (no lock method):
+// lock it with lockNode(node, why, hint), which the kit exports.
 import { el, describe, isPlain, checkAttrs } from './dom.js';
 import { lockNode } from './lock.js';
 
@@ -36,7 +37,7 @@ export function button(label, onClick, opts) {
   if (onClick != null && typeof onClick !== 'function') {
     throw new Error(`${who}: onClick must be a function or null, got ${describe(onClick)}. e.g. button("Go", () => save())`);
   }
-  checkAttrs(who, attrs);
+  checkAttrs(who, attrs, 'the onClick argument');
   const own = [shape === 'pill' ? 'opt' : 'btn', variant, size].filter(Boolean).join(' ');
   const cls = [own, attrs?.class].filter(Boolean).join(' ');
   return el('button', { ...attrs, type: 'button', class: cls, title: title || attrs?.title || null, onclick: onClick }, label);

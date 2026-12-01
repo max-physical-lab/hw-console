@@ -65,3 +65,18 @@ test('options and groups are one or the other, and ids are unique across the gro
   const dup = [{ caption: 'One', options: [{ id: 'x', label: 'X' }] }, { caption: 'Two', options: [{ id: 'x', label: 'Y' }] }];
   assert.throws(() => seg({ groups: dup }), /seg: duplicate option id "x"/);
 });
+
+test('groups: each group is { caption: string, options: non-empty array }; a bad one throws naming groups[i] and shows an example', () => {
+  const eg = /e\.g\. groups: \[\{ caption: "Speed", options: \[\{ id: "slow", label: "Slow" \}\] \}\]/;
+  assert.throws(() => seg({ groups: [GROUPS[0], /** @type {any} */ ({ caption: 'Mode' })] }), new RegExp(`seg: groups\\[1\\]\\.options must be a non-empty array, got undefined\\. ${eg.source}`));
+  assert.throws(() => seg({ groups: [/** @type {any} */ ({ caption: 3, options: [{ id: 'a', label: 'A' }] })] }), new RegExp(`seg: groups\\[0\\]\\.caption must be a string, got 3\\. ${eg.source}`));
+  assert.throws(() => seg({ groups: [{ caption: 'X', options: [] }] }), new RegExp(`seg: groups\\[0\\]\\.options must be a non-empty array, got an empty array\\. ${eg.source}`));
+  assert.throws(() => seg({ groups: [null] }), new RegExp(`seg: groups\\[0\\] must be \\{ caption, options \\}, got null\\. ${eg.source}`));
+  assert.throws(() => seg({ groups: /** @type {any} */ ({ caption: 'X' }) }), /seg: groups must be an array of \{ caption, options \}, got \[object Object\]/);
+});
+
+test('retitle(unknownId) throws like set(): it names the id and lists the options', () => {
+  const s = seg({ groups: GROUPS, value: 'a' });
+  assert.throws(() => s.retitle('zz', 'Zed'), /seg: retitle\(\) "zz" is not an option; the options are slow, fast, a, b, c/);
+  assert.throws(() => s.retitle(null, 'Zed'), /seg: retitle\(\) "null" is not an option/);
+});

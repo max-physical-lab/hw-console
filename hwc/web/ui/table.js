@@ -3,7 +3,7 @@
 // (the corner cell's text; empty: a visually-hidden 'row', class vh); className (the table's, and a column's on its th and td);
 // caption (a <caption>) or label (the table's aria-label). set(id, key, text) writes through put: only a changed text touches
 // the DOM. A cell that holds nodes is filled with cell(id, key).append(...), never set: set would replace them.
-import { el, put } from './dom.js';
+import { el, put, describe } from './dom.js';
 
 /** @typedef {{ key: string, label: string, title?: string, num?: boolean, className?: string }} Column */
 
@@ -20,7 +20,7 @@ export function table({ columns, rows, rowHead = (id) => String(id), className =
   /** @type {Map<string | number, { tr: HTMLTableRowElement, cells: Map<string, HTMLTableCellElement> }>} */
   const byId = new Map();
   for (const id of rows) {
-    if (byId.has(id)) throw new Error(`table: duplicate row id ${id} (each row needs its own id)`);
+    if (byId.has(id)) throw new Error(`table: rows has duplicate id ${describe(id)}; each row needs its own id, e.g. rows: ['a', 'b']`);
     const cells = new Map();
     const tds = columns.map((c) => { const td = el('td', { class: cls(c) }); cells.set(c.key, td); return td; });
     byId.set(id, { tr: el('tr', {}, el('th', { scope: 'row' }, rowHead(id)), ...tds), cells });

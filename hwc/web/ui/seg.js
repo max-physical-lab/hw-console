@@ -1,16 +1,34 @@
 // A segmented choice: one of a few options, the chosen one filled and aria-pressed. look: 'light' (.seg, the cards' choices),
 // 'dark' (.seg.dark, an instrument's title), 'tabs' (.segbar with .seg-b, a tab-like bar). groups instead of options: one
 // control with a caption per group (.segs > .grp > span.cap + div.seg; a group's flex-grow is its option count), one chosen
-// value across all the groups (light or dark looks only). Plain buttons in a role=group (with the optional label): no roving
-// tabindex, no arrow keys, so no tab or radio roles. A press on the chosen option or on a locked one does nothing, except an
-// option with refire: true, which fires onChange again ("ask again"). set(id) paints without firing onChange. An option's label
-// is text or a node; its attrs (a plain object, checked) go to its button (aria-label, data-*; class appended). Locks and
-// retitles: lock.js. Ids are unique across the groups; a value or set(id) that is no option throws (null = none chosen).
-import { el, checkAttrs } from './dom.js';
+// value across all the groups (light or dark looks only). A group is { caption: string, options: a non-empty array }, checked
+// (the first bad one is named, with an example). Plain buttons in a role=group (with the optional label): no roving tabindex,
+// no arrow keys, so no tab or radio roles. A press on the chosen option or on a locked one does nothing, except an option with
+// refire: true, which fires onChange again ("ask again"). set(id) paints without firing onChange. An option's label is text or
+// a node; its attrs (a plain object, checked; a listener is refused: the press goes to onChange) go to its button (aria-label,
+// data-*; class appended). Locks and retitles: lock.js. Ids are unique across the groups; a value or set(id) that is no option
+// throws (null = none chosen), and so does retitle(id) for an id that is no option.
+import { el, checkAttrs, describe, isPlain } from './dom.js';
 import { lockNode, retitleNode } from './lock.js';
 
 /** @typedef {{ id: string, label: string | Node, title?: string, attrs?: Record<string, any>, refire?: boolean }} SegOption */
 /** @typedef {{ caption: string, options: SegOption[] }} SegGroup */
+
+const EG = 'e.g. groups: [{ caption: "Speed", options: [{ id: "slow", label: "Slow" }] }]';
+
+// groups: an array of { caption: string, options: a non-empty array }; the first bad group is named, with an example
+/** @param {string} who @param {unknown} groups */
+function checkGroups(who, groups) {
+  if (!Array.isArray(groups)) throw new Error(`${who}: groups must be an array of { caption, options }, got ${describe(groups)}. ${EG}`);
+  groups.forEach((g, i) => {
+    const at = `groups[${i}]`;
+    if (!isPlain(g)) throw new Error(`${who}: ${at} must be { caption, options }, got ${describe(g)}. ${EG}`);
+    if (typeof g.caption !== 'string') throw new Error(`${who}: ${at}.caption must be a string, got ${describe(g.caption)}. ${EG}`);
+    if (!Array.isArray(g.options) || g.options.length === 0) {
+      throw new Error(`${who}: ${at}.options must be a non-empty array, got ${Array.isArray(g.options) ? 'an empty array' : describe(g.options)}. ${EG}`);
+    }
+  });
+}
 
 /**
  * @param {{ options?: SegOption[], groups?: SegGroup[], value?: string | null, onChange?: (id: string) => void, look?: 'light' | 'dark' | 'tabs',
@@ -24,6 +42,7 @@ export function seg({ options, groups, value = null, onChange = () => {}, look =
   if ((options == null) === (groups == null)) {
     throw new Error(`${who}: pass options or groups, ${options && groups ? 'not both' : 'e.g. groups: [{ caption: "Speed", options: [{ id: "slow", label: "Slow" }] }]'}`);
   }
+  if (groups) checkGroups(who, groups);
   if (groups && look === 'tabs') throw new Error(`${who}: groups take look 'light' or 'dark', not 'tabs'`);
   const all = groups ? groups.flatMap((g) => g.options) : options ?? [];
   const ids = all.map((o) => o.id);
@@ -39,7 +58,7 @@ export function seg({ options, groups, value = null, onChange = () => {}, look =
   /** @type {Map<string, HTMLButtonElement>} */
   const btns = new Map();
   for (const o of all) {
-    checkAttrs(`${who} option "${o.id}"`, o.attrs);
+    checkAttrs(`${who} option "${o.id}"`, o.attrs, 'onChange');
     const press = () => {
       const b = btns.get(o.id);
       if (!b || b.disabled || (o.id === cur && !o.refire)) return;
@@ -81,7 +100,11 @@ export function seg({ options, groups, value = null, onChange = () => {}, look =
       for (const [id, b] of btns) lockNode(b, reason(id), hint);
     },
     /** @param {string} id @param {string} title */
-    retitle(id, title) { const b = btns.get(id); if (b) retitleNode(b, title); },
+    retitle(id, title) {
+      if (!ids.includes(id)) throw new Error(`${who}: retitle() "${id}" is not an option; the options are ${ids.join(', ') || 'none'}. Pass one of those`);
+      const b = btns.get(id);
+      if (b) retitleNode(b, title);
+    },
     /** @param {string} id */
     button: (id) => /** @type {HTMLButtonElement} */ (btns.get(id)),
   };

@@ -3,6 +3,8 @@
 // parser: regex literals, template literals, comments and strings are not code. Specifiers: ./ and ../ resolve from the
 // importing file; hwc/… and /hwc/… are the importmap's hwc/ = hwc/web/; a bare package (three) is the consumer's, left out.
 // A dynamic import whose specifier is not a string literal fails (fail closed) unless its file is in ALLOW with a reason.
+// Scope: static imports, export-from and dynamic import(); not new URL(…, import.meta.url) nor import.meta.resolve, which name a
+// file and load nothing. A file the lexer cannot parse is one problem, named by its file.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
@@ -16,7 +18,7 @@ const WEB = fileURLToPath(new URL('../hwc/web/', import.meta.url));
 const FORBIDDEN = ['ui', 'control', 'operator', 'replay'].map((d) => join(WEB, d) + sep);
 // web-relative file -> the reason its non-literal dynamic import is safe. One entry: shared/simplify.js loads meshoptimizer
 // from its url parameter (default: the CDN module, no caller passes another); the module it loads is a library, not a page.
-const ALLOW = new Map([['shared/simplify.js', 'loadSimplifier(url) imports the meshoptimizer CDN module (a default parameter); no page or ui module']]);
+const ALLOW = new Map([['shared/simplify.js', { why: 'loadSimplifier(url) imports the meshoptimizer CDN module (a default parameter); no page or ui module', count: 1 }]]);
 const LITERAL = /^(?:'[^'\n]*'|"[^"\n]*"|`[^`$]*`)$/; // the source text of a dynamic import's specifier, when it is a literal
 
 /** The imports of a module: [{ spec, literal }]. A static import's spec is always literal; import.meta is not an import. */
@@ -51,7 +53,9 @@ export function check(starts, read) {
     seen.set(file, from);
     const src = read(file);
     if (src == null) { problems.push(`${from ? rel(from) : 'a start'} imports ${rel(file)}: not a file`); continue; }
-    for (const imp of scan(src)) {
+    let imports;
+    try { imports = scan(src); } catch (e) { problems.push(`${rel(file)}: ${/** @type {Error} */ (e).message}`); continue; }
+    for (const imp of imports) {
       if (!imp.literal) {
         if (!ALLOW.has(rel(file))) problems.push(`${rel(file)}: a dynamic import whose specifier is not a string literal (fail closed)`);
         continue;
@@ -99,11 +103,13 @@ test('every module under shared/ and look/ reaches no page or ui-kit module', ()
   }
 });
 
-test('every allow-list entry has a reason, and its file still has the non-literal import (no stale entries)', () => {
-  for (const [file, why] of ALLOW) {
+test('every allow-list entry has a reason, and its file has exactly the allowed non-literal dynamic imports (no stale entries)', () => {
+  for (const [file, { why, count }] of ALLOW) {
     assert.ok(why.length > 20, `${file}: the reason is a sentence`);
     const src = disk(at(file));
-    assert.ok(src?.includes('import('), `${file}: no dynamic import left there: drop the entry`);
+    assert.ok(src != null, `${file}: no such file: drop the entry`);
+    const dynamic = scan(src).filter((i) => !i.literal).length;
+    assert.equal(dynamic, count, `${file}: ${dynamic} non-literal dynamic imports, the allow-list says ${count}: fix the entry`);
   }
 });
 
@@ -149,4 +155,14 @@ test('self-test: a transitive reach names the chain; a dynamic import with a non
   assert.equal(check([at('shared/n.js')], fake(files)).problems.length, 1, 'a computed specifier is refused');
   assert.equal(check([at('shared/t.js')], fake(files)).problems.length, 1, 'a template with a substitution is refused');
   assert.equal(check([at('shared/ok.js')], fake({ ...files, [at('shared/x.js')]: '' })).problems.length, 0, 'import.meta is not an import');
+});
+
+test('a file the lexer cannot parse is one problem, named by its file (the walk does not crash)', () => {
+  const r = check([at('shared/bad.js')], fake({ [at('shared/bad.js')]: "import { a from './x.js';\n" }));
+  assert.equal(r.problems.length, 1, r.problems.join('\n'));
+  assert.match(r.problems[0], /^shared\/bad\.js: Parse error/);
+});
+
+test('scope: new URL(…, import.meta.url) and import.meta.resolve name no import, so the walk does not follow them', () => {
+  assert.deepEqual(scan("const u = new URL('./x.js', import.meta.url); const r = import.meta.resolve('./y.js');\n"), []);
 });

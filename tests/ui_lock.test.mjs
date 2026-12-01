@@ -7,7 +7,7 @@ import { Window } from 'happy-dom';
 
 const win = new Window();
 Object.assign(globalThis, { window: win, document: win.document });
-const { lockNode } = await import('../hwc/web/ui/lock.js');
+const { lockNode, retitleNode } = await import('../hwc/web/ui/lock.js');
 const { button, select, checkbox, numberField, slider } = await import('../hwc/web/ui/controls.js');
 const { seg } = await import('../hwc/web/ui/seg.js');
 const { note } = await import('../hwc/web/ui/status.js');
@@ -93,4 +93,96 @@ test('the kit exports retitle: a consumer retitles a locked button through it; t
   lockNode(b, null);
   assert.equal(b.getAttribute('title'), 'second');
   assert.equal(typeof kit.lockNode, 'function');
+});
+
+test('lock: the own title is the title attribute; lock(true) keeps it, a reason replaces it, false/null/undefined/"" give it back', () => {
+  const b = button('Go', () => {}, { title: 'own words' });
+  assert.equal(b.getAttribute('title'), 'own words');
+  lockNode(b, true);
+  assert.equal(b.disabled, true);
+  assert.equal(b.getAttribute('title'), 'own words', 'lock(true): the own title kept');
+  lockNode(b, 'busy: a run is loading');
+  assert.equal(b.getAttribute('title'), 'busy: a run is loading');
+  for (const off of [false, null, undefined, '']) {
+    lockNode(b, true);
+    lockNode(b, off);
+    assert.equal(b.disabled, false, `lock(${JSON.stringify(off)}) enables`);
+    assert.equal(b.getAttribute('title'), 'own words', `lock(${JSON.stringify(off)}) gives the own title back`);
+  }
+});
+
+test('lock: a control with no own title gets no title attribute back (not an empty one)', () => {
+  const raw = document.createElement('button');
+  lockNode(raw, 'why not');
+  assert.equal(raw.getAttribute('title'), 'why not');
+  lockNode(raw, null);
+  assert.equal(raw.hasAttribute('title'), false);
+});
+
+test('lock: retitle while locked keeps the reason; after unlock the new own title shows', () => {
+  const raw = document.createElement('button');
+  raw.setAttribute('title', 'first');
+  lockNode(raw, 'refused');
+  retitleNode(raw, 'second');
+  assert.equal(raw.getAttribute('title'), 'refused');
+  lockNode(raw, false);
+  assert.equal(raw.getAttribute('title'), 'second');
+});
+
+test('a shared hint: two controls with their own reasons both show in it, joined with " · "; the same reason shows once', () => {
+  const hint = note().root;
+  const a = button('A', () => {});
+  const b = button('B', () => {});
+  const c = button('C', () => {});
+  lockNode(a, 'needs power', hint);
+  lockNode(b, 'busy', hint);
+  lockNode(c, 'busy', hint);
+  assert.equal(hint.textContent, 'needs power · busy');
+  assert.equal(a.getAttribute('aria-describedby'), hint.id);
+  assert.equal(c.getAttribute('aria-describedby'), hint.id);
+});
+
+test('two controls sharing one hint: unlocking one removes only its reason; the other keeps its own', () => {
+  const hint = note().root;
+  const a = button('A', () => {});
+  const b = button('B', () => {});
+  lockNode(a, 'first reason', hint);
+  lockNode(b, 'second reason', hint);
+  lockNode(a, null);
+  assert.equal(hint.textContent, 'second reason');
+  assert.equal(a.hasAttribute('aria-describedby'), false);
+  assert.equal(b.getAttribute('aria-describedby'), hint.id);
+  lockNode(b, null);
+  assert.equal(hint.textContent, '');
+});
+
+test('a node locked on another hint leaves the first one: its reason is gone from there', () => {
+  const first = note().root;
+  const second = note().root;
+  const a = button('A', () => {});
+  lockNode(a, 'here', first);
+  lockNode(a, 'there', second);
+  assert.equal(first.textContent, '');
+  assert.equal(second.textContent, 'there');
+});
+
+test('seg.lock(fn, hint): each option locked for its own reason shows in the hint, joined', () => {
+  const hint = note().root;
+  const s = seg({ options: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }, { id: 'c', label: 'C' }], value: 'a' });
+  s.lock((id) => (id === 'b' ? 'needs power' : id === 'c' ? 'busy' : null), hint);
+  assert.equal(hint.textContent, 'needs power · busy');
+  assert.equal(s.button('a').disabled, false);
+  assert.equal(s.button('b').getAttribute('aria-describedby'), hint.id);
+  s.lock(null, hint);
+  assert.equal(hint.textContent, '');
+});
+
+test('button returns the bare node: it has no lock method; lockNode(node, why, hint) locks it', () => {
+  const b = button('Go', () => {});
+  assert.equal(b.tagName, 'BUTTON');
+  assert.equal('lock' in b, false);
+  const hint = note().root;
+  lockNode(b, 'busy', hint);
+  assert.equal(b.disabled, true);
+  assert.equal(hint.textContent, 'busy');
 });

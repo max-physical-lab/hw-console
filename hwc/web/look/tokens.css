@@ -64,9 +64,9 @@
   --control-line: #76797f;      /* a control's boundary: 3:1 or more on --card (light) and --panel (dark) */
   --accent: #a5631f;            /* a command (amber-brown): targets, the primary button */
   --accent-ink: #ffffff;
-  --ok-ink: #237a4b;            /* status text on cards (≥ 4.5:1) */
-  --bad-ink: #c0392b;
-  --warn-ink: #8a5a00;
+  --ok-ink: #1f6b42;            /* status text, light theme: ≥ 4.5:1 on the cards and on the system glass (.sys, over the studio edge) */
+  --bad-ink: #a93226;
+  --warn-ink: #7a5000;
   --danger: #c0392b;            /* a destructive command */
   --danger-ink: #ffffff;
   --soft: #e3eef8;              /* secondary action tint */

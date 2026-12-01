@@ -28,10 +28,13 @@ function setAttrs(e, attrs) {
 }
 
 // attrs must be an object (or none): a string here is the old positional style, el(tag, cls, text). where names the call
-// in the error (el("p"), seg("mode") option "b"), so a caller's own attrs are checked with the same words.
-/** @param {string} where @param {unknown} attrs */
-export function checkAttrs(where, attrs) {
+// in the error (el("p"), seg("mode") option "b"), so a caller's own attrs are checked with the same words. listener (given
+// for a control's own attrs): the argument a listener goes in; an on* key in attrs throws, pointing there.
+/** @param {string} where @param {unknown} attrs @param {string | null} [listener] */
+export function checkAttrs(where, attrs, listener = null) {
   if (attrs != null && !isPlain(attrs)) throw new Error(`${where}: attrs is an object like { class: "btn" }, not ${describe(attrs)}`);
+  const on = listener == null || attrs == null ? undefined : Object.keys(attrs).find((k) => k.startsWith('on'));
+  if (on !== undefined) throw new Error(`${where}: attrs has "${on}", a listener; pass it as ${listener}, not in attrs`);
 }
 
 // el(tag, attrs, ...children): attrs as attributes (see setAttrs); null, undefined and false children are skipped

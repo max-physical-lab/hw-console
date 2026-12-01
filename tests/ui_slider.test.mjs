@@ -21,6 +21,13 @@ const errorsOf = (/** @type {() => void} */ run) => {
   return errs.join('\n');
 };
 
+test('value path: the top grid point never exceeds max: max 0.29999999995, step 0.1, set(1) is 0.2 (0.3 is above max)', () => {
+  const s = slider({ label: 'g', min: 0, max: 0.29999999995, step: 0.1, value: 0 });
+  s.set(1);
+  assert.equal(s.get(), 0.2);
+  assert.ok(s.get() <= 0.29999999995);
+});
+
 test('value path: set(150) on [0, 100] is 100 in get, range and box; set fires nothing', () => {
   const fired = [];
   const s = slider({ label: 'x', min: 0, max: 100, step: 1, value: 5, onInput: (x) => fired.push(['in', x]), onChange: (x) => fired.push(['ch', x]) });
@@ -186,10 +193,10 @@ test('limit after the grid: limit x => min(x, 7.5), step 1, drag to 9 is 7 (7.5 
   assert.equal(s.num.value, '7');
 });
 
-test('limit after the grid: no grid neighbour of limit(x) that limit accepts throws, naming the label, limit(x), its result and a fix', () => {
+test('limit after the grid: no grid point that limit accepts throws, naming the label, the range and a fix', () => {
   const s = slider({ label: 'x', min: 0, max: 10, step: 1, value: 0, limit: () => 3.3 });
   const report = errorsOf(() => drag(s, 9));
-  assert.match(report, /slider "x": limit\(9\) returned 3\.3, which has no grid point it accepts; fix: make limit return grid values or widen step/);
+  assert.match(report, /^slider "x": limit accepts no grid point in \[0, 10\]; fix: make limit idempotent and return grid values$/m);
   assert.equal(s.get(), 0, 'a refused value leaves the slider as it was');
 });
 
@@ -236,7 +243,7 @@ test('readout none: drags fire onInput, span and lock still work on the range al
 test('constructor: limit, scale and format must be functions when given, each named', () => {
   assert.throws(() => slider({ label: 'x', min: 0, max: 1, limit: /** @type {any} */ ('x') }), /slider\("x"\): limit must be a function, got "x"\. e\.g\. limit: \(x\) => Math\.min\(x, 10\)/);
   assert.throws(() => slider({ label: 'x', min: 1, max: 10, scale: /** @type {any} */ (3) }), /slider\("x"\): scale must be a function, got 3\. e\.g\. scale: logScale/);
-  assert.throws(() => slider({ label: 'x', min: 0, max: 1, format: /** @type {any} */ (null) }), /slider\("x"\): format must be a function, got null/);
+  assert.throws(() => slider({ label: 'x', min: 0, max: 1, format: /** @type {any} */ (3) }), /slider\("x"\): format must be a function or null, got 3\. e\.g\./);
 });
 
 test('label "": no aria-label on the range or the box, and no empty title on the label or the box', () => {

@@ -167,3 +167,7 @@ test('option attrs: a non-object throws, naming the seg and the option id; attrs
   assert.equal(t.button('a').className, 'seg-b extra');
   assert.equal(t.button('a').getAttribute('data-k'), '1');
 });
+
+test('an option attrs holding a listener throws, pointing at onChange (the press goes there, not through attrs)', () => {
+  assert.throws(() => seg({ options: [{ id: 'a', label: 'A', attrs: { onclick: () => {} } }] }), /seg option "a": attrs has "onclick", a listener; pass it as onChange, not in attrs/);
+});

@@ -105,3 +105,13 @@ test('typed text is kept while the box is typed in: set() does not rewrite it; c
 test('a unit of "" gives the box no empty title', () => {
   assert.equal(numberField({ label: 'k', unit: '', value: 1 }).input.hasAttribute('title'), false);
 });
+
+test('lock() on a box being typed in: the box shows the value in effect, and a later set repaints it', () => {
+  const n = numberField({ label: 'k', min: 0, max: 10, step: 1, value: 4 });
+  n.input.value = '7';
+  fire(n.input, 'input');
+  n.lock('busy');
+  assert.equal(n.input.value, '4', 'the typed 7 is not committed: the value in effect');
+  n.set(3);
+  assert.equal(n.input.value, '3', 'the flag is cleared: set repaints');
+});

@@ -67,10 +67,6 @@ test('unknown row or column names throw a message that names what exists', () =>
   assert.throws(() => t.cell('a', 'nope'), /no column nope/);
 });
 
-test('duplicate row ids throw, naming the id', () => {
-  assert.throws(() => table({ columns: COLS, rows: ['a', 'b', 'a'] }), /duplicate row id a\b/);
-  assert.throws(() => table({ columns: COLS, rows: [3, 3] }), /duplicate row id 3\b/);
-});
 
 test('the numeric class is scoped to the table: .ui-table .n in components.css, no bare .n rule', async () => {
   const { readFileSync } = await import('node:fs');
@@ -109,4 +105,9 @@ test('caption is a <caption> element; label is the table aria-label; neither is 
   const bare = table({ columns: COLS, rows: [1] });
   assert.ok(bare.root.querySelector('caption') === null, 'no caption');
   assert.equal(bare.root.hasAttribute('aria-label'), false);
+});
+
+test('a duplicate row id names the field rows and the id', () => {
+  assert.throws(() => table({ columns: COLS, rows: ['a', 'b', 'a'] }), /table: rows has duplicate id "a"; each row needs its own id/);
+  assert.throws(() => table({ columns: COLS, rows: [3, 3] }), /table: rows has duplicate id 3; each row needs its own id/);
 });

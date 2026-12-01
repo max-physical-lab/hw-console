@@ -21,14 +21,15 @@ export function note(lines = 0) {
 }
 
 // A host job's live progress (a planning run, a calibration's stills): a bar and its words, hidden while none runs.
-// show({value, max, text}): value null = the bar runs with no measure; max (default 1) must be above 0, and the bar shows
-// value / max. show(null): hidden. A bad value or max throws, naming the field, the value and a fix.
+// show({value, max, text}): value null = the bar runs with no measure; max (default 1) must be above 0, and value must be
+// from 0 to max; the bar shows value / max. text is a string, or null for no words. show(null): hidden. A bad value, max or
+// text throws, naming the field, the value and a fix.
 export function progressRow() {
   const bar = el('progress', { max: 1 }), words = el('span', { class: 'note' }, '');
   const root = el('div', { class: 'progress-row', role: 'status', hidden: '' }, bar, words);
   return {
     root,
-    /** @param {{ value: number | null, max?: number, text: string } | null} p */
+    /** @param {{ value: number | null, max?: number, text: string | null } | null} p */
     show(p) {
       if (!p) { root.hidden = true; return; }
       const e = "e.g. { value: 1, max: 4, text: 'frame 1 of 4' }";
@@ -38,13 +39,19 @@ export function progressRow() {
       if (p.value != null && !Number.isFinite(p.value)) {
         throw new Error(`progressRow.show(): value must be a finite number or null (null: the bar runs with no measure), got ${describe(p.value)}. ${e}`);
       }
+      if (p.value != null && p.value < 0) {
+        throw new Error(`progressRow.show(): value must be at least 0, got value ${p.value} and max ${p.max ?? 1}. ${e}`);
+      }
       if (p.value != null && p.value > (p.max ?? 1)) {
         throw new Error(`progressRow.show(): value must be at most max, got value ${p.value} and max ${p.max ?? 1}. ${e}`);
+      }
+      if (typeof p.text !== 'string' && p.text !== null) {
+        throw new Error(`progressRow.show(): text must be a string or null, got ${describe(p.text)}. ${e}`);
       }
       root.hidden = false;
       bar.max = p.max ?? 1;
       if (p.value == null) bar.removeAttribute('value'); else bar.value = p.value;
-      put(words, p.text);
+      put(words, p.text ?? '');
     },
   };
 }

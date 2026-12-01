@@ -1,6 +1,6 @@
 // The one value path of the number controls (slider.js, number.js) and the checks their arguments share. A value the user
 // or a host gives is quantized to the step grid anchored at min (lo + k·step, to the decimals of step and lo), then clamped
-// to [lo, top]: top is the largest grid point at or under hi (hi itself when there is no step or hi is off the grid), so a
+// to [lo, top]: top is the largest grid point at or under hi (hi itself when there is no step or hi is infinite), so a
 // value is always on the grid and never above hi. Without a step the value is only clamped to [lo, hi]. Errors name the
 // field, the value and a fix.
 import { describe } from './dom.js';
@@ -26,28 +26,39 @@ export function quantize(x, lo, step) {
   return at(lo, step, Math.round((x - anchorOf(lo)) / step));
 }
 
-// the largest grid point at or under hi; hi as it is without a step, or when hi is unbounded
+// the largest grid point at or under hi; hi as it is without a step, or when hi is infinite. The floor's point can lie above
+// hi by float error (hi = 0.29999999995 on a 0.1 grid is 3.0000000005 steps): then the point below it.
 /** @param {number} lo @param {number} hi @param {number | null | undefined} step */
 export function gridEnd(lo, hi, step) {
   if (step == null || !Number.isFinite(hi)) return hi;
-  return at(lo, step, Math.floor((hi - anchorOf(lo)) / step + 1e-9));
+  const k = Math.floor((hi - anchorOf(lo)) / step + 1e-9);
+  const top = at(lo, step, k);
+  return top > hi ? at(lo, step, k - 1) : top;
 }
 
 // the one path: quantize, then clamp to [lo, the grid's top]
 /** @param {number} x @param {number} lo @param {number} hi @param {number | null | undefined} step */
 export const fitTo = (x, lo, hi, step) => clampTo(quantize(x, lo, step), lo, gridEnd(lo, hi, step));
 
-// the grid points either side of z (the floor and the ceiling; one point when z is on the grid), clamped into the range:
-// the candidates a limit's result settles on. Without a step there is no grid: z itself, clamped.
-/** @param {number} z @param {number} lo @param {number} hi @param {number | null | undefined} step @returns {number[]} */
-export function gridNeighbours(z, lo, hi, step) {
-  const top = gridEnd(lo, hi, step);
-  if (step == null) return [clampTo(z, lo, top)];
-  const pos = (z - anchorOf(lo)) / step;
-  const under = Math.floor(pos + 1e-9);
-  const onGrid = Math.abs(pos - Math.round(pos)) < 1e-9;
-  const ks = onGrid ? [Math.round(pos)] : [under, under + 1];
-  return [...new Set(ks.map((k) => clampTo(at(lo, step, k), lo, top)))];
+// The grid point nearest z that accepts (accepts(g) is true), searched outward from z through the grid within [lo, top]:
+// the nearer of z's floor and ceiling first, then one point further out on either side, so the first accepted point found
+// is the nearest. A tie goes to the side prefer lies on (a slider passes its previous value). null when no grid point in
+// range is accepted. lo is finite (a slider's min); without a step there is no grid, and the caller does not search.
+/** @param {number} z @param {number} lo @param {number} hi @param {number} step @param {(g: number) => boolean} accepts @param {number} prefer @returns {number | null} */
+export function nearestAccepted(z, lo, hi, step, accepts, prefer) {
+  const kTop = Math.round((gridEnd(lo, hi, step) - lo) / step);
+  const zk = (z - lo) / step;
+  let below = Math.min(Math.floor(zk + 1e-9), kTop); // the grid index under z, clamped into the grid
+  let above = below + 1;
+  while (below >= 0 || above <= kTop) {
+    const dBelow = below >= 0 ? z - at(lo, step, below) : Infinity;
+    const dAbove = above <= kTop ? at(lo, step, above) - z : Infinity;
+    const tie = Math.abs(dBelow - dAbove) < 1e-9 * step;
+    const takeBelow = tie ? prefer <= z : dBelow < dAbove;
+    const g = at(lo, step, takeBelow ? below-- : above++);
+    if (accepts(g)) return g;
+  }
+  return null;
 }
 
 // a finite number, or a throw naming the field (who), what was given and a fix

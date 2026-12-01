@@ -60,3 +60,15 @@ test('progressRow: a value above max throws, naming both; a string max is quoted
 test('note: the root is role=status (a live line a reader hears)', () => {
   assert.equal(note().root.getAttribute('role'), 'status');
 });
+
+test('progressRow: value must be from 0 to max; a negative value throws, naming the value and max', () => {
+  const row = progressRow();
+  assert.throws(() => row.show({ value: -1, max: 4, text: 'x' }), /progressRow\.show\(\): value must be at least 0, got value -1 and max 4\. e\.g\./);
+});
+
+test('progressRow: text must be a string or null; null is no words; any other text throws, naming it', () => {
+  const row = progressRow();
+  assert.throws(() => row.show({ value: 1, max: 4, text: /** @type {any} */ (7) }), /progressRow\.show\(\): text must be a string or null, got 7\. e\.g\./);
+  row.show({ value: 1, max: 4, text: null });
+  assert.equal(row.root.querySelector('span').textContent, '');
+});

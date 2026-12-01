@@ -1,7 +1,8 @@
 // A number box (hwc/web/ui/number.js). Its value takes the slider's path (value.js): set(x) and bounds() quantize to the
 // step grid anchored at min and clamp under the grid's end. A typed value is quantized on change (enter, blur); an empty or
 // invalid entry falls back to the value in effect. While the user types, set() and bounds() leave the text in the box until
-// the entry settles (change or blur). set() and bounds() fire nothing; onChange(x) fires once per commit. Every number given
+// the entry settles (change or blur); lock() settles it too (the box shows the value in effect). set() and bounds() fire
+// nothing; onChange(x) fires once per commit. Every number given
 // (min, max, value, the ends of bounds) must be a finite number: a string or a non-finite one throws, naming the field.
 import { el } from './dom.js';
 import { lockNode } from './lock.js';
@@ -54,6 +55,6 @@ export function numberField({ label, unit = '', min, max, step, value = 0, onCha
       paint();
     },
     /** @param {boolean | string | null} why @param {HTMLElement | null} [hint] */
-    lock: (why, hint = null) => lockNode(input, why, hint),
+    lock: (why, hint = null) => { settleBox(); lockNode(input, why, hint); },
   };
 }
