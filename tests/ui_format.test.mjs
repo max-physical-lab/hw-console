@@ -132,3 +132,10 @@ test('signed, int and length: a non-number throws naming the function; show with
   assert.throws(() => show(/** @type {any} */ ('1.5'), 2), /^Error: show\(\): x must be a number when digits are given, got "1\.5"; fix: show\(Number\(s\), 2\)$/);
   assert.equal(show(null, 2), UNKNOWN, 'null is the dash before the digits are looked at');
 });
+
+test('show: a non-finite number is the dash with or without digits (never NaN or Infinity in a sentence)', () => {
+  assert.equal(show(NaN), UNKNOWN);
+  assert.equal(show(Infinity), UNKNOWN);
+  assert.equal(show(-Infinity, 2), UNKNOWN);
+  assert.equal(show(NaN, 0), UNKNOWN);
+});

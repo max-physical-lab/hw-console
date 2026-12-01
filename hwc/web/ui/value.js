@@ -3,7 +3,8 @@
 // to [lo, top]: top is the largest grid point at or under hi (hi itself when there is no step or hi is infinite), so a value
 // is always on the grid and never above hi (a hi within float error of a grid point is that point). Without a step the value
 // is only clamped to [lo, hi]. Grid rounding of an exact half is away from zero (a binary tie, like 2.675, is decided by its exact
-// value, as toFixed decides it). Errors name the field, the value and a fix (errors.js).
+// value, as toFixed decides it). A slider with overflow keeps a value beyond the track: quantize alone (the grid still applies).
+// Errors name the field, the value and a fix (errors.js).
 import { describe, fail } from './errors.js';
 
 /** @param {number} step decimals of a step: '0.01' -> 2, '5' -> 0, '1e-7' -> 7 */
@@ -20,12 +21,14 @@ const at = (/** @type {number} */ lo, /** @type {number} */ step, /** @type {num
   return +(anchorOf(lo) + k * step).toFixed(d);
 };
 
-// Float tolerance of a grid point: z is on grid point g when |z − g| ≤ tol, tol = 8·EPS·max(1, |z|, |step·k|), capped at a quarter
-// step. Computing z and g costs about one EPS of their magnitude each, so eight ulps of the larger one covers the arithmetic, and
-// at step 1e-4 near x = 1000 that is 1.8e-12 against a step of 1e-4. Past about 2^52 steps the eight ulps reach half a step, and a
-// point a step away would count as on the grid (gridEnd could then pass hi): the quarter-step cap stops that.
+// Float tolerance of a grid point: z is on grid point g when |z − g| ≤ tol, tol = 8·EPS·max(1, |z|, |step·k|), capped at an
+// eighth of a step. Computing z and g costs about one EPS of their magnitude each, so eight ulps of the larger one covers the
+// arithmetic, and at step 1e-4 near x = 1000 that is 1.8e-12 against a step of 1e-4. Past about 2^52 steps the eight ulps reach
+// half a step, and a point a step away would count as on the grid (gridEnd could then pass hi): the cap stops that. The cap is an
+// eighth, not a quarter: at 1e15 with step 1, hi = 1e15 + 0.8 is 0.25 under the point 1e15 + 1, which is a real gap (gridEnd is
+// 1e15), while hi = 0.3 - 4·EPS is float error under 0.3 (gridEnd is 0.3).
 const tolOf = (/** @type {number} */ z, /** @type {number} */ step, /** @type {number} */ k) =>
-  Math.min(8 * Number.EPSILON * Math.max(1, Math.abs(z), Math.abs(step * k)), step / 4);
+  Math.min(8 * Number.EPSILON * Math.max(1, Math.abs(z), Math.abs(step * k)), step / 8);
 
 // the index of the grid point within float error of z, or null when z is between grid points
 const snapK = (/** @type {number} */ z, /** @type {number} */ lo, /** @type {number} */ step) => {
@@ -84,12 +87,15 @@ export function checkFn(who, what, f, fix) {
   if (f != null && typeof f !== 'function') throw fail(who, `${what} must be a function, got ${describe(f)}`, fix);
 }
 
-// min < max, both finite; names are the two fields' names (min/max, or lo/hi for span)
-/** @param {string} who @param {number} a @param {number} b @param {[string, string]} names @param {string} fix */
-export function checkEnds(who, a, b, names, fix) {
+// min < max, both finite (min <= max when same: a slider's zero-width track); names are the two fields' names (min/max, or
+// lo/hi for span)
+/** @param {string} who @param {number} a @param {number} b @param {[string, string]} names @param {string} fix @param {boolean} [same] */
+export function checkEnds(who, a, b, names, fix, same = false) {
   checkNumber(who, names[0], a, fix);
   checkNumber(who, names[1], b, fix);
-  if (!(a < b)) throw fail(who, `${names[0]} must be below ${names[1]}, got ${names[0]} ${a}, ${names[1]} ${b}`, fix);
+  if (same ? !(a <= b) : !(a < b)) {
+    throw fail(who, `${names[0]} must be ${same ? 'at most' : 'below'} ${names[1]}, got ${names[0]} ${a}, ${names[1]} ${b}`, fix);
+  }
 }
 
 // step: absent, or a number above 0

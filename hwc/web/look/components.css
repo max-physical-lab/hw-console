@@ -14,7 +14,7 @@
 /* reduced motion: no animation or transition anywhere (the gestures' too: gestui.css) */
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
-/* fold: a region that opens and closes smoothly (hwc/web/ui/*.js: shut; the camera window's).
+/* fold: a region that opens and closes smoothly (a page's own shut() in its ui module, and its eyecam-style windows).
    Height: its grid row runs 1fr <-> 0fr (every browser), so there is no
    height to measure, it follows what it holds and it reverses mid-way; its
    one child is clipped. .x folds the width too, for a shrink-to-fit host
@@ -34,7 +34,7 @@
 .fold.shut { grid-template-rows: minmax(0, 0fr); opacity: 0; visibility: hidden;
   transition-delay: 0s, 0s, 0s, var(--fold-time); }
 .fold.x.shut { width: 0; }
-/* a state restored at load appears as it is (hwc/web/ui/*.js: settled) */
+/* a state restored at load appears as it is (a page's own settled() in its ui module adds .settling) */
 .settling, .settling * { transition: none !important; }
 
 /* ---------- layout regions ---------- */
@@ -101,7 +101,7 @@
    still win; opacity is no color, so no color rule can undo it */
 :where(.btn, .seg button, .seg-b, .opt, input[type=number], input[type=range], select, input[type=checkbox]):disabled {
   opacity: var(--disabled-opacity); cursor: default; }
-.btn.sm, .seg.sm, .win { --btn-h: 28px; --btn-fs: var(--text-ui-s); --btn-pad: 0 var(--space-4); }
+.btn.sm, .seg.sm, .segbar.sm, .win { --btn-h: 28px; --btn-fs: var(--text-ui-s); --btn-pad: 0 var(--space-4); }
 .btn.quiet { --btn-line: transparent; }
 /* a row of three commands (Power's): each label whole on one line; at the small size the side padding gives way, not the label */
 .cells.three > button { white-space: nowrap; min-width: 0; }
@@ -152,8 +152,10 @@
 .grp > .seg { flex-wrap: wrap; min-width: 0; }
 
 /* ---------- fields ---------- */
-.row { display: grid; grid-template-columns: 40px 1fr 58px; gap: var(--space-3); align-items: center; margin: 3px 0; }
+.row { display: grid; grid-template-columns: minmax(40px, auto) minmax(0, 1fr) 58px; gap: var(--space-3); align-items: center; margin: 3px 0; }
 .row label { color: var(--ink-muted); font-size: var(--text-ui-s); }
+/* a slider with readout none: its range spans the value column too (the row keeps its three columns for the others) */
+.row.no-readout > input[type=range] { grid-column: 2 / -1; }
 /* a slider's output (readout 'output'): one line, clipped, so the row keeps its height as the value changes */
 .row output { white-space: pre; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 input[type=number], select { font: var(--text-data) var(--font-mono); color: var(--ink); background: var(--field);
@@ -179,7 +181,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: 
   margin-top: calc((var(--track-h) - var(--thumb-size)) / 2); border-radius: 50%; background: var(--thumb-fill); border: 2px solid var(--thumb-ring); }
 input[type=range]::-moz-range-thumb { box-sizing: border-box; width: var(--thumb-size); height: var(--thumb-size); border-radius: 50%;
   background: var(--thumb-fill); border: 2px solid var(--thumb-ring); }
-input[type=checkbox] { accent-color: var(--accent); }
+input[type=checkbox], input[type=range] { accent-color: var(--accent); }
 
 /* a host job's progress (ui/status.js progressRow): the bar and its words on one line, the words clipped, never wrapped */
 .progress-row { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-2) 0; }

@@ -56,3 +56,7 @@ test('half-away-from-zero on the grid index: -2.5 on step 1 (unbounded min) is -
   assert.equal(quantize(-2.4, -Infinity, 1), -2);
   assert.equal(roundFrom(2.5, 2.5, -Infinity, 1), 3, 'the equal case rounds half away too');
 });
+
+test('gridEnd: a max 0.8 above a grid point (1e15 + 0.8, step 1) is the point under it, not the one above', () => {
+  assert.equal(gridEnd(0, 1e15 + 0.8, 1), 1e15);
+});

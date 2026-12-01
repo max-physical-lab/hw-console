@@ -1,5 +1,5 @@
-// Playback of a recorded run (hwc.run/1, hwc/run.py): the state at any time by interpolating between the recorded
-// samples, and a clock that runs at `speed` × real time while playing. onFrame(state) after every change:
+// Playback of a recorded run (hwc.run/1, hwc/run.py): the state at any time by interpolating between the recorded samples, and a
+// clock that runs at `speed` × real time while playing. onFrame(state) after every change:
 //   { t, i,                       the time, and the sample before it
 //     q,                          the joint vector (rad, robot.json joints order)
 //     base,                       the base ({p, quat} | {pose}: blended per key; undefined for a fixed base; a pose's
@@ -9,6 +9,10 @@
 // blended: 'lin' (default: numbers, nested arrays, a null at either end gives null), 'quat' (a quaternion [w,x,y,z], the
 // shorter way round, unit length) or 'step' (the sample before: labels, flags). Whatever the declared interp, a value that
 // is not a number (a string, a boolean, an object) steps: there is nothing between "a" and "b" to blend.
+// The clock moves at most MAX_GAP ms of wall time per frame: a hidden tab, or a page the browser held, does not jump the playhead.
+// A pause, a play and a visibility change start the clock again. A frame that throws stops playing and goes to onError (or throws
+// out, when there is none). unload() leaves no run.
+const MAX_GAP = 100;
 const stepped = (x) => x !== null && x !== undefined && typeof x !== 'number' && typeof x !== 'object';
 const lerp = (a, b, f) => {
   if (a === null || b === null || a === undefined || b === undefined) return null;
@@ -23,8 +27,10 @@ export const nlerp = (a, b, f) => { // quaternions (w, x, y, z), the shorter way
   return q.map((x) => x / n);
 };
 
-export function makePlayer(onFrame, { interp = {} } = {}) {
+export function makePlayer(onFrame, { interp = {}, onError = null } = {}) {
   let run = null, now = 0, speed = 0.25, playing = false, raf = 0, wall = 0;
+  // a visibility change: the next frame starts the clock again (where the browser held the page, nothing moves)
+  globalThis.document?.addEventListener?.('visibilitychange', () => { wall = 0; });
 
   // the sample index i with t[i] <= s < t[i + 1], and the fraction between
   function locate(s) {
@@ -59,10 +65,17 @@ export function makePlayer(onFrame, { interp = {} } = {}) {
   function tick(ms) {
     raf = 0;
     if (!playing) return;
-    const dt = wall ? (ms - wall) / 1000 : 0;
+    const dt = wall ? Math.min(ms - wall, MAX_GAP) / 1000 : 0;
     wall = ms;
-    seek(now + dt * speed);
-    if (now >= end()) { playing = false; onFrame({ ...state(now), ended: true }); return; }
+    try {
+      seek(now + dt * speed);
+      if (now >= end()) { playing = false; onFrame({ ...state(now), ended: true }); return; }
+    } catch (e) {
+      playing = false; // a frame that throws stops playback; the caller says so
+      if (!onError) throw e;
+      onError(e);
+      return;
+    }
     raf = requestAnimationFrame(tick);
   }
 
@@ -75,7 +88,8 @@ export function makePlayer(onFrame, { interp = {} } = {}) {
       wall = 0;
       raf ||= requestAnimationFrame(tick);
     },
-    pause() { playing = false; },
+    pause() { playing = false; wall = 0; },
+    unload() { playing = false; run = null; now = 0; },
     playing: () => playing,
     seek,
     speed: (k) => { speed = k; },

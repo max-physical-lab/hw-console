@@ -5,7 +5,7 @@
 import { describe, fail } from './errors.js';
 
 /** @typedef {Record<string, any>} Attrs */
-/** @typedef {Node | string | null | undefined | false} Child */
+/** @typedef {Node | string | number | null | undefined | false} Child */
 
 // a listener key: on, then a letter (onClick, onchange). A bare "on" is an attribute.
 const LISTENER = /^on[a-z]/i;
@@ -61,6 +61,7 @@ export function checkAttrs(where, attrs, listener = null, field = 'attrs') {
 export function el(tag, attrs = {}, ...children) {
   const where = `el("${tag}")`;
   checkAttrs(where, attrs);
+  checkChildren(where, children, `el("${tag}", {}, ...nodes)`);
   const e = /** @type {HTMLElementTagNameMap[K]} */ (setAttrs(document.createElement(tag), attrs, where));
   e.append(.../** @type {(Node | string)[]} */ (children.filter((c) => c != null && c !== false)));
   return e;
@@ -108,4 +109,14 @@ export async function fetchJSON(url) {
     throw Object.assign(fail(who, `body must be JSON, got a parse error (${/** @type {Error} */ (e)?.message ?? e})`,
       'serve the file as JSON, not as HTML'), { cause: e });
   }
+}
+
+// the children of el and card: a node, a string, a number, null, undefined or false. An array or an object is refused, named by its
+// index, with the spread that fixes it (eg: el("div", {}, ...nodes)).
+/** @param {string} where @param {unknown[]} children @param {string} eg */
+export function checkChildren(where, children, eg) {
+  children.forEach((c, i) => {
+    if (c == null || c === false || typeof c === 'string' || typeof c === 'number' || isNode(c)) return;
+    throw fail(where, `child ${i} must be a node, a string, a number, null or false, got ${describe(c)}`, `spread a list into the children, e.g. ${eg}`);
+  });
 }

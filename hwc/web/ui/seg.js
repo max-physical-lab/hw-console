@@ -73,6 +73,8 @@ export function seg({ options, groups, value = null, onChange = null, look = 'li
   }
   if (groups) checkGroups(who, groups);
   else checkList(who, options, 'options', EG_OPT);
+  if (!['light', 'dark', 'tabs'].includes(look)) throw fail(who, `look must be 'light', 'dark' or 'tabs', got ${describe(look)}`, "e.g. look: 'tabs'");
+  if (!['', 'sm'].includes(size)) throw fail(who, `size must be '' or 'sm', got ${describe(size)}`, "e.g. size: 'sm'");
   if (groups && look === 'tabs') throw fail(who, `look must be 'light' or 'dark' with groups, got 'tabs'`, "look: 'light', or options for tabs");
   const all = groups ? groups.flatMap((g) => g.options) : /** @type {SegOption[]} */ (options);
   const ids = all.map((o) => o.id);

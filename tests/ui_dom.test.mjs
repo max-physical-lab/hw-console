@@ -95,3 +95,13 @@ test('a listener in attrs under any letter case throws in a control, naming the 
   assert.doesNotThrow(() => checkAttrs('button("Go")', { onclick: null }, 'the onClick argument'), 'a null on* value is allowed');
   assert.doesNotThrow(() => checkAttrs('el("p")', { onClick: null }));
 });
+
+test('el and card: a child is a node, a string, a number, null, undefined or false; an array or an object throws, with the spread', async () => {
+  const { card } = await import('../hwc/web/ui/card.js');
+  assert.equal(el('p', {}, 1, null, undefined, false, 'x').textContent, '1x');
+  const list = /** @type {any} */ (['a', 'b']);
+  assert.throws(() => el('div', {}, list), /^Error: el\("div"\): child 0 must be a node, a string, a number, null or false, got \["a","b"\]; fix: .*\.\.\.nodes/);
+  assert.throws(() => el('p', {}, 'ok', /** @type {any} */ ({ x: 1 })), /^Error: el\("p"\): child 1 must be .*got \{"x":1\}; fix: .*\.\.\.nodes/);
+  assert.throws(() => card('T', /** @type {any} */ (['x'])), /^Error: card\("T"\): child 0 must be .*got \["x"\]; fix: .*\.\.\.nodes/);
+  assert.equal(card('T', 'x').querySelector('h2')?.textContent, 'T');
+});

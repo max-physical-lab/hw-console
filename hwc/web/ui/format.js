@@ -6,8 +6,7 @@
 // by its exact value, as toFixed decides it. A value that rounds to zero carries no sign.
 // Signs: num keeps the ASCII hyphen-minus (fixed-width readouts; existing consumers rely on it); signed, int and length use the
 // true minus (U+2212). A value is a number or null/undefined (the dash); anything else throws, naming the function, the field and
-// a fix. Decimals (d, digits) are an integer from 0 to 20; num's width (w) is a non-negative integer. show(x, digits) with a
-// non-finite x is the dash, as num is.
+// a fix. Decimals (d, digits) are an integer from 0 to 20; num's width (w) is a non-negative integer. show(x, digits): a non-finite number is the dash, with or without digits, as num is.
 import { describe, fail } from './errors.js';
 
 export const UNKNOWN = '–';
@@ -82,7 +81,8 @@ export function length(mm) {
 export function show(x, digits) {
   if (digits != null) checkDigits('show()', 'digits', digits, 'show(x, 2)');
   if (x == null) return UNKNOWN;
+  if (typeof x === 'number' && !Number.isFinite(x)) return UNKNOWN; // a non-finite number is the dash in both forms
   if (digits == null) return `${x}`;
   if (typeof x !== 'number') throw fail('show()', `x must be a number when digits are given, got ${describe(x)}`, 'show(Number(s), 2)');
-  return Number.isFinite(x) ? fixed(x, digits) : UNKNOWN;
+  return fixed(x, digits);
 }

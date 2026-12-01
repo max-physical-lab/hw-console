@@ -29,10 +29,10 @@ const over = (/** @type {string} */ name, /** @type {number[]} */ backdrop) => {
   return [1, 2, 3].map((k, i) => Math.round(a * Number(m[k]) + (1 - a) * backdrop[i]));
 };
 
-test('accent-color is set where it has an effect: checkboxes, never a range (appearance: none, the accent does nothing there)', () => {
+test('accent-color: the checkbox, the range (named again in fix round 8) and the progress bar take the accent', () => {
   const rules = components.split('\n').filter((l) => l.includes('accent-color'));
-  assert.ok(rules.length >= 2, 'the checkbox and progress rules');
-  for (const r of rules) assert.doesNotMatch(r, /input\[type=range\]/, r);
+  assert.ok(rules.length >= 2, 'the checkbox, range and progress rules');
+  assert.ok(rules.some((r) => /input\[type=checkbox\], input\[type=range\]/.test(r)), 'the range is in the checkbox rule');
 });
 
 test('a pressed pill (.opt[aria-pressed="true"]) is styled in the same rule as .opt.on, and never hovered like an off one', () => {

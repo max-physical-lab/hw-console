@@ -1,6 +1,6 @@
-// The replay page (hwc/web/replay/page.js) with a consumer's toolkit whose select refuses null (a value must be a listed
-// option, or none is undefined): the page never passes or sets null, so it starts with runs, with none, and when a run
-// cannot be read.
+// The replay page (hwc/web/replay/page.js) with a consumer's toolkit whose select refuses null at construction (a value must be a
+// listed option, or none is undefined). The page starts with runs, with none, and when a run cannot be read; a failed open clears the
+// pick with set(null), which the kit takes as none.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Window } from 'happy-dom';
@@ -29,7 +29,7 @@ const strictUi = {
     if (value === null) throw new Error(`select("${label}"): null is not a value; pass a listed value`);
     const s = defaultUi.select(label, list, value, onChange);
     const set = s.set;
-    s.set = (v) => { if (v === null) throw new Error(`select("${label}").set(null): not a value`); set(v); };
+    s.set = (v) => set(v); // null: none (the kit's select takes it)
     return s;
   },
 };
@@ -74,12 +74,13 @@ test('no runs: the page starts, the status says so, and the select is built with
   assert.match(document.body.textContent, /No recorded runs yet\./);
 });
 
-test('a run that cannot be read: the page starts, the failure stays in the system status, and no null is set after it', async () => {
+test('a run that cannot be read: the page starts, the failure stays in the system status, and the pick is cleared (set(null): none)', async () => {
   page();
   files.set('./runs/index.json', [{ name: 'a', label: 'A' }]);
   files.set('./runs/a.json', 'HTTP 500');
   await startReplay({ boot: /** @type {any} */ (fakeBoot), ui: strictUi, runs: './runs/' });
   assert.match(document.getElementById('sys-status').textContent, /a: fetchJSON\("\.\/runs\/a\.json"\): status must be 2xx, got 500/);
+  assert.equal(/** @type {HTMLSelectElement} */ (document.querySelector('select')).selectedIndex, -1, 'the pick shows none');
 });
 
 test('a single-sample run (t = [0]) opens: the time span is the minimum, the status counts its one sample', async () => {

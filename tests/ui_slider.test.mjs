@@ -82,13 +82,13 @@ test('validation: a non-finite min or max, or value, throws naming the field, th
   assert.throws(() => slider({ label: 'x', min: NaN, max: 1 }), /slider\("x"\): min must be a finite number, got NaN; fix: e\.g\. min: 0, max: 100/);
   assert.throws(() => slider({ label: 'x', min: 0, max: Infinity }), /max must be a finite number, got Infinity/);
   assert.throws(() => slider({ label: 'x', min: 0, max: 1, value: NaN }), /slider\("x"\): value must be a finite number, got NaN/);
-  assert.throws(() => slider({ label: 'x', min: 5, max: 5 }), /min must be below max, got min 5, max 5/);
+  assert.throws(() => slider({ label: 'x', min: 5, max: 4 }), /min must be at most max, got min 5, max 4/);
   assert.throws(() => slider({ label: 'x', min: 0, max: 1, step: 0 }), /step must be a number above 0, got 0/);
 });
 
 test('span(50, 40) throws, naming lo and hi, and changes nothing', () => {
   const s = slider({ label: 't', min: 0, max: 100, step: 1, value: 80 });
-  assert.throws(() => s.span(50, 40), /slider\("t"\)\.span: lo must be below hi, got lo 50, hi 40; fix: e\.g\. span\(0, 100\)/);
+  assert.throws(() => s.span(50, 40), /slider\("t"\)\.span: lo must be at most hi, got lo 50, hi 40; fix: e\.g\. span\(0, 100\)/);
   assert.equal(s.get(), 80);
   assert.equal(s.range.getAttribute('max'), '100');
 });

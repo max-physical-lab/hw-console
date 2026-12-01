@@ -4,7 +4,7 @@
 // checkbox(label, checked, onChange), card(title, ...children). A builder with many settings takes one options object: slider({...}),
 // numberField({...}), seg({...}), table({...}). progressRow() takes none.
 // Helpers, not builders: logScale(lo, hi) (the scale a log slider takes) and arming() (the two presses a destructive command waits
-// for) return plain objects with no root; ARM_MS is the arming window in ms. progressRow() takes none.
+// for) return plain objects with no root; ARM_MS is the arming window in ms.
 // Returns: every builder except button, buttons and card returns { root, … } (its element and its methods); button returns the
 // bare element, buttons a div, card the section.
 // Every error the kit throws reads "<who>: <what>; fix: <example>", where what is "<field> <problem>, got <value>" (errors.js).
