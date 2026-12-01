@@ -203,6 +203,7 @@ progress { height: 7px; accent-color: var(--accent); }
 .meter .fill.cool { background: var(--sky); } .meter .fill.alarm { background: var(--red); }
 .meter .val { text-align: right; font-variant-numeric: tabular-nums; }
 .meter .tick { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--panel-ink); opacity: 0.6; }
+.meter .tick[hidden] { display: none; }
 .dock-bottom > .panel { flex: 1; max-width: 680px; }
 
 /* the ui kit's table (hwc/web/ui/table.js): a light data table; its numeric columns (.n) right-aligned, tabular */

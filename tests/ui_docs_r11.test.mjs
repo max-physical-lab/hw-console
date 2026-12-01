@@ -10,7 +10,7 @@ const head = (/** @type {string} */ f, /** @type {number} */ n) => readFileSync(
 /** @type {Array<[string, number, string[]]>} */
 const OWNED = [
   ['fields.js', 60, ['textField', "type: 'text' | 'search'", 'placeholder', 'onInput', 'onChange', 'attrs', '{ text, hidden: true }', 'select', 'checkbox', 'BARE', 'no wrapper']],
-  ['meter.js', 30, ['meter', 'tone', 'set(frac, text, tone)', 'role=meter']],
+  ['meter.js', 40, ['meter', 'tone', 'set(frac, text, tone)', 'role=meter', 'tick', 'setTick(frac | null)', 'aria-hidden']],
   ['controls.js', 40, ["state: 'pressed' | 'checked' | 'expanded'", 'controls', 'menuitemcheckbox', 'aria-expanded']],
   ['number.js', 30, ['snap', 'overflow', 'attrs', 'step is only the spinner', 'BARE']],
   ['slider.js', 90, ['precision', 'attrs']],
