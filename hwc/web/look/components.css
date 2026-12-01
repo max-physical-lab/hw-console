@@ -158,6 +158,13 @@ input[type=range]:disabled { opacity: var(--disabled-opacity); cursor: default; 
 .meter .tick { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--panel-ink); opacity: 0.6; }
 .dock-bottom > .panel { flex: 1; max-width: 680px; }
 
+/* the ui kit's table (hwc/web/ui/table.js): a light data table; its numeric columns (.n) right-aligned, tabular */
+.n { text-align: right; font-variant-numeric: tabular-nums; }
+.ui-table { width: 100%; border-collapse: collapse; font: var(--text-ui-s) var(--font-mono); color: var(--ink); }
+.ui-table th, .ui-table td { padding: var(--space-1) var(--space-2); text-align: left; font-weight: var(--weight-regular);
+  border-bottom: 1px solid var(--card-line); }
+.ui-table thead th, .ui-table tbody th { color: var(--ink-muted); font-size: var(--text-label); }
+
 /* small data table (per leg) */
 table.grid { width: 100%; border-collapse: collapse; font: var(--text-data) var(--font-mono);
   font-variant-numeric: tabular-nums; }

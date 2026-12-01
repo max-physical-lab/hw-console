@@ -1,0 +1,100 @@
+// The readout formats (hwc/web/ui/format.js) and the status helpers (status.js): fixed width, true minus, never a cut digit,
+// the length thresholds, and the two-press arming.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Window } from 'happy-dom';
+
+const win = new Window();
+Object.assign(globalThis, { window: win, document: win.document });
+const { UNKNOWN, num, signed, int, length, show } = await import('../hwc/web/ui/format.js');
+const { note, arming, ARM_MS } = await import('../hwc/web/ui/status.js');
+
+const MINUS = '−';
+
+test('num: fixed decimals, -0 and a value that rounds to zero print without a sign, unknown is a padded dash', () => {
+  assert.equal(num(-0, 2), '0.00');
+  assert.equal(num(-0.001, 2), '0.00');
+  assert.equal(num(1.5, 2, 8), '    1.50');
+  assert.equal(num(null, 2, 6), `     ${UNKNOWN}`);
+  assert.equal(num(undefined), UNKNOWN);
+  assert.equal(num(NaN, 1, 4), `   ${UNKNOWN}`);
+  assert.equal(num(Infinity, 0, 3), `  ${UNKNOWN}`);
+  assert.equal(UNKNOWN, '–');
+});
+
+test('num: a value longer than the width is never cut', () => {
+  assert.equal(num(12345.6, 1, 3), '12345.6');
+  assert.equal(num(-98.765, 2, 4), '-98.77');
+});
+
+test('signed: + for positive, the true minus for negative, a value that rounds to zero is unsigned, unknown is a dash', () => {
+  assert.equal(signed(1.234, 2), '+1.23');
+  assert.equal(signed(-1.234, 2), `${MINUS}1.23`);
+  assert.equal(signed(0.001, 2), '0.00');
+  assert.equal(signed(-0.001, 2), '0.00');
+  assert.equal(signed(0), '0');
+  assert.equal(signed(null, 2), UNKNOWN);
+});
+
+test('int: rounded, the true minus, unknown is a dash', () => {
+  assert.equal(int(-3.4), `${MINUS}3`);
+  assert.equal(int(2.5), '3');
+  assert.equal(int(-0.4), '0');
+  assert.equal(int(NaN), UNKNOWN);
+  assert.equal(int(undefined), UNKNOWN);
+});
+
+test('length: mm below a metre, metres with two decimals from a metre, one decimal from ten metres, unknown is a dash', () => {
+  assert.equal(length(12), '12 mm');
+  assert.equal(length(999.4), '999 mm');
+  assert.equal(length(1000), '1.00 m');
+  assert.equal(length(1250), '1.25 m');
+  assert.equal(length(9999), '10.00 m');
+  assert.equal(length(12340), '12.3 m');
+  assert.equal(length(null), UNKNOWN);
+});
+
+test('show: null and undefined are a dash, digits fix the decimals, else the value as it is', () => {
+  assert.equal(show(null, 2), UNKNOWN);
+  assert.equal(show(undefined), UNKNOWN);
+  assert.equal(show(3), '3');
+  assert.equal(show(1.2345, 2), '1.23');
+  assert.equal(show('ok'), 'ok');
+});
+
+test('note: a tone other than bad keeps the lines class; a bad note is never clipped (its class drops the keep lines)', () => {
+  const n = note(2);
+  assert.equal(n.root.className, 'note keep2');
+  n.set('steady', 'ok');
+  assert.equal(n.root.className, 'note keep2 ok');
+  assert.equal(n.root.title, 'steady');
+  n.set('a refusal, whole', 'bad');
+  assert.equal(n.root.className, 'note bad');
+  assert.equal(n.root.textContent, 'a refusal, whole');
+  assert.equal(note().root.className, 'note');
+});
+
+test('arming: the first press arms, a second of the same what within ARM_MS completes and disarms', () => {
+  let t = 0;
+  const a = arming(() => t);
+  assert.equal(ARM_MS, 3000);
+  assert.equal(a.press('release'), false, 'first press arms');
+  assert.equal(a.live('release'), true);
+  assert.equal(a.live('other'), false);
+  t = 2999;
+  assert.equal(a.press('release'), true, 'within the window: completes');
+  assert.equal(a.live('release'), false);
+});
+
+test('arming: a second press after ARM_MS re-arms; a different what re-arms; disarm clears', () => {
+  let t = 0;
+  const a = arming(() => t);
+  a.press('release');
+  t = ARM_MS;
+  assert.equal(a.live('release'), false, 'expired');
+  assert.equal(a.press('release'), false, 'expired: arms again');
+  assert.equal(a.press('take'), false, 'another what arms that one');
+  assert.equal(a.live('release'), false);
+  a.disarm();
+  assert.equal(a.live('take'), false);
+});

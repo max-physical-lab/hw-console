@@ -7,7 +7,7 @@
 // The page's HTML has: #left (a .stack inside it gets the transport card), #right, #bottom (docks the model is centred
 // between), #loading (removed once the list is in), #sys-status (a failure stays there), optionally #theme (a button).
 // startReplay({ ...boot options, ...options }) -> ctx (boot's context plus { player, orbit, ui, open, fail }):
-//   boot       a consumer's own boot around hwc's (its context is what the hooks get)      ui         a toolkit (ui.js)
+//   boot       a consumer's own boot around hwc's (its context is what the hooks get)      ui         a toolkit (hwc/web/ui/index.js: el, card, button, buttons, select, slider, note with these names)
 //   runs       the directory of run files (default ./runs/)       speeds, speed   the speed menu and its first choice
 //   rerecord   how to record again: the sentence an old file is refused with            themeKey   the stored light/dark key
 //   interp     {extra name: 'lin' | 'quat' | 'step'} (player.js)
@@ -22,7 +22,7 @@ import { centerBetweenDocks, orbit } from '../operator/camera.js';
 import { makePlayer } from './player.js';
 import { runProblem, runWarning } from './run.js';
 import { withRun } from './url.js';
-import * as defaultUi from './ui.js';
+import * as defaultUi from '../ui/index.js';
 
 async function json(url) {
   const r = await fetch(url);
@@ -74,7 +74,7 @@ export async function startReplay({ boot: bootWith = hwcBoot, ui = defaultUi, ru
     sync(); // the play label follows the player: on play and pause, and on each frame it reports (its end too)
     onFrame(s, run, ctx);
   }, { interp });
-  const play = ui.button('Play', () => { if (player.playing()) player.pause(); else player.play(); sync(); }, true);
+  const play = ui.button('Play', () => { if (player.playing()) player.pause(); else player.play(); sync(); }, { variant: 'primary' });
   const sync = () => put(play, player.playing() ? 'Pause' : 'Play');
   const restart = ui.button('Restart', () => { player.seek(0); player.play(); sync(); });
   const time = ui.slider({ label: 't', unit: 's', min: 0, max: 1, step: 0.005, value: 0, onInput: (s) => { player.pause(); player.seek(s); sync(); } });

@@ -84,7 +84,7 @@ def test_agent_page_is_read_only():
     assert (web / "agent.js").is_file(), "the agent page moved: update this test"
     found = takes_input((web / "agent.js").read_text(), any_listener=True)
     assert not found, f"hwc/web/agent.js takes input ({found}): the agent page stays read-only, UI goes to an operator page"
-    shared = [p for p in web.rglob("*.js") if p.name != "agent.js" and not {"control", "operator", "replay"} & set(p.relative_to(web).parts)]
+    shared = [p for p in web.rglob("*.js") if p.name != "agent.js" and not {"control", "operator", "replay", "ui"} & set(p.relative_to(web).parts)]
     assert {"boot.js", "viewer.js", "parts.js", "robot.js", "fk.js"} <= {p.name for p in shared}
     bad = {str(p.relative_to(ROOT)): found for p in shared if (found := takes_input(p.read_text(), any_listener=False))}
     assert not bad, f"input handling in modules shared with the agent page: {bad}"
