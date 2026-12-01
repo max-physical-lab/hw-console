@@ -251,7 +251,7 @@ test('slider: lock disables both inputs; unlock restores the box own title (its 
   assert.equal(s.num.title, 'mm');
   s.lock('the host is busy');
   assert.equal(s.range.disabled, true);
-  assert.equal(s.num.disabled, true);
+  assert.equal(/** @type {HTMLInputElement} */ (s.num).disabled, true);
   assert.equal(s.num.title, 'the host is busy');
   s.lock(null);
   assert.equal(s.range.disabled, false);

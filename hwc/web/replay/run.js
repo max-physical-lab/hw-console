@@ -16,6 +16,7 @@ export function runProblem(run, robot, { rerecord = null } = {}) {
   const { t, q } = run, n = t?.length;
   if (!Array.isArray(t) || !n || !Array.isArray(q)) return '"t" and "q" must be non-empty arrays, one entry per frame';
   if (t.some((x, k) => !isNum(x) || (k && x <= t[k - 1]))) return '"t" must be finite and strictly increasing';
+  if (!(t[n - 1] > 0)) return `"t" must end above 0 (its last frame is at ${t[n - 1]} s): a run that lasts no time has nothing to play`;
   const arrays = { q, ...(run.base ? { base: run.base } : {}), ...Object.fromEntries(Object.entries(run.extra ?? {}).map(([k, v]) => [`extra.${k}`, v])) };
   for (const [key, rows] of Object.entries(arrays)) {
     if (!Array.isArray(rows) || rows.length !== n) return `"${key}" has ${rows?.length} entries, "t" has ${n}: one entry per frame`;

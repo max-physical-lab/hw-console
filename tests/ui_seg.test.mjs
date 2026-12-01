@@ -117,3 +117,28 @@ test('retitle while locked keeps the lock reason as the title; after unlock the 
   assert.equal(s.button('b').title, 'Beta, new words');
   assert.equal(s.button('b').disabled, false);
 });
+
+test('duplicate option ids throw, naming the id and listing the ids', () => {
+  assert.throws(() => seg({ options: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }, { id: 'a', label: 'A2' }] }),
+    /duplicate option id "a"; the ids are "a", "b", "a"/);
+});
+
+test('a value or set(id) that is not an option throws, naming it and listing the options; null is none', () => {
+  assert.throws(() => seg({ options: OPTS, value: 'nope' }), /seg: value "nope" is not an option; the options are a, b, c/);
+  const s = seg({ options: OPTS, value: 'a', label: 'mode' });
+  assert.throws(() => s.set('zz'), /seg\("mode"\): set\(\) "zz" is not an option; the options are a, b, c/);
+  assert.equal(s.get(), 'a', 'a refused set leaves the choice');
+  s.set(null);
+  assert.equal(s.get(), null);
+  assert.deepEqual(on(s.root), []);
+  assert.equal(seg({ options: OPTS, value: null }).get(), null);
+});
+
+test('an option may carry attrs, passed to its button (aria-label, data-*); tabs keep seg-b beside its class', () => {
+  const s = seg({ options: [{ id: 'a', label: 'A', attrs: { 'aria-label': 'Alpha button', 'data-k': '7' } }, { id: 'b', label: 'B' }], look: 'tabs' });
+  assert.equal(s.button('a').getAttribute('aria-label'), 'Alpha button');
+  assert.equal(s.button('a').getAttribute('data-k'), '7');
+  assert.equal(s.button('a').className, 'seg-b');
+  const extra = seg({ options: [{ id: 'a', label: 'A', attrs: { class: 'extra' } }], look: 'tabs' });
+  assert.equal(extra.button('a').className, 'seg-b extra');
+});

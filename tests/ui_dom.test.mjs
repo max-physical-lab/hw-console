@@ -49,3 +49,34 @@ test('fetchJSON: the JSON on a 2xx answer; a failed status throws naming the URL
     globalThis.fetch = real;
   }
 });
+
+test('el: attrs must be an object (or none): a positional string throws, naming the tag and the value', () => {
+  assert.throws(() => el('div', /** @type {any} */ ('topbar sys')), /^Error: el\("div"\): attrs is an object like \{ class: "btn" \}, not "topbar sys"$/);
+  assert.throws(() => el('p', /** @type {any} */ (3)), /el\("p"\): attrs is an object like \{ class: "btn" \}, not 3/);
+  assert.equal(el('p', null, 'x').textContent, 'x', 'null: none');
+  assert.equal(el('p', undefined, 'x').textContent, 'x', 'undefined: none');
+});
+
+test('el and svg skip false children and attributes like null; svg takes the same attrs-object rule', () => {
+  const p = el('p', {}, false, 'x', null, undefined);
+  assert.equal(p.childNodes.length, 1);
+  assert.equal(p.textContent, 'x');
+  assert.throws(() => svg('rect', /** @type {any} */ ('cls')), /svg\("rect"\): attrs is an object like \{ class: "btn" \}, not "cls"/);
+});
+
+test('fetchJSON: a network error and a body that is not JSON both name the URL; the cause is kept', async () => {
+  const real = globalThis.fetch;
+  try {
+    const boom = new TypeError('Failed to fetch');
+    globalThis.fetch = async () => { throw boom; };
+    const e1 = await fetchJSON('./runs/x.json').then(() => null, (e) => e);
+    assert.equal(e1.message, 'GET ./runs/x.json: network error (Failed to fetch)');
+    assert.equal(e1.cause, boom);
+    globalThis.fetch = async () => new Response('<html>', { status: 200 });
+    const e2 = await fetchJSON('./runs/bad.json').then(() => null, (e) => e);
+    assert.match(e2.message, /^GET \.\/runs\/bad\.json: the body is not JSON \(/);
+    assert.ok(e2.cause, 'the parser error is the cause');
+  } finally {
+    globalThis.fetch = real;
+  }
+});

@@ -23,9 +23,7 @@ import { makePlayer } from './player.js';
 import { runProblem, runWarning } from './run.js';
 import { withRun } from './url.js';
 import * as defaultUi from '../ui/index.js';
-import { fetchJSON } from '../ui/dom.js';
-
-const put = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+import { fetchJSON, put } from '../ui/dom.js';
 
 // The toolkit startReplay draws with (the `ui` option). hwc/web/ui/index.js has each name; a consumer's own toolkit must too.
 // Each entry is the real signature, so a consumer's toolkit is checked against the one the page calls.
@@ -36,7 +34,7 @@ const put = (node, text) => { if (node.textContent !== text) node.textContent = 
  * @property {typeof import('../ui/controls.js').button} button         button(label, onClick, {variant, size, title}) -> button
  * @property {typeof import('../ui/controls.js').buttons} buttons       buttons(...nodes) -> div.buttons
  * @property {typeof import('../ui/controls.js').select} select         select(label, [[value, text]], value, onChange) -> {root, get, set, options, lock}
- * @property {typeof import('../ui/controls.js').slider} slider         slider({label, unit, min, max, step, value, onInput, onChange, limit, scale}) -> {root, range, num, set, get, span, lock}
+ * @property {typeof import('../ui/slider.js').slider} slider         slider({label, unit, min, max, step, value, onInput, onChange, limit, scale, readout, format}) -> {root, range, num, set, get, span, lock}
  * @property {typeof import('../ui/status.js').note} note               note(lines) -> {root, set(text, tone)}
  * @property {typeof import('../ui/controls.js').checkbox} checkbox     checkbox(label, checked, onChange) -> {root, get, set, lock}
  */
@@ -107,7 +105,7 @@ export async function startReplay({ boot: bootWith = hwcBoot, ui = defaultUi, ru
   const want = new URLSearchParams(location.search).get('run');
   const first = list.find((r) => usable.get(r.name) === null) ?? list.find((r) => usable.get(r.name) === undefined);
   const start = list.some((r) => r.name === want) ? want : (first?.name ?? '');
-  const pick = ui.select('run', list.map((r) => [r.name, r.label]), start, (name) => open(name));
+  const pick = ui.select('run', list.map((r) => [r.name, r.label]), start || null, (name) => open(name));
   for (const o of pick.root.querySelectorAll('option')) {
     if (usable.get(o.value)) { o.disabled = true; o.title = usable.get(o.value); }
   }
@@ -129,13 +127,13 @@ export async function startReplay({ boot: bootWith = hwcBoot, ui = defaultUi, ru
       if (mine !== latest) return; // a later pick has the say
       fail(`${name}: ${e.message}`);
       status.set(`${name} did not load`, 'bad');
-      pick.set(run ? run.name : ''); // the run still shown, or none
+      pick.set(run ? run.name : null); // the run still shown, or none
       return;
     }
     if (mine !== latest) return;
     if (got.problem) { // refused, and why: the run still shown stays
       status.set(`${name} cannot be replayed: ${got.problem}`, 'bad');
-      pick.set(run ? run.name : '');
+      pick.set(run ? run.name : null);
       return;
     }
     clearFail();
@@ -157,7 +155,7 @@ export async function startReplay({ boot: bootWith = hwcBoot, ui = defaultUi, ru
     status.set(`No recorded run can be replayed${why ? `: ${why}` : ''}`, 'bad');
   } else {
     await open(start);
-    pick.set(run ? run.name : ''); // none: refused, the status says why
+    pick.set(run ? run.name : null); // none: refused, the status says why
   }
   return ctx;
 }

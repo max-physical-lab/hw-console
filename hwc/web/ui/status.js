@@ -21,7 +21,8 @@ export function note(lines = 0) {
 }
 
 // A host job's live progress (a planning run, a calibration's stills): a bar and its words, hidden while none runs.
-// show({value, max, text}): value null = the bar runs with no measure; show(null): hidden.
+// show({value, max, text}): value null = the bar runs with no measure; max (default 1) must be above 0, and the bar shows
+// value / max. show(null): hidden. A bad value or max throws, naming the field, the value and a fix.
 export function progressRow() {
   const bar = el('progress', { max: 1 }), words = el('span', { class: 'note' }, '');
   const root = el('div', { class: 'progress-row', role: 'status', hidden: '' }, bar, words);
@@ -29,9 +30,15 @@ export function progressRow() {
     root,
     /** @param {{ value: number | null, max?: number, text: string } | null} p */
     show(p) {
-      root.hidden = !p;
-      if (!p) return;
-      bar.max = Math.max(1, p.max ?? 1);
+      if (!p) { root.hidden = true; return; }
+      if (p.max != null && !(Number.isFinite(p.max) && p.max > 0)) {
+        throw new Error(`progressRow.show(): max must be a number above 0, got ${p.max}. e.g. { value: 1, max: 4, text: 'frame 1 of 4' }`);
+      }
+      if (p.value != null && !Number.isFinite(p.value)) {
+        throw new Error(`progressRow.show(): value must be a finite number or null (null: the bar runs with no measure), got ${p.value}. e.g. { value: 1, max: 4 }`);
+      }
+      root.hidden = false;
+      bar.max = p.max ?? 1;
       if (p.value == null) bar.removeAttribute('value'); else bar.value = p.value;
       put(words, p.text);
     },

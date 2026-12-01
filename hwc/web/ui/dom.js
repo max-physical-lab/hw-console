@@ -1,8 +1,20 @@
-// The DOM plumbing every page shares: element builders, a text write that skips no-op churn, SVG elements, a
-// localStorage JSON store and a JSON fetch. Pure DOM plumbing; no state beyond the document.
+// The DOM plumbing every page shares: element builders, a text write that skips no-op churn, SVG elements, a JSON store
+// (store, kept in localStorage) and a JSON fetch. Pure DOM plumbing, except store, which keeps its values in localStorage.
 
 /** @typedef {Record<string, any>} Attrs */
-/** @typedef {Node | string | null | undefined} Child */
+/** @typedef {Node | string | null | undefined | false} Child */
+
+// a plain object: an object literal (or Object.create(null)), not an array, an element or a class instance
+/** @param {unknown} x @returns {boolean} */
+export const isPlain = (x) => {
+  if (x === null || typeof x !== 'object') return false;
+  const p = Object.getPrototypeOf(x);
+  return p === Object.prototype || p === null;
+};
+
+// a value as an error message quotes it: a string in JSON quotes ("primary"), anything else as String gives it
+/** @param {unknown} x @returns {string} */
+export const describe = (x) => (typeof x === 'string' ? JSON.stringify(x) : String(x));
 
 // attributes onto e: a null, undefined or false value is left off; an on<event> key is the listener
 /** @param {Element} e @param {Attrs | null | undefined} attrs @returns {Element} */
@@ -15,7 +27,15 @@ function setAttrs(e, attrs) {
   return e;
 }
 
-// el(tag, attrs, ...children): attrs as attributes (see setAttrs); null children are skipped
+// attrs must be an object (or none): a string here is the old positional style, el(tag, cls, text)
+/** @param {string} fn @param {string} tag @param {unknown} attrs */
+function checkAttrs(fn, tag, attrs) {
+  if (attrs != null && !isPlain(attrs)) {
+    throw new Error(`${fn}("${tag}"): attrs is an object like { class: "btn" }, not ${describe(attrs)}`);
+  }
+}
+
+// el(tag, attrs, ...children): attrs as attributes (see setAttrs); null, undefined and false children are skipped
 /**
  * @template {keyof HTMLElementTagNameMap} K
  * @param {K} tag
@@ -24,8 +44,9 @@ function setAttrs(e, attrs) {
  * @returns {HTMLElementTagNameMap[K]}
  */
 export function el(tag, attrs = {}, ...children) {
+  checkAttrs('el', tag, attrs);
   const e = /** @type {HTMLElementTagNameMap[K]} */ (setAttrs(document.createElement(tag), attrs));
-  e.append(...children.filter((c) => c != null));
+  e.append(.../** @type {(Node | string)[]} */ (children.filter((c) => c != null && c !== false)));
   return e;
 }
 
@@ -33,10 +54,13 @@ export function el(tag, attrs = {}, ...children) {
 /** @param {Node} node @param {string} text */
 export const put = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 
-// an SVG element with attributes (the SVG namespace, set once here)
+// an SVG element with attributes (the SVG namespace, set once here; the same attribute rule as el)
 const SVG = 'http://www.w3.org/2000/svg';
-/** @param {string} tag @param {Attrs} [attrs] @returns {SVGElement} */
-export const svg = (tag, attrs = {}) => /** @type {SVGElement} */ (setAttrs(document.createElementNS(SVG, tag), attrs));
+/** @param {string} tag @param {Attrs | null} [attrs] @returns {SVGElement} */
+export function svg(tag, attrs = {}) {
+  checkAttrs('svg', tag, attrs);
+  return /** @type {SVGElement} */ (setAttrs(document.createElementNS(SVG, tag), attrs));
+}
 
 // localStorage with values kept as JSON. A private window or a blocked store is a miss (get: null) and a dropped write.
 export const store = {
@@ -48,9 +72,20 @@ export const store = {
   remove(key) { try { localStorage.removeItem(key); } catch { /* private window: forget */ } },
 };
 
-// GET url as JSON; a non-2xx answer throws, naming the URL and the status
+// GET url as JSON. Every failure names the URL: the network error, a non-2xx status (with the status), a body that is
+// not JSON (the parser's cause is kept on the error).
 /** @param {string} url @returns {Promise<any>} */
-export const fetchJSON = (url) => fetch(url).then((r) => {
+export async function fetchJSON(url) {
+  let r;
+  try {
+    r = await fetch(url);
+  } catch (e) {
+    throw new Error(`GET ${url}: network error (${/** @type {Error} */ (e)?.message ?? e})`, { cause: e });
+  }
   if (!r.ok) throw new Error(`GET ${url}: HTTP ${r.status}`);
-  return r.json();
-});
+  try {
+    return await r.json();
+  } catch (e) {
+    throw new Error(`GET ${url}: the body is not JSON (${/** @type {Error} */ (e)?.message ?? e})`, { cause: e });
+  }
+}

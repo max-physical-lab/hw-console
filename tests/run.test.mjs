@@ -34,6 +34,7 @@ test('what cannot be drawn is refused naming the field', () => {
   assert.match(bad((r) => { r.extra.contacts.pop(); }), /"extra\.contacts" has 3 entries, "t" has 4/);
   assert.match(bad((r) => { delete r.base; }), /"base" is missing: the robot has a free base/);
   assert.match(bad((r) => { delete r.base[2].quat; }), /"base\[2\]" needs p and quat/);
+  assert.match(bad((r) => { r.t = r.t.map((x) => x - r.t.at(-1)); }), /"t" must end above 0 \(its last frame is at 0 s\)/);
   const fixed = robot();
   fixed.kin.base.kind = 'fixed';
   assert.match(runProblem(run(), fixed), /"base" must be omitted/);
