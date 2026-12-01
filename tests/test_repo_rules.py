@@ -1,7 +1,8 @@
 """CLAUDE.md's iron rules as tests (they had no check in 2.0, and files went over).
 
 2. Every .py/.js/.mjs file is at most 300 lines.
-6. The agent page (hwc/web/agent.js and the modules it imports) takes no input and runs no IK.
+6. The agent page (hwc/web/agent.js and the modules it imports) takes no input and runs no IK; its import reach is
+   tests/web_reach.test.mjs.
 7. No robot-specific words in hwc itself; no path sources in pyproject on main; generated files are not tracked.
 """
 
@@ -22,52 +23,6 @@ HANDLER = re.compile(rf"""(?:\.|\s)on{INPUT_EVENT}\s*=""")  # el.onclick = f, <b
 IK_NAMES = re.compile(r"inverseKin|solveIK|\bikSolve|\bik\(", re.IGNORECASE)
 WEB = ROOT / "hwc" / "web"
 PAGE_DIRS = {"control", "operator", "replay", "ui"}  # the top-level directories of the input and operator code
-# A module specifier: an import or export statement (import x, {…} from '…'; import '…'; export {…} from '…'; export * from
-# '…') or a dynamic import with a literal ('…' or `…`). No line anchor: `; import` and `/* c */ import` count.
-SPECIFIER = re.compile(
-    r"""\bimport\s*(?:[^'"`;()]*?\bfrom\s*)?(['"])([^'"\n]+)\1"""      # groups 1, 2: a static import
-    r"""|\bexport\s[^'"`;()]*?\bfrom\s*(['"])([^'"\n]+)\3"""           # groups 3, 4: a re-export
-    r"""|\bimport\s*\(\s*(['"`])([^'"`$\n]+)\5"""                       # groups 5, 6: import('…') or import(`…`)
-)
-
-
-def strip_comments(src: str) -> str:
-    """The source without // and /* */ comments. A quote or a backtick opens a string (escapes honoured), so a comment
-    marker inside one is text; a comment becomes one space and keeps its newlines. Regex literals are not parsed."""
-    out, i, n, quote = [], 0, len(src), None
-    while i < n:
-        c = src[i]
-        if quote:
-            out.append(c)
-            if c == "\\" and i + 1 < n:
-                out.append(src[i + 1])
-                i += 2
-                continue
-            if c == quote:
-                quote = None
-            i += 1
-        elif c in "'\"`":
-            quote = c
-            out.append(c)
-            i += 1
-        elif src.startswith("//", i):
-            j = src.find("\n", i)
-            i = n if j < 0 else j
-            out.append(" ")
-        elif src.startswith("/*", i):
-            j = src.find("*/", i + 2)
-            end = n if j < 0 else j + 2
-            out.append(" " + "\n" * src.count("\n", i, end))
-            i = end
-        else:
-            out.append(c)
-            i += 1
-    return "".join(out)
-
-
-def specifiers(src: str) -> list[str]:
-    """Every module specifier the source imports, re-exports or dynamically imports, in source order."""
-    return [m.group(2) or m.group(4) or m.group(6) for m in SPECIFIER.finditer(strip_comments(src))]
 
 
 def tracked(*suffixes: str) -> list[str]:
@@ -139,80 +94,6 @@ def test_agent_page_is_read_only():
     ik = {str(p.relative_to(ROOT)): m.group(0) for p in web.rglob("*.js") if (m := IK_NAMES.search(p.read_text()))}
     assert not ik, f"IK in a page module (the host solves, the page composes the FK): {ik}"
     assert not list((web / "shared" / "kin").glob("*ik*")), "an IK module in shared/kin/: pages run no IK"
-
-
-def imports_of(path: Path) -> list[Path]:
-    """The hwc/web files a module imports: a relative path, or hwc/… and /hwc/… (the importmap's entry, hwc/ = hwc/web/).
-    A bare package (three, three/addons/…) is the consumer's, not this tree's: left out."""
-    out = []
-    for spec in specifiers(path.read_text()):
-        if spec.startswith(("./", "../")):
-            out.append((path.parent / spec).resolve())
-        elif spec.startswith(("hwc/", "/hwc/")):
-            out.append(WEB / spec.lstrip("/")[len("hwc/"):])
-    return out
-
-
-def reach(start: list[Path]) -> set[Path]:
-    """Every module reachable from start through imports (start included); a target that is not a file under hwc/web/ fails."""
-    seen: set[Path] = set()
-    todo = list(start)
-    while todo:
-        p = todo.pop()
-        if p in seen:
-            continue
-        assert p.is_file(), f"{p} is not a file: an import points at nothing"
-        seen.add(p)
-        for t in imports_of(p):
-            assert t.is_relative_to(WEB) and t.is_file(), f"{p.relative_to(ROOT)} imports {t}: not a file under hwc/web/"
-            todo.append(t)
-    return seen
-
-
-def test_agent_page_does_not_reach_the_ui_kit():
-    """Everything hwc/web/agent.js imports, transitively, is outside the input and operator directories (the ui kit, the
-    operator and replay pages, control/). And from every module under shared/ or look/, transitively, no page or ui-kit
-    code is reached either: they are drawn under the pages, never the other way."""
-    agent = WEB / "agent.js"
-    assert agent.is_file(), "the agent page moved: update this test"
-    seen = reach([agent])
-    assert len(seen) > 5, f"the walk from agent.js found {len(seen)} modules: the import walk is blind"
-    reached = sorted(str(p.relative_to(WEB)) for p in seen if p.relative_to(WEB).parts[0] in PAGE_DIRS)
-    assert not reached, f"the agent page reaches input/operator code: {reached}"
-    lower = sorted(p for p in WEB.rglob("*") if p.suffix in (".js", ".mjs") and p.relative_to(WEB).parts[0] in {"shared", "look"})
-    assert lower, "no modules under shared/ or look/: the walk has nothing to check"
-    for p in lower:
-        hits = sorted(str(q.relative_to(ROOT)) for q in reach([p]) if q.relative_to(WEB).parts[0] in PAGE_DIRS)
-        assert not hits, f"{p.relative_to(ROOT)} reaches page or ui-kit code (shared and look are below it): {hits}"
-
-
-def test_import_detector_sees_imports():
-    """The import walk itself. Statements, re-exports and dynamic imports count in every spelling the review found (a
-    multi-line list with a comment holding a quote, a block comment before the import, a `;` before it, backticks,
-    '/hwc/…'); a default argument that reads like one does not; a comment or a string holding the words does not count."""
-    sample = (
-        "import { a } from './a.js';\n"
-        "import * as T from 'three';\n"
-        "export { b } from '../b/c.js';\n"
-        "export function f(x = './no.js') {}\n"
-        "const m = await import('./d.js');\n"
-    )
-    assert specifiers(sample) == ["./a.js", "three", "../b/c.js", "./d.js"]
-    one = {
-        "import {\n  a, // it's\n  b,\n} from './multi.js';\n": "./multi.js",
-        "/* c */ import c1 from './c1.js';\n": "./c1.js",
-        "const k = 1; import k2 from './semi.js';\n": "./semi.js",
-        "const z = 2; export { z2 } from './zz.js';\n": "./zz.js",
-        "const t = await import(`./tpl.js`);\n": "./tpl.js",
-        "import q from '/hwc/q.js';\n": "/hwc/q.js",
-        "import hw from 'hwc/ui/index.js';\n": "hwc/ui/index.js",
-    }
-    for src, want in one.items():
-        assert specifiers(src) == [want], (src, specifiers(src))
-    assert specifiers('const s = "// not a comment"; import s2 from \'./s2.js\';') == ["./s2.js"], "a // in a string is text"
-    assert specifiers("/* import x from './dead.js' */ const u = 'it\\'s'; import u2 from './u2.js';") == ["./u2.js"]
-    assert specifiers("const t = `/* not a comment */`; import t2 from './t2.js';") == ["./t2.js"], "a /* in a template is text"
-    assert specifiers("const f = () => 1; // import g from './commented.js';") == [], "a commented import is not one"
 
 
 def test_pill_and_progress_styles_live_in_components():

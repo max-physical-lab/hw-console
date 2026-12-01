@@ -27,12 +27,11 @@ function setAttrs(e, attrs) {
   return e;
 }
 
-// attrs must be an object (or none): a string here is the old positional style, el(tag, cls, text)
-/** @param {string} fn @param {string} tag @param {unknown} attrs */
-function checkAttrs(fn, tag, attrs) {
-  if (attrs != null && !isPlain(attrs)) {
-    throw new Error(`${fn}("${tag}"): attrs is an object like { class: "btn" }, not ${describe(attrs)}`);
-  }
+// attrs must be an object (or none): a string here is the old positional style, el(tag, cls, text). where names the call
+// in the error (el("p"), seg("mode") option "b"), so a caller's own attrs are checked with the same words.
+/** @param {string} where @param {unknown} attrs */
+export function checkAttrs(where, attrs) {
+  if (attrs != null && !isPlain(attrs)) throw new Error(`${where}: attrs is an object like { class: "btn" }, not ${describe(attrs)}`);
 }
 
 // el(tag, attrs, ...children): attrs as attributes (see setAttrs); null, undefined and false children are skipped
@@ -44,7 +43,7 @@ function checkAttrs(fn, tag, attrs) {
  * @returns {HTMLElementTagNameMap[K]}
  */
 export function el(tag, attrs = {}, ...children) {
-  checkAttrs('el', tag, attrs);
+  checkAttrs(`el("${tag}")`, attrs);
   const e = /** @type {HTMLElementTagNameMap[K]} */ (setAttrs(document.createElement(tag), attrs));
   e.append(.../** @type {(Node | string)[]} */ (children.filter((c) => c != null && c !== false)));
   return e;
@@ -58,7 +57,7 @@ export const put = (node, text) => { if (node.textContent !== text) node.textCon
 const SVG = 'http://www.w3.org/2000/svg';
 /** @param {string} tag @param {Attrs | null} [attrs] @returns {SVGElement} */
 export function svg(tag, attrs = {}) {
-  checkAttrs('svg', tag, attrs);
+  checkAttrs(`svg("${tag}")`, attrs);
   return /** @type {SVGElement} */ (setAttrs(document.createElementNS(SVG, tag), attrs));
 }
 

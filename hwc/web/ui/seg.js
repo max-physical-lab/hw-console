@@ -1,23 +1,32 @@
 // A segmented choice: one of a few options, the chosen one filled and aria-pressed. look: 'light' (.seg, the cards' choices),
-// 'dark' (.seg.dark, an instrument's title), 'tabs' (.segbar with .seg-b, a tab-like bar). Plain buttons in a role=group (with
-// the optional label): no roving tabindex, no arrow keys, so no tab or radio roles. A press on the chosen option or on a
-// locked one does nothing; set(id) paints without firing onChange. Locks and retitles: lock.js. Each option may carry attrs
-// (passed to its button: aria-label, data-*). Ids are unique; a value or set(id) that is no option throws (null = none chosen).
-import { el } from './dom.js';
+// 'dark' (.seg.dark, an instrument's title), 'tabs' (.segbar with .seg-b, a tab-like bar). groups instead of options: one
+// control with a caption per group (.segs > .grp > span.cap + div.seg; a group's flex-grow is its option count), one chosen
+// value across all the groups (light or dark looks only). Plain buttons in a role=group (with the optional label): no roving
+// tabindex, no arrow keys, so no tab or radio roles. A press on the chosen option or on a locked one does nothing, except an
+// option with refire: true, which fires onChange again ("ask again"). set(id) paints without firing onChange. An option's label
+// is text or a node; its attrs (a plain object, checked) go to its button (aria-label, data-*; class appended). Locks and
+// retitles: lock.js. Ids are unique across the groups; a value or set(id) that is no option throws (null = none chosen).
+import { el, checkAttrs } from './dom.js';
 import { lockNode, retitleNode } from './lock.js';
 
-/** @typedef {{ id: string, label: string, title?: string, attrs?: Record<string, any> }} SegOption */
+/** @typedef {{ id: string, label: string | Node, title?: string, attrs?: Record<string, any>, refire?: boolean }} SegOption */
+/** @typedef {{ caption: string, options: SegOption[] }} SegGroup */
 
 /**
- * @param {{ options: SegOption[], value?: string | null, onChange?: (id: string) => void, look?: 'light' | 'dark' | 'tabs',
+ * @param {{ options?: SegOption[], groups?: SegGroup[], value?: string | null, onChange?: (id: string) => void, look?: 'light' | 'dark' | 'tabs',
  *   size?: '' | 'sm', label?: string }} o
  * @returns {{ root: HTMLDivElement, get: () => string | null, set: (id: string | null) => void,
- *   lock: (why: boolean | string | null | ((id: string) => boolean | string | null)) => void, retitle: (id: string, title: string) => void,
- *   button: (id: string) => HTMLButtonElement }}
+ *   lock: (why: boolean | string | null | ((id: string) => boolean | string | null), hint?: HTMLElement | null) => void,
+ *   retitle: (id: string, title: string) => void, button: (id: string) => HTMLButtonElement }}
  */
-export function seg({ options, value = null, onChange = () => {}, look = 'light', size = '', label = '' }) {
+export function seg({ options, groups, value = null, onChange = () => {}, look = 'light', size = '', label = '' }) {
   const who = label ? `seg("${label}")` : 'seg';
-  const ids = options.map((o) => o.id);
+  if ((options == null) === (groups == null)) {
+    throw new Error(`${who}: pass options or groups, ${options && groups ? 'not both' : 'e.g. groups: [{ caption: "Speed", options: [{ id: "slow", label: "Slow" }] }]'}`);
+  }
+  if (groups && look === 'tabs') throw new Error(`${who}: groups take look 'light' or 'dark', not 'tabs'`);
+  const all = groups ? groups.flatMap((g) => g.options) : options ?? [];
+  const ids = all.map((o) => o.id);
   const dup = ids.findIndex((id, k) => ids.indexOf(id) !== k);
   if (dup >= 0) throw new Error(`${who}: duplicate option id "${ids[dup]}"; the ids are ${ids.map((id) => `"${id}"`).join(', ')}. Give each option its own id`);
   const check = (/** @type {string | null} */ id, /** @type {string} */ at) => {
@@ -25,13 +34,15 @@ export function seg({ options, value = null, onChange = () => {}, look = 'light'
   };
   check(value, 'value');
   const tabs = look === 'tabs';
+  const dark = look === 'dark' ? 'dark' : '';
   let cur = value;
   /** @type {Map<string, HTMLButtonElement>} */
   const btns = new Map();
-  for (const o of options) {
+  for (const o of all) {
+    checkAttrs(`${who} option "${o.id}"`, o.attrs);
     const press = () => {
       const b = btns.get(o.id);
-      if (o.id === cur || !b || b.disabled) return;
+      if (!b || b.disabled || (o.id === cur && !o.refire)) return;
       cur = o.id;
       paint();
       onChange(o.id);
@@ -46,18 +57,28 @@ export function seg({ options, value = null, onChange = () => {}, look = 'light'
       b.setAttribute('aria-pressed', String(on));
     }
   };
-  const cls = [tabs ? 'segbar' : 'seg', look === 'dark' ? 'dark' : '', size].filter(Boolean).join(' ');
-  const root = el('div', { class: cls, role: 'group', 'aria-label': label || null }, ...btns.values());
+  /** @param {SegOption[]} list */
+  const buttonsOf = (list) => list.map((o) => /** @type {HTMLButtonElement} */ (btns.get(o.id)));
+  let root;
+  if (groups) {
+    const grp = (/** @type {SegGroup} */ g) => el('div', { class: 'grp', style: `flex-grow: ${g.options.length}` },
+      el('span', { class: 'cap' }, g.caption),
+      el('div', { class: ['seg', dark, size].filter(Boolean).join(' '), role: 'group', 'aria-label': g.caption }, ...buttonsOf(g.options)));
+    root = el('div', { class: ['segs', dark, size].filter(Boolean).join(' '), role: 'group', 'aria-label': label || null }, ...groups.map(grp));
+  } else {
+    const cls = [tabs ? 'segbar' : 'seg', dark, size].filter(Boolean).join(' ');
+    root = el('div', { class: cls, role: 'group', 'aria-label': label || null }, ...buttonsOf(all));
+  }
   paint();
   return {
     root,
     get: () => cur,
     /** @param {string | null} id */
     set(id) { check(id, 'set()'); cur = id; paint(); },
-    /** @param {boolean | string | null | ((id: string) => boolean | string | null)} why */
-    lock(why) {
+    /** @param {boolean | string | null | ((id: string) => boolean | string | null)} why @param {HTMLElement | null} [hint] */
+    lock(why, hint = null) {
       const reason = typeof why === 'function' ? why : () => why ?? null;
-      for (const [id, b] of btns) lockNode(b, reason(id));
+      for (const [id, b] of btns) lockNode(b, reason(id), hint);
     },
     /** @param {string} id @param {string} title */
     retitle(id, title) { const b = btns.get(id); if (b) retitleNode(b, title); },

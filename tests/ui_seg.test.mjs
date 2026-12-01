@@ -142,3 +142,28 @@ test('an option may carry attrs, passed to its button (aria-label, data-*); tabs
   const extra = seg({ options: [{ id: 'a', label: 'A', attrs: { class: 'extra' } }], look: 'tabs' });
   assert.equal(extra.button('a').className, 'seg-b extra');
 });
+
+test('refire: an option with refire fires onChange on a press of the chosen option too (ask again); a plain one does not', () => {
+  const picks = [];
+  const s = seg({ options: [{ id: 'ask', label: 'Ask again', refire: true }, { id: 'keep', label: 'Keep' }], value: 'ask', onChange: (id) => picks.push(id) });
+  s.button('ask').click();
+  assert.deepEqual(picks, ['ask'], 'the chosen refire option fires');
+  assert.equal(s.get(), 'ask');
+  const plain = seg({ options: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], value: 'a', onChange: (id) => picks.push(`plain ${id}`) });
+  plain.button('a').click();
+  assert.deepEqual(picks, ['ask'], 'a plain chosen option does not fire');
+});
+
+test('an option label may be a Node: the button holds the node (an icon and its text)', () => {
+  const icon = document.createElement('i');
+  const s = seg({ options: [{ id: 'a', label: /** @type {any} */ (icon) }, { id: 'b', label: 'Beta' }] });
+  assert.ok(s.button('a').firstChild === icon, 'the node is the label');
+});
+
+test('option attrs: a non-object throws, naming the seg and the option id; attrs.class is merged into the option class', () => {
+  assert.throws(() => seg({ label: 'mode', options: [{ id: 'b', label: 'B', attrs: /** @type {any} */ ('aria') }] }),
+    /seg\("mode"\) option "b": attrs is an object like \{ class: "btn" \}, not "aria"/);
+  const t = seg({ options: [{ id: 'a', label: 'A', attrs: { class: 'extra', 'data-k': '1' } }], look: 'tabs' });
+  assert.equal(t.button('a').className, 'seg-b extra');
+  assert.equal(t.button('a').getAttribute('data-k'), '1');
+});

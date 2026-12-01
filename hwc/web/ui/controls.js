@@ -1,31 +1,45 @@
 // The form controls: a button (the .btn family, or the topbar's pill: .opt), a row of buttons, a drop-down, a checkbox.
 // The number box (number.js) and the slider (slider.js) are re-exported here: one module for a page's controls.
-// Each control takes lock(why) (lock.js): true = disabled with its own title kept, a string = disabled with that reason as
-// its title, false/null = enabled.
-import { el, describe, isPlain } from './dom.js';
+// Each control takes lock(why, hint) (lock.js): true = disabled with its own title kept, a string = disabled with that reason
+// as its title (and written into hint, when given), false/null = enabled.
+import { el, describe, isPlain, checkAttrs } from './dom.js';
 import { lockNode } from './lock.js';
 
 export { numberField } from './number.js';
 export { slider, logScale } from './slider.js';
 
-// A button: .btn with a variant (primary, danger, quiet), or the topbar's pill (.opt, variant 'pill'); size 'sm' is the small one.
-// opts (an object, or none): title; attrs, passed to the element (aria-label, data-*); the kit's own type and class win.
+const VARIANTS = ['', 'primary', 'danger', 'quiet'];
+const SHAPES = ['btn', 'pill'];
+
+// A button: .btn with a variant ('' | 'primary' | 'danger' | 'quiet') and size ('' | 'sm'); shape 'pill' is the topbar's .opt,
+// which takes variant '' or 'danger'. opts (an object, or none): title (or attrs.title); attrs, passed to the element (aria-label,
+// data-*; its class is appended to the kit's; the kit's type wins). label: text, or a node (an icon and its text). onClick(ev),
+// or null for no listener.
 /**
- * @param {string} label
- * @param {(ev: Event) => void} onClick
- * @param {{ variant?: '' | 'primary' | 'danger' | 'quiet' | 'pill', size?: '' | 'sm', title?: string, attrs?: Record<string, any> } | null} [opts]
+ * @param {string | Node} label
+ * @param {((ev: Event) => void) | null} onClick
+ * @param {{ variant?: '' | 'primary' | 'danger' | 'quiet', shape?: 'btn' | 'pill', size?: '' | 'sm', title?: string, attrs?: Record<string, any> } | null} [opts]
  * @returns {HTMLButtonElement}
  */
 export function button(label, onClick, opts) {
+  const who = typeof label === 'string' ? `button("${label}")` : 'button(node)';
   if (opts != null && !isPlain(opts)) {
-    throw new Error(`button("${label}"): the third argument is an options object, e.g. { variant: 'primary' }, not ${describe(opts)}`);
+    throw new Error(`${who}: the third argument is an options object, e.g. { variant: 'primary' }, not ${describe(opts)}`);
   }
-  const { variant = '', size = '', title = '', attrs = null } = opts ?? {};
-  if (attrs != null && !isPlain(attrs)) {
-    throw new Error(`button("${label}"): attrs is an object like { 'aria-label': 'Close' }, not ${describe(attrs)}`);
+  const { variant = '', shape = 'btn', size = '', title = '', attrs = null } = opts ?? {};
+  if (variant === /** @type {string} */ ('pill')) throw new Error(`${who}: variant "pill" is now shape "pill"; fix: { shape: "pill" }`);
+  if (!VARIANTS.includes(variant)) throw new Error(`${who}: variant must be '', 'primary', 'danger' or 'quiet', not ${describe(variant)}`);
+  if (!SHAPES.includes(shape)) throw new Error(`${who}: shape must be 'btn' or 'pill', not ${describe(shape)}`);
+  if (shape === 'pill' && variant !== '' && variant !== 'danger') {
+    throw new Error(`${who}: shape "pill" takes variant "" or "danger", not "${variant}"; fix: use shape "btn" for a ${variant} button`);
   }
-  const cls = [variant === 'pill' ? 'opt' : 'btn', variant === 'pill' ? '' : variant, size].filter(Boolean).join(' ');
-  return el('button', { ...attrs, type: 'button', class: cls, title: title || attrs?.title || '', onclick: onClick }, label);
+  if (onClick != null && typeof onClick !== 'function') {
+    throw new Error(`${who}: onClick must be a function or null, got ${describe(onClick)}. e.g. button("Go", () => save())`);
+  }
+  checkAttrs(who, attrs);
+  const own = [shape === 'pill' ? 'opt' : 'btn', variant, size].filter(Boolean).join(' ');
+  const cls = [own, attrs?.class].filter(Boolean).join(' ');
+  return el('button', { ...attrs, type: 'button', class: cls, title: title || attrs?.title || null, onclick: onClick }, label);
 }
 
 /** @param {...(Node | string)} bs @returns {HTMLDivElement} */
@@ -73,8 +87,8 @@ export function select(label, list, value = null, onChange = () => {}) {
       if (keep != null && nextIds.includes(keep)) s.value = keep;
       else choose(fallback, `${who}.options()`);
     },
-    /** @param {boolean | string | null} why */
-    lock: (why) => lockNode(s, why),
+    /** @param {boolean | string | null} why @param {HTMLElement | null} [hint] */
+    lock: (why, hint = null) => lockNode(s, why, hint),
   };
 }
 
@@ -92,7 +106,7 @@ export function checkbox(label, checked, onChange = () => {}) {
     get: () => c.checked,
     /** @param {boolean} v */
     set: (v) => { c.checked = v; },
-    /** @param {boolean | string | null} why */
-    lock: (why) => lockNode(c, why),
+    /** @param {boolean | string | null} why @param {HTMLElement | null} [hint] */
+    lock: (why, hint = null) => lockNode(c, why, hint),
   };
 }

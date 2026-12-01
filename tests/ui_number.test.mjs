@@ -63,3 +63,45 @@ test('the step attribute is always written: the step, or any without one', () =>
   assert.equal(numberField({ label: 'a', step: 0.5 }).input.getAttribute('step'), '0.5');
   assert.equal(numberField({ label: 'a' }).input.getAttribute('step'), 'any');
 });
+
+test('grid-safe clamp: min 0, max 10, step 4: set(10) is 8 in get and box; bounds(0, 10) keeps 8', () => {
+  const n = numberField({ label: 'k', min: 0, max: 10, step: 4, value: 0 });
+  n.set(10);
+  assert.equal(n.get(), 8);
+  assert.equal(n.input.value, '8');
+  n.bounds(0, 10);
+  assert.equal(n.get(), 8);
+});
+
+test('the given min, max and bounds arguments must be finite numbers: NaN, Infinity and a string throw, naming the field', () => {
+  assert.throws(() => numberField({ label: 'k', min: NaN, max: 10 }), /numberField\("k"\): min must be a finite number, got NaN\. e\.g\. min: 0, max: 10/);
+  assert.throws(() => numberField({ label: 'k', min: 0, max: Infinity }), /numberField\("k"\): max must be a finite number, got Infinity/);
+  assert.throws(() => numberField({ label: 'k', min: /** @type {any} */ ('5'), max: 10 }), /numberField\("k"\): min must be a finite number, got "5"/);
+  const n = numberField({ label: 'k', min: 0, max: 10, value: 1 });
+  assert.throws(() => n.bounds(/** @type {any} */ ('5'), 6), /numberField\("k"\)\.bounds: min must be a finite number, got "5"/);
+  assert.throws(() => n.bounds(0, NaN), /numberField\("k"\)\.bounds: max must be a finite number, got NaN/);
+  assert.equal(numberField({ label: 'k', min: null, max: undefined, value: 1 }).get(), 1, 'null and undefined are not given');
+  assert.equal(n.get(), 1, 'a refused bounds leaves the value');
+});
+
+test('typed text is kept while the box is typed in: set() does not rewrite it; change commits and clamps, blur syncs', () => {
+  const seen = [];
+  const n = numberField({ label: 'k', min: 5, max: 10, step: 1, value: 7, onChange: (x) => seen.push(x) });
+  n.input.value = '1';
+  fire(n.input, 'input');
+  n.set(8);
+  assert.equal(n.input.value, '1', 'set() while typing keeps the text');
+  fire(n.input, 'change');
+  assert.equal(n.get(), 5, 'the typed 1 commits clamped to min');
+  assert.equal(n.input.value, '5');
+  assert.deepEqual(seen, [5]);
+  n.input.value = '3';
+  fire(n.input, 'input');
+  n.set(9);
+  fire(n.input, 'blur');
+  assert.equal(n.input.value, '9', 'blur syncs the box to get()');
+});
+
+test('a unit of "" gives the box no empty title', () => {
+  assert.equal(numberField({ label: 'k', unit: '', value: 1 }).input.hasAttribute('title'), false);
+});

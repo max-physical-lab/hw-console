@@ -15,7 +15,7 @@ test('structure: thead with a corner and the columns; tbody with one row per id,
   assert.equal(t.root.className, 'ui-table legs');
   const heads = [...t.root.querySelectorAll('thead th')];
   assert.equal(heads.length, 4);
-  assert.equal(heads[0].textContent, '');
+  assert.equal(heads[0].textContent, 'row', 'the empty corner is the visually-hidden row label');
   assert.equal(heads[2].getAttribute('title'), 'encoder zero');
   const rows = [...t.root.querySelectorAll('tbody tr')];
   assert.equal(rows.length, 2);
@@ -77,4 +77,36 @@ test('the numeric class is scoped to the table: .ui-table .n in components.css, 
   const css = readFileSync(new URL('../hwc/web/look/components.css', import.meta.url), 'utf8');
   assert.match(css, /(^|\n)\.ui-table \.n \{/);
   assert.doesNotMatch(css, /(^|\n)\.n \{/, 'a bare .n would style every element with that class page-wide');
+});
+
+test('head: false has no thead; the rows stay, with their row heads', () => {
+  const t = table({ columns: COLS, rows: [1], head: false });
+  assert.ok(t.root.querySelector('thead') === null, 'no thead');
+  assert.equal(t.root.querySelector('tbody').querySelectorAll('th').length, 1);
+});
+
+test('the corner cell: rowHeadLabel is its text; an empty one is a visually-hidden "row" (class vh) for screen readers', () => {
+  const named = table({ columns: COLS, rows: [1], rowHeadLabel: 'Leg' });
+  assert.equal(named.root.querySelector('thead th').textContent, 'Leg');
+  assert.ok(named.root.querySelector('thead th .vh') === null, 'no vh when named');
+  const bare = table({ columns: COLS, rows: [1] });
+  const corner = bare.root.querySelector('thead th');
+  assert.equal(corner.querySelector('.vh').textContent, 'row');
+  assert.equal(corner.textContent, 'row');
+});
+
+test('a column className is added to its header and its cells, next to the num class', () => {
+  const t = table({ columns: [{ key: 'a', label: 'A', num: true, className: 'wide' }, { key: 'b', label: 'B', className: 'tight' }], rows: [1] });
+  assert.equal(t.root.querySelector('thead th:nth-child(2)').className, 'n wide');
+  assert.equal(t.cell(1, 'a').className, 'n wide');
+  assert.equal(t.cell(1, 'b').className, 'tight');
+});
+
+test('caption is a <caption> element; label is the table aria-label; neither is written when absent', () => {
+  const t = table({ columns: COLS, rows: [1], caption: 'Encoder zeros', label: 'zeros' });
+  assert.equal(t.root.querySelector('caption').textContent, 'Encoder zeros');
+  assert.equal(t.root.getAttribute('aria-label'), 'zeros');
+  const bare = table({ columns: COLS, rows: [1] });
+  assert.ok(bare.root.querySelector('caption') === null, 'no caption');
+  assert.equal(bare.root.hasAttribute('aria-label'), false);
 });

@@ -6,7 +6,7 @@ import { Window } from 'happy-dom';
 
 const win = new Window();
 Object.assign(globalThis, { window: win, document: win.document });
-const { progressRow } = await import('../hwc/web/ui/status.js');
+const { progressRow, note } = await import('../hwc/web/ui/status.js');
 
 test('progressRow: show(null) hides the row; a shown row has its words and no hidden', () => {
   const row = progressRow();
@@ -24,7 +24,7 @@ test('progressRow: value null is indeterminate (no value attribute); the words s
   const bar = row.root.querySelector('progress');
   assert.equal(bar.hasAttribute('value'), false);
   assert.equal(row.root.querySelector('span').textContent, 'starting');
-  row.show({ value: 2, text: 'two' });
+  row.show({ value: 2, max: 4, text: 'two' });
   assert.equal(bar.getAttribute('value'), '2', 'a measured value again');
 });
 
@@ -49,4 +49,14 @@ test('progressRow: a max that is not above 0 throws, naming the field, the value
 test('progressRow: a non-finite value (other than null) throws, naming the field and the value', () => {
   const row = progressRow();
   assert.throws(() => row.show({ value: NaN, text: 'x' }), /value must be a finite number or null .*got NaN/);
+});
+
+test('progressRow: a value above max throws, naming both; a string max is quoted in the error', () => {
+  const row = progressRow();
+  assert.throws(() => row.show({ value: 5, max: 4, text: 'x' }), /progressRow\.show\(\): value must be at most max, got value 5 and max 4\. e\.g\. \{ value: 1, max: 4, text: 'frame 1 of 4' \}/);
+  assert.throws(() => row.show({ value: 1, max: /** @type {any} */ ('4'), text: 'x' }), /max must be a number above 0, got "4"/);
+});
+
+test('note: the root is role=status (a live line a reader hears)', () => {
+  assert.equal(note().root.getAttribute('role'), 'status');
 });

@@ -1,14 +1,14 @@
 // Status lines and job rows: a note whose tone can change, a progress row for a host job, and the two-press arming a
 // destructive command waits for. The note keeps its lines (.keep1..3) so a card does not change height as its text changes.
-import { el, put } from './dom.js';
+import { el, put, describe } from './dom.js';
 
 // A status line whose tone (ok / bad / warn / '') can change. lines (0 | 1 | 2 | 3): a live note that keeps that many
 // lines, empty or not, so the card does not change height (longer text is clipped; its title has it all) — except an
-// error (tone bad), which is never clipped: it shows whole, however many lines it takes.
+// error (tone bad), which is never clipped: it shows whole, however many lines it takes. The root is role=status: a live line.
 /** @param {0 | 1 | 2 | 3} [lines] */
 export function note(lines = 0) {
   const base = lines ? `note keep${lines}` : 'note';
-  const p = el('p', { class: base });
+  const p = el('p', { class: base, role: 'status' });
   return {
     root: p,
     /** @param {string} text @param {'' | 'ok' | 'bad' | 'warn'} [tone] */
@@ -31,11 +31,15 @@ export function progressRow() {
     /** @param {{ value: number | null, max?: number, text: string } | null} p */
     show(p) {
       if (!p) { root.hidden = true; return; }
+      const e = "e.g. { value: 1, max: 4, text: 'frame 1 of 4' }";
       if (p.max != null && !(Number.isFinite(p.max) && p.max > 0)) {
-        throw new Error(`progressRow.show(): max must be a number above 0, got ${p.max}. e.g. { value: 1, max: 4, text: 'frame 1 of 4' }`);
+        throw new Error(`progressRow.show(): max must be a number above 0, got ${describe(p.max)}. ${e}`);
       }
       if (p.value != null && !Number.isFinite(p.value)) {
-        throw new Error(`progressRow.show(): value must be a finite number or null (null: the bar runs with no measure), got ${p.value}. e.g. { value: 1, max: 4 }`);
+        throw new Error(`progressRow.show(): value must be a finite number or null (null: the bar runs with no measure), got ${describe(p.value)}. ${e}`);
+      }
+      if (p.value != null && p.value > (p.max ?? 1)) {
+        throw new Error(`progressRow.show(): value must be at most max, got value ${p.value} and max ${p.max ?? 1}. ${e}`);
       }
       root.hidden = false;
       bar.max = p.max ?? 1;

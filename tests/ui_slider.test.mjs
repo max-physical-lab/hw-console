@@ -53,15 +53,12 @@ test('value path: the grid is anchored at min (min .05, step .1: .05, .15, .25 â
   assert.equal(s.get(), 0.25, 'a typed value takes the same grid');
 });
 
-test('value path: limit runs on user input only; its result enters the path again (clamped, on the grid)', () => {
+test('value path: limit runs on user input only; its result enters the path again (on the grid, under the ends)', () => {
   const inputs = [];
-  const s = slider({ label: 'x', min: 0, max: 100, step: 1, value: 0, limit: () => 150, onInput: (x) => inputs.push(x) });
-  drag(s, 30);
-  assert.deepEqual(inputs, [100], 'limit returned 150: clamped to max');
-  assert.equal(s.range.value, '100');
-  const off = slider({ label: 'y', min: 0, max: 100, step: 1, value: 0, limit: () => 3.3 });
-  drag(off, 30);
-  assert.equal(off.get(), 3, 'limit returned 3.3: on the step grid');
+  const s = slider({ label: 'x', min: 0, max: 100, step: 1, value: 0, limit: (x) => (x > 50 ? 40 : x), onInput: (x) => inputs.push(x) });
+  drag(s, 80);
+  assert.deepEqual(inputs, [40], 'limit(80) is 40: a grid point that limit accepts');
+  assert.equal(s.range.value, '40');
   const set = slider({ label: 'z', min: 0, max: 100, step: 1, value: 0, limit: (x) => Math.min(x, 10) });
   set.set(50);
   assert.equal(set.get(), 50, 'set() does not run limit');
@@ -134,7 +131,7 @@ test('readout output: an <output> shows format(get()) in place of the box; nothi
   assert.equal(s.num.textContent, '2.5 Hz');
   assert.deepEqual(inputs, [7]);
   assert.equal(slider({ label: 'n', min: 0, max: 9, value: 4, readout: 'output' }).num.textContent, '4', 'format defaults to String');
-  assert.throws(() => slider({ label: 'n', min: 0, max: 9, readout: /** @type {any} */ ('box') }), /readout is 'number' or 'output', not "box"/);
+  assert.throws(() => slider({ label: 'n', min: 0, max: 9, readout: /** @type {any} */ ('box') }), /readout is 'number', 'output' or 'none', not "box"/);
 });
 
 test('log to linear without rebuilding: the scale reads a host state; span(lo, hi) re-maps the bar, the value kept', () => {
@@ -168,4 +165,84 @@ test('span on a scaled slider whose scale throws changes nothing (the ends and t
   assert.equal(s.get(), 10);
   assert.equal(s.range.value, '500');
   assert.equal(s.num.getAttribute('min'), '1');
+});
+
+test('grid-safe clamp: min 0, max 10, step 4: set(10) is 8 in get, range and box (the top grid point under max)', () => {
+  const s = slider({ label: 'g', min: 0, max: 10, step: 4, value: 0 });
+  s.set(10);
+  assert.equal(s.get(), 8);
+  assert.equal(s.range.value, '8');
+  assert.equal(s.num.value, '8');
+  drag(s, 9.9);
+  assert.equal(s.get(), 8, 'a drag past the last grid point lands on it');
+});
+
+test('limit after the grid: limit x => min(x, 7.5), step 1, drag to 9 is 7 (7.5 is off the grid; 8 is refused by limit)', () => {
+  const inputs = [];
+  const s = slider({ label: 'x', min: 0, max: 10, step: 1, value: 0, limit: (x) => Math.min(x, 7.5), onInput: (x) => inputs.push(x) });
+  drag(s, 9);
+  assert.deepEqual(inputs, [7]);
+  assert.equal(s.range.value, '7');
+  assert.equal(s.num.value, '7');
+});
+
+test('limit after the grid: no grid neighbour of limit(x) that limit accepts throws, naming the label, limit(x), its result and a fix', () => {
+  const s = slider({ label: 'x', min: 0, max: 10, step: 1, value: 0, limit: () => 3.3 });
+  const report = errorsOf(() => drag(s, 9));
+  assert.match(report, /slider "x": limit\(9\) returned 3\.3, which has no grid point it accepts; fix: make limit return grid values or widen step/);
+  assert.equal(s.get(), 0, 'a refused value leaves the slider as it was');
+});
+
+test('typed text is kept while the box is being typed in: set() and a repaint do not rewrite it; change or blur syncs it', () => {
+  const changes = [];
+  const s = slider({ label: 't', min: 5, max: 10, step: 1, value: 7, onInput: () => s.set(s.get()), onChange: (x) => changes.push(x) });
+  s.num.value = '1';
+  fire(s.num, 'input');
+  assert.equal(s.get(), 5, 'the value is in effect at once');
+  assert.equal(s.range.value, '5');
+  assert.equal(s.num.value, '1', 'the box keeps the typed text through onInput and set()');
+  s.set(9);
+  assert.equal(s.num.value, '1', 'a set() while typing does not rewrite the box');
+  fire(s.num, 'change');
+  assert.equal(s.num.value, '9', 'change syncs the box to get()');
+  assert.deepEqual(changes, [9]);
+  s.num.value = '2';
+  fire(s.num, 'input');
+  s.set(6);
+  fire(s.num, 'blur');
+  assert.equal(s.num.value, '6', 'blur syncs the box too');
+});
+
+test('readout none with a value: no box is typed into, and the scale-free range shows get()', () => {
+  const s = slider({ label: 'r', min: 0, max: 10, step: 1, value: 3, readout: 'none' });
+  assert.equal(s.num, null);
+  assert.equal(s.root.querySelectorAll('input, output').length, 1, 'the range only');
+  s.set(12);
+  assert.equal(s.get(), 10);
+  assert.equal(s.range.value, '10');
+});
+
+test('readout none: drags fire onInput, span and lock still work on the range alone', () => {
+  const inputs = [];
+  const s = slider({ label: 'r', min: 0, max: 10, step: 1, value: 3, readout: 'none', onInput: (x) => inputs.push(x) });
+  drag(s, 7);
+  assert.deepEqual(inputs, [7]);
+  s.span(0, 5);
+  assert.equal(s.get(), 5);
+  s.lock('busy');
+  assert.equal(s.range.disabled, true);
+});
+
+test('constructor: limit, scale and format must be functions when given, each named', () => {
+  assert.throws(() => slider({ label: 'x', min: 0, max: 1, limit: /** @type {any} */ ('x') }), /slider\("x"\): limit must be a function, got "x"\. e\.g\. limit: \(x\) => Math\.min\(x, 10\)/);
+  assert.throws(() => slider({ label: 'x', min: 1, max: 10, scale: /** @type {any} */ (3) }), /slider\("x"\): scale must be a function, got 3\. e\.g\. scale: logScale/);
+  assert.throws(() => slider({ label: 'x', min: 0, max: 1, format: /** @type {any} */ (null) }), /slider\("x"\): format must be a function, got null/);
+});
+
+test('label "": no aria-label on the range or the box, and no empty title on the label or the box', () => {
+  const s = slider({ label: '', unit: '', min: 0, max: 1, step: 0.1, value: 0.5 });
+  assert.equal(s.range.hasAttribute('aria-label'), false);
+  assert.equal(s.num.hasAttribute('aria-label'), false);
+  assert.equal(s.num.hasAttribute('title'), false);
+  assert.equal(s.root.querySelector('label').hasAttribute('title'), false);
 });

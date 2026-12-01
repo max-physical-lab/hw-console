@@ -21,7 +21,7 @@ test('button: attrs reach the element (aria-label, data-*); the kit keeps its ow
   assert.equal(b.getAttribute('aria-label'), 'Close');
   assert.equal(b.getAttribute('data-k'), '7');
   assert.equal(b.getAttribute('type'), 'button');
-  assert.equal(b.className, 'btn quiet');
+  assert.equal(b.className, 'btn quiet x', 'attrs.class is appended to the kit classes');
   assert.equal(button('Go', () => {}, { title: 'own', attrs: { title: 'other' } }).title, 'own');
   assert.equal(button('Go', () => {}, { attrs: { title: 'from attrs' } }).title, 'from attrs');
 });
