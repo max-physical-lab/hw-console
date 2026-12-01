@@ -1,46 +1,49 @@
 // The range and its readout, kept in sync (hwc/web/ui/slider.js). A value takes the one path (value.js): quantized to the step
 // grid anchored at min, clamped to the grid's end under max (with overflow: true, not clamped to the track). Every value that
-// enters goes through it: the constructor's value, set(x), a drag, a typed box value, span(), relimit(). A user's value (a drag,
-// a typed box value) then goes through limit(x) first: limit's result is clamped into [min, max] (±Infinity is an end; NaN or a
-// non-number throws) and rounded to the grid from the value limit was given (down when limit lowered it, up when it raised it,
-// the nearest point when it kept it; one call, no search), then clamped under the grid's end. So a wall is never crossed.
+// enters goes through it: the constructor's value, set(x), a drag, a typed box value, span(), relimit(). A value whose grid point
+// is not finite throws (set, span, the constructor); a typed one reverts the box and fires nothing.
+// A user's value (a drag, a typed box value) goes through limit(x) first: limit's result is clamped into [min, max] (±Infinity is an
+// end; NaN or a non-number throws) and rounded to the grid from the value limit was given (down when limit lowered it, up when it
+// raised it, the nearest point when it kept it; one call, no search), then clamped under the grid's end. A wall is never crossed.
 // - limit runs on user values only. relimit() is the only non-input path that runs it: it re-applies limit to get() when a
 //   consumer's wall moved, repaints only when the value moved, and fires nothing. committed (below) is not touched by it.
-// - The text a value shows (format, valuetext, or the default) is computed before the value commits. A text function that throws,
-//   or returns no string, throws naming it: format(x) threw …, valuetext(x) must return a string …. A drag or a typed value then
-//   leaves the slider on its last good value, text and state (onInput is not called) and the error reaches the listener's caller
-//   (the browser reports it). The constructor checks the text of the initial value; set() and span() change nothing on a refusal.
+// - A grid coarser than the range's positions (a log scale, step 1 over 1..1000): a key press or a drag moves the value one grid
+//   step in its direction when the position quantizes to the value in effect, and a drag's later positions hold the value on its
+//   plateau (slider_step.js). The thumb shows get()'s position again on change, blur and the release of a drag.
+// - The text a value shows (slider_text.js) is computed before the value commits. A text function that throws, or returns no
+//   string, throws naming it. A drag or a typed value then leaves the slider on its last good value, text and state (onInput is not
+//   called) and the error reaches the listener's caller (the browser reports it). The constructor checks the initial text; set() and
+//   span() change nothing on a refusal.
 // - A refused value (limit moved it, or threw) leaves the slider showing the value in effect: the range shows get() at once (the
 //   box too, unless the user is typing in it), then the error goes on (a throw), or the limit's result is what get() is.
 // - onInput(x) on each drag or typed value; onChange(x) on change (enter, or leaving the box), and on a range release, only when
 //   the committed value differs from the last committed one (the constructor's value, or the one set(), span() gave, or the last
-//   onChange's). onInput and onChange may be null or absent (no listener); anything else that is not a function throws.
-//   blur only settles the box text.
+//   onChange's). set() inside onInput makes the value committed, so that gesture's onChange finds nothing new and does not fire.
+//   onInput and onChange may be null or absent (no listener); anything else that is not a function throws. blur only settles the box.
 // - overflow: true keeps a value beyond the track: get(), the box, aria-valuetext, onInput and onChange show it, and the thumb sits
-//   at the nearer end. The grid still applies (anchored at min), and limit still runs, its result not clamped to the track (a
-//   result that is not finite throws). Without overflow (the default) a value is clamped to the track.
-// - min === max is a zero-width track: the range is fixed there, and no scale is built for it (a log scale has no zero width).
-//   span(lo, hi) may make one; lo above hi throws. span() validates everything before anything changes.
-// - lock(why): disables the range and the box (lock.js). A locked value cannot change (the user cannot type or drag; set() still
-//   paints it). lock rewrites the box to get(); it does not undo values already applied via onInput, and fires nothing.
-// - While the user drags the range, the thumb stays where the user put it: paint does not rewrite range.value. A drag that
-//   limit refused rewrites it (the wall shows). The range is rewritten on set, span, relimit (when the value moved), change,
-//   blur of the range, the release of a drag (on the window, so a drag that ends outside the range counts), a typed box value,
-//   and after a refused value.
-// - aria-valuetext on the range is the shown text of get(): format() for readout 'output', valuetext(x) for readout 'none' when
-//   given, else the number and its unit ("3 s"). It follows every change of the value, a typed box value included. The <output>
-//   is aria-live off.
-// - readout 'number' (the default): the box shows get() at once, except while the user types in it: the typed text stays through
-//   input, set() and span(), until the entry settles (change or blur), and then the box is rewritten to get().
-// - readout 'output': an <output class="line"> shows format(get()) in place of the box (format defaults to String; null is String
-//   too); nothing is typed; components.css keeps it on one line. For a value shown, not typed: a log slider of physical quantities
-//   with units. format with any other readout throws.
-// - readout 'none': the range alone, its row (.row.no-readout) spans the value column too. For a value a host shows elsewhere;
-//   valuetext(x) names it for a screen reader.
+//   at the nearer end. The grid still applies (anchored at min), and limit still runs, its result not clamped to the track.
+//   Without overflow (the default) a value is clamped to the track.
+// - min === max is a zero-width track: the range is fixed there, and no scale is built for it. span(lo, hi) may make one; lo above
+//   hi throws. span() validates everything before anything changes.
+// - lock(why): disables the range and the box (lock.js). A locked value cannot change; set() still paints it. lock rewrites the box
+//   to get(); it does not undo values already applied via onInput, and fires nothing.
+// - While the user drags the range, the thumb stays where the user put it: paint does not rewrite range.value. A drag that limit
+//   refused rewrites it (the wall shows). The range is rewritten on set, span, relimit (when the value moved), change, blur of the
+//   range, the release of a drag (on the window), a typed box value, and after a refused value.
+// - The label is the range's name: its <label for> points at the range's id (a unique id per slider), and the range takes no
+//   aria-label. aria-valuetext on the range is the shown text of get(), trimmed: format() for readout 'output', valuetext(x) for
+//   readout 'none' when given, else the number and its unit ("3 s"). It follows every change of the value. The <output> is aria-live off.
+// - readout 'number' (the default): a number box shows get() at once, except while the user types in it: the typed text stays
+//   through input, set() and span(), until the entry settles (change or blur); then the box is rewritten to get().
+// - readout 'output': an <output class="line"> shows format(get()) and then the unit ("2 Hz": format(x) + " " + unit) in place of
+//   the box; nothing is typed; components.css keeps it on one line. For a value shown, not typed: a log slider of physical quantities.
+//   format with any other readout throws.
+// - readout 'none': the range alone, its row (.row.no-readout) spans the value column too. valuetext(x) names the value for a screen
+//   reader.
 // - scale: (lo, hi) => {to(x) -> 0..1, from(p) -> x}, evaluated for min and max at construction and again on span(lo, hi). The
 //   range is then always 0..1000 (step 1) through it; logScale(lo, hi) is the log one (lo > 0; scale.js). A scale whose positions
 //   at the ends are not finite throws. The value is exact (get() and onInput give it, on the step grid); the thumb sits at the
-//   nearest of the 1000 positions, so a step finer than the bar's resolution is not visible on the bar.
+//   nearest of the 1000 positions.
 // - log -> linear (or back) without rebuilding: the scale reads a host state; change it and call span(lo, hi) (the ends stay).
 // - retitle(title): the own title of the range and of the box (lock.js); the box's unit title is replaced by it. The output's
 //   title (readout 'output') is set to it too.
@@ -48,9 +51,13 @@ import { el, put } from './dom.js';
 import { describe, fail } from './errors.js';
 import { checkTitle, lockArg, lockNode, retitleNode } from './lock.js';
 import { mapOf } from './scale.js';
+import { stepOrHold } from './slider_step.js';
+import { textOf } from './slider_text.js';
 import { checkEnds, checkFn, checkNumber, checkStep, clampTo, fitTo, gridEnd, quantize, roundFrom } from './value.js';
 
 export { logScale } from './scale.js';
+
+let sliderSeq = 0; // the ids of the ranges the labels point at
 
 // the scale of a track: none; a zero-width track (lo === hi) builds none, its one position is 0; else the consumer's scale
 /** @param {string} who @param {any} scale @param {number} lo @param {number} hi */
@@ -59,15 +66,10 @@ const mapFor = (who, scale, lo, hi) => {
   return lo === hi ? { to: () => 0, from: () => lo } : mapOf(who, scale, lo, hi);
 };
 
-const TEXT_FIX = {
-  format: "e.g. format: (x) => x.toFixed(2) + ' Hz'",
-  valuetext: 'e.g. valuetext: (x) => `${x} of ten`',
-};
-
 /**
  * @typedef {object} SliderOpts
  * @property {string} label
- * @property {string} [unit]
+ * @property {string} [unit] shown after the value by readout 'output' (and in the valuetext of readout 'number')
  * @property {number} min
  * @property {number} max
  * @property {number} [step]
@@ -77,7 +79,7 @@ const TEXT_FIX = {
  * @property {((x: number) => number) | null} [limit]
  * @property {((lo: number, hi: number) => { to: (x: number) => number, from: (p: number) => number }) | null} [scale]
  * @property {'number' | 'output' | 'none'} [readout]
- * @property {((x: number) => string) | null} [format] shown by readout 'output' only; null: String
+ * @property {((x: number) => string) | null} [format] readout 'output' only: the text of x, the unit added after it; null: String
  * @property {((x: number) => string) | null} [valuetext] readout 'none' only: the text a screen reader reads for x
  * @property {boolean} [overflow] keep a value beyond the track (see the header)
  */
@@ -98,13 +100,13 @@ export function slider({ label, unit = '', min, max, step, value = 0, onInput = 
     throw fail(who, `format is shown by readout 'output' only, got readout '${readout}'`, "readout: 'output', or leave format out");
   }
   if (format != null && typeof format !== 'function') {
-    throw fail(who, `format must be a function or null, got ${describe(format)}`, TEXT_FIX.format);
+    throw fail(who, `format must be a function or null, got ${describe(format)}`, 'e.g. format: (x) => x.toFixed(2)');
   }
   if (valuetext != null && readout !== 'none') {
     throw fail(who, `valuetext is shown by readout 'none' only, got readout '${readout}'`, "readout: 'none', or leave valuetext out");
   }
   if (valuetext != null && typeof valuetext !== 'function') {
-    throw fail(who, `valuetext must be a function or null, got ${describe(valuetext)}`, TEXT_FIX.valuetext);
+    throw fail(who, `valuetext must be a function or null, got ${describe(valuetext)}`, 'e.g. valuetext: (x) => `${x} of ten`');
   }
   if (typeof overflow !== 'boolean') throw fail(who, `overflow must be true or false, got ${describe(overflow)}`, 'e.g. overflow: true');
   checkFn(who, 'onInput', onInput, 'e.g. slider({ label: "x", min: 0, max: 1, onInput: (x) => preview(x) })');
@@ -116,30 +118,23 @@ export function slider({ label, unit = '', min, max, step, value = 0, onInput = 
   let map = mapFor(who, scale, lo, hi);
   // a value on the grid, and on the track unless overflow: the one path of a host's value and of a user's
   const fit = (/** @type {number} */ x, a = lo, b = hi) => (overflow ? quantize(x, a, step) : fitTo(x, a, b, step));
-  // the text a value shows: the consumer's text function (it must return a string), or the default
-  const textFor = (/** @type {number} */ x) => {
-    const fn = readout === 'output' ? format : readout === 'none' ? valuetext : null;
-    if (!fn) return readout === 'output' ? String(x) : (unit ? `${x} ${unit}` : String(x));
-    const name = readout === 'output' ? 'format' : 'valuetext';
-    let t;
-    try {
-      t = fn(x);
-    } catch (e) {
-      throw Object.assign(fail(who, `${name}(${x}) threw ${describe(/** @type {Error} */ (e)?.message ?? e)}`,
-        `${name} returns a string for every value the slider takes, ${TEXT_FIX[name]}`), { cause: e });
-    }
-    if (typeof t !== 'string') throw fail(who, `${name}(${x}) must return a string, got ${describe(t)}`, `${name} returns a string, ${TEXT_FIX[name]}`);
-    return t;
+  // a host's value (set, the constructor) must have a finite grid point: a value past the float range is refused, naming the field
+  const fitOrThrow = (/** @type {string} */ w, /** @type {string} */ what, /** @type {number} */ x, a = lo, b = hi) => {
+    const v = fit(x, a, b);
+    if (!Number.isFinite(v)) throw fail(w, `${what} must quantize to a finite grid value, got ${describe(x)}`, 'a larger step, or a value on the track');
+    return v;
   };
-  let cur = fit(value);
+  const textFor = textOf(who, { readout, unit, format, valuetext });
+  let cur = fitOrThrow(who, 'value', value);
   let text = textFor(cur); // the initial value's text is checked here, at construction
   let committed = cur; // the value the host last heard as settled: the constructor's, set()'s, span()'s, or onChange's
   /** the value in effect, with its text: both are made first, so a text that throws leaves the slider as it was */
   const apply = (/** @type {number} */ v) => { const t = textFor(v); cur = v; text = t; };
-  /** the one path for a user's value: the grid (and the track, unless overflow), then limit. [value, refused]: refused when limit
-   *  moved the value. Nothing is committed here. */
-  const settle = (/** @type {number} */ x) => {
-    const y = fit(x);
+  /** the one path for a user's value: the grid (and the track, unless overflow), the step a position adds (dir: the sign of its move,
+   *  0 for a typed value), then limit. [value, refused]: refused when limit moved the value. Nothing is committed here. */
+  const settle = (/** @type {number} */ x, /** @type {number} */ dir = 0) => {
+    let y = fit(x);
+    if (dir && step != null) { const h = stepOrHold(cur, y, dir, step); if (h !== y) y = fit(h); }
     if (!limit) return /** @type {const} */ ([y, false]);
     const z = limit(y);
     if (typeof z !== 'number' || Number.isNaN(z)) {
@@ -157,9 +152,11 @@ export function slider({ label, unit = '', min, max, step, value = 0, onInput = 
     const p = map.to(x);
     return String(Number.isNaN(p) ? 0 : clampTo(Math.round(p * 1000), 0, 1000));
   };
+  const id = `hwc-slider-${++sliderSeq}`;
   const range = el('input', map
-    ? { type: 'range', min: 0, max: 1000, step: 1, value: pos(cur), 'aria-label': label || null, 'aria-valuetext': text }
-    : { type: 'range', min, max, step: step ?? 'any', value: pos(cur), 'aria-label': label || null, 'aria-valuetext': text });
+    ? { id, type: 'range', min: 0, max: 1000, step: 1, value: pos(cur), 'aria-valuetext': text.trim() }
+    : { id, type: 'range', min, max, step: step ?? 'any', value: pos(cur), 'aria-valuetext': text.trim() });
+  let seen = +range.value; // the position at the last input (or the last paint): the direction of the next move
   const box = readout === 'number'
     ? el('input', { type: 'number', min, max, step: step ?? 'any', value: String(cur), title: unit || null, 'aria-label': label ? `${label} value` : null })
     : null;
@@ -172,16 +169,18 @@ export function slider({ label, unit = '', min, max, step, value = 0, onInput = 
   const showNum = () => {
     if (box && !typing) box.value = String(cur);
     if (out) put(out, text);
-    range.setAttribute('aria-valuetext', text);
+    range.setAttribute('aria-valuetext', text.trim());
   };
-  const paintRange = () => { range.value = pos(cur); };
+  const paintRange = () => { range.value = pos(cur); seen = +range.value; };
   const paint = () => { paintRange(); showNum(); };
   const commitChange = () => { if (cur !== committed) { committed = cur; onChange?.(cur); } };
   range.addEventListener('input', () => {
     typing = false;
+    const p = +range.value, dir = Math.sign(p - seen);
+    seen = p;
     let settled = false;
     try {
-      const [v, refused] = settle(map ? map.from(+range.value / 1000) : +range.value);
+      const [v, refused] = settle(map ? map.from(p / 1000) : p, dir);
       apply(v);
       settled = !refused;
     } finally {
@@ -207,6 +206,7 @@ export function slider({ label, unit = '', min, max, step, value = 0, onInput = 
       const raw = box.value.trim();
       const x = raw === '' ? NaN : Number(raw);
       if (!Number.isFinite(x)) return; // an empty or half-typed box is no value yet
+      if (!Number.isFinite(fit(x))) { settleBox(); return; } // a typed value past the float range: the box reverts, nothing fires
       try {
         apply(settle(x)[0]);
       } finally { paintRange(); showNum(); } // the box keeps the text the user typed
@@ -216,11 +216,12 @@ export function slider({ label, unit = '', min, max, step, value = 0, onInput = 
     box.addEventListener('blur', settleBox);
   }
   return {
-    root: el('div', { class: readout === 'none' ? 'row no-readout' : 'row' }, el('label', { title: unit || null }, label), range, num),
+    root: el('div', { class: readout === 'none' ? 'row no-readout' : 'row' },
+      el('label', { title: unit || null, for: label ? id : null }, label), range, num),
     range,
     num,
     /** @param {number} x */
-    set(x) { checkNumber(who, 'set(value)', x, 'e.g. set(0.5)'); apply(fit(x)); committed = cur; paint(); },
+    set(x) { checkNumber(who, 'set(value)', x, 'e.g. set(0.5)'); apply(fitOrThrow(`${who}.set()`, 'set(value)', x)); committed = cur; paint(); },
     get: () => cur,
     /** re-applies limit to the value in effect (a consumer's wall moved): repaints only a value that moved, fires nothing, and
      *  leaves committed alone (a value changed here is still reported on the next change) */
@@ -230,7 +231,7 @@ export function slider({ label, unit = '', min, max, step, value = 0, onInput = 
       const w = `${who}.span`;
       checkEnds(w, a, b, ['lo', 'hi'], 'e.g. span(0, 100)', true);
       const nextMap = mapFor(w, scale, a, b); // everything is made before anything changes: a throw leaves the slider as it was
-      const v = fit(cur, a, b);
+      const v = fitOrThrow(w, 'value', cur, a, b);
       const t = textFor(v);
       lo = a;
       hi = b;

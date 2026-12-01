@@ -7,11 +7,14 @@
 // Signs: num keeps the ASCII hyphen-minus (fixed-width readouts; existing consumers rely on it); signed, int and length use the
 // true minus (U+2212). A value is a number or null/undefined (the dash); anything else throws, naming the function, the field and
 // a fix. Decimals (d, digits) are an integer from 0 to 20; num's width (w) is a non-negative integer. show(x, digits): a non-finite number is the dash, with or without digits, as num is.
+// Supported magnitude: |v| below 1e21 (num, signed, int, length print it in full, no exponent); from 1e21 up the value is the dash (the
+// width is kept by num). show() passes a host's text through as it is, so it does not apply this rule.
 import { describe, fail } from './errors.js';
 
 export const UNKNOWN = '–';
 const MINUS = '−';
-const unknown = (v) => v == null || !Number.isFinite(v);
+// a magnitude of 1e21 or more is unknown too: toFixed would write it with an exponent, which no readout width holds
+const unknown = (v) => v == null || !Number.isFinite(v) || Math.abs(v) >= 1e21;
 
 // v.toFixed(d) with a sign only when the rounded value is not zero (the ASCII minus, as toFixed writes it)
 /** @param {number} v @param {number} d @returns {string} */

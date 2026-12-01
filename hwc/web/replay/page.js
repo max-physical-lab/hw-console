@@ -43,7 +43,7 @@ import { lockNode } from '../ui/lock.js';
  * @property {typeof import('../ui/controls.js').select} select         select(label, [[value, text]], value, onChange) -> {root, get, set, options, lock}
  *   (the page passes a listed value, or undefined when no run is listed; set(null) clears the pick when a run fails to open)
  * @property {typeof import('../ui/slider.js').slider} slider         slider({label, unit, min, max, step, value, onInput, onChange, limit, scale, readout, format, valuetext}) -> {root, range, num, set, get, span, lock}
- * @property {typeof import('../ui/status.js').note} note               note(lines) -> {root, set(text, tone)}
+ * @property {typeof import('../ui/status.js').note} note               note(lines, { live }) -> {root, set(text, tone)} (live: the page announces it)
  * @property {typeof import('../ui/controls.js').checkbox} checkbox     checkbox(label, checked, onChange) -> {root, get, set, lock}
  */
 
@@ -112,7 +112,7 @@ export async function startReplay({ boot: bootWith = hwcBoot, ui = defaultUi, ru
   }, { interp, onError: (/** @type {Error} */ e) => { fail(`playback stopped: ${e.message}`); sync(); } });
   const play = ui.button('Play', () => { if (player.playing()) player.pause(); else player.play(); sync(); }, { variant: 'primary' });
   const sync = () => put(play, player.playing() ? 'Pause' : 'Play');
-  const restart = ui.button('Restart', () => { player.seek(0); player.play(); sync(); });
+  const restart = ui.button('Restart', () => { if (player.seek(0)) player.play(); sync(); });
   const time = ui.slider({ label: 't', unit: 's', min: 0, max: 1, step: TIME_STEP, value: 0, onInput: (s) => { player.pause(); player.seek(s); sync(); } });
   const ctx = { ...app, player, ui, orbit: null, open: null, fail };
 
@@ -120,7 +120,7 @@ export async function startReplay({ boot: bootWith = hwcBoot, ui = defaultUi, ru
   setup(ctx);
 
   // ---- the transport card ----
-  const status = ui.note();
+  const status = ui.note(0, { live: true }); // the run's milestones (opened, refused, failed) are announced
   // an entry the index marks invalid (write_index could not read it) is listed disabled with its reason, and never read
   const byName = new Map(list.map((r) => [r.name, r]));
   const wanted = new URLSearchParams(location.search).get('run');
@@ -145,6 +145,9 @@ export async function startReplay({ boot: bootWith = hwcBoot, ui = defaultUi, ru
   // no run is loaded: the player holds none, the pick shows none (so picking the same run again is a change), the transport is locked
   const drop = () => { player.unload(); run = null; shown = ''; pick.set(null); lockTransport(NO_RUN); sync(); };
 
+  // a refusal or a failure says its reason; the ?run= notice (the first run only) stays in front of it
+  const bad = (/** @type {string} */ text) => status.set(notice ? `${notice} · ${text}` : text, 'bad');
+
   async function open(/** @type {string} */ name) {
     if (!name) return;
     const mine = ++latest;
@@ -155,13 +158,13 @@ export async function startReplay({ boot: bootWith = hwcBoot, ui = defaultUi, ru
     } catch (e) {
       if (mine !== latest) return; // a later pick has the say
       fail(`${name}: ${/** @type {Error} */ (e).message}`);
-      status.set(`${name} did not load`, 'bad');
+      bad(`${name} did not load`);
       if (run) pick.set(shown); else drop(); // the run still playing is shown again
       return;
     }
     if (mine !== latest) return;
     if (got.problem) { // refused, and why: the run still playing keeps playing
-      status.set(`${name} cannot be replayed: ${got.problem}`, 'bad');
+      bad(`${name} cannot be replayed: ${got.problem}`);
       if (run) pick.set(shown); else drop();
       return;
     }
@@ -169,10 +172,11 @@ export async function startReplay({ boot: bootWith = hwcBoot, ui = defaultUi, ru
     // one playing rule: a run that plays keeps playing across a switch (the new one plays after it is accepted). A failure at any
     // step puts back what was there: the run, its time and its state
     const prev = { run, name: shown, at: player.now(), wasPlaying: player.playing() };
-    let loaded = false, accepted = false;
+    let loaded = false, accepted = false, loadRan = false;
     try {
       const next = got.run;
       const more = onLoad(next, ctx); // before the run is accepted (see the header)
+      loadRan = true;
       time.span(...spanOf(next));
       run = next;
       shown = name;
@@ -189,8 +193,9 @@ export async function startReplay({ boot: bootWith = hwcBoot, ui = defaultUi, ru
       run = prev.run;
       shown = prev.name;
       fail(`${name}: ${/** @type {Error} */ (e).message}`);
-      status.set(`${name} cannot be opened: ${/** @type {Error} */ (e).message}`, 'bad');
+      bad(`${name} cannot be opened: ${/** @type {Error} */ (e).message}`);
       if (prev.run) {
+        if (loadRan) onLoad(prev.run, ctx); // the consumer's state matches the run still playing
         time.span(...spanOf(prev.run));
         if (loaded) { player.load(prev.run); player.seek(prev.at); if (prev.wasPlaying) player.play(); }
         pick.set(prev.name);

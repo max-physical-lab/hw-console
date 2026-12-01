@@ -73,15 +73,15 @@ test('show: null and undefined are a dash, digits fix the decimals, else the val
   assert.equal(show('ok'), 'ok');
 });
 
-test('note: a tone other than bad keeps the lines class; a bad note is never clipped (its class drops the keep lines)', () => {
+test('note: every tone keeps the lines class, the error too (the card does not change height on a refusal)', () => {
   const n = note(2);
   assert.equal(n.root.className, 'note keep2');
   n.set('steady', 'ok');
   assert.equal(n.root.className, 'note keep2 ok');
   assert.equal(n.root.title, 'steady');
-  n.set('a refusal, whole', 'bad');
-  assert.equal(n.root.className, 'note bad');
-  assert.equal(n.root.textContent, 'a refusal, whole');
+  n.set('a refusal, clipped to its lines', 'bad');
+  assert.equal(n.root.className, 'note keep2 bad');
+  assert.equal(n.root.textContent, 'a refusal, clipped to its lines');
   assert.equal(note().root.className, 'note');
 });
 

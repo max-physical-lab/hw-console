@@ -75,13 +75,13 @@ test('lock with a string disables every option with that reason; lock(null) enab
   const s = seg({ options: OPTS, value: 'a', onChange: (id) => picks.push(id) });
   s.lock('busy');
   for (const id of ['a', 'b', 'c']) {
-    assert.equal(s.button(id).disabled, true);
+    assert.equal(s.button(id).getAttribute('aria-disabled'), 'true');
     assert.equal(s.button(id).title, 'busy');
   }
   s.button('b').click();
   assert.deepEqual(picks, [], 'a press on a locked option does nothing');
   s.lock(null);
-  assert.equal(s.button('b').disabled, false);
+  assert.equal(s.button('b').hasAttribute('aria-disabled'), false);
   assert.equal(s.button('b').title, 'the second', 'own title back');
   assert.equal(s.button('a').title, '');
 });
@@ -89,19 +89,19 @@ test('lock with a string disables every option with that reason; lock(null) enab
 test('lock(true) disables every option and keeps each own title', () => {
   const s = seg({ options: OPTS, value: 'a' });
   s.lock(true);
-  assert.equal(s.button('b').disabled, true);
+  assert.equal(s.button('b').getAttribute('aria-disabled'), 'true');
   assert.equal(s.button('b').title, 'the second');
   s.lock(false);
-  assert.equal(s.button('b').disabled, false);
+  assert.equal(s.button('b').hasAttribute('aria-disabled'), false);
 });
 
 test('lock with a function locks per id; a locked id stays put and the rest press', () => {
   const picks = [];
   const s = seg({ options: OPTS, value: 'a', onChange: (id) => picks.push(id) });
   s.lock((id) => (id === 'c' ? 'not yet' : null));
-  assert.equal(s.button('c').disabled, true);
+  assert.equal(s.button('c').getAttribute('aria-disabled'), 'true');
   assert.equal(s.button('c').title, 'not yet');
-  assert.equal(s.button('b').disabled, false);
+  assert.equal(s.button('b').hasAttribute('aria-disabled'), false);
   s.button('c').click();
   s.button('b').click();
   assert.deepEqual(picks, ['b']);
@@ -112,10 +112,10 @@ test('retitle while locked keeps the lock reason as the title; after unlock the 
   s.lock((id) => (id === 'b' ? 'the host refuses it' : null));
   s.retitle('b', 'Beta, new words');
   assert.equal(s.button('b').title, 'the host refuses it');
-  assert.equal(s.button('b').disabled, true);
+  assert.equal(s.button('b').getAttribute('aria-disabled'), 'true');
   s.lock(null);
   assert.equal(s.button('b').title, 'Beta, new words');
-  assert.equal(s.button('b').disabled, false);
+  assert.equal(s.button('b').hasAttribute('aria-disabled'), false);
 });
 
 test('duplicate option ids throw, naming the id, what it got and a fix', () => {

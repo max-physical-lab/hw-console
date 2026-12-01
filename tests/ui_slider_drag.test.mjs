@@ -144,12 +144,13 @@ test('slider: a typed value outside [min, max] is clamped (limit after), the ran
   assert.equal(s.range.value, '0');
 });
 
-test('slider: range and number box carry aria-labels from label (the box also says value)', () => {
+test('slider: the number box says value; the range is named by its visible label (for=, no aria-label)', () => {
   const s = slider({ label: 'speed', min: 0, max: 1, step: 0.1, value: 0.5 });
-  assert.equal(s.range.getAttribute('aria-label'), 'speed');
+  assert.equal(s.range.hasAttribute('aria-label'), false);
+  assert.equal(s.root.querySelector('label')?.getAttribute('for'), s.range.id);
   assert.equal(s.num.getAttribute('aria-label'), 'speed value');
   const sc = slider({ label: 'freq', min: 1, max: 10, scale: logScale, value: 2 });
-  assert.equal(sc.range.getAttribute('aria-label'), 'freq');
+  assert.equal(sc.root.querySelector('label')?.getAttribute('for'), sc.range.id);
 });
 
 test('slider: span sets the ends and keeps the value inside them; set paints without firing', () => {

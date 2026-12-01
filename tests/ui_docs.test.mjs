@@ -13,8 +13,8 @@ test('index.js header: every builder except button, buttons and card returns { r
   assert.ok(optionsLine.includes('slider({...})') && !optionsLine.includes('progressRow'), 'progressRow is not in the options-object list');
 });
 
-test('index.js header: progressRow() takes none is said once', () => {
-  assert.equal(head('index.js', 20).split('progressRow() takes none.').length - 1, 1);
+test('index.js header: progressRow({ live }) and note(lines, { live }) are said once, as the opt-in live flag', () => {
+  assert.equal(head('index.js', 20).split('take an opt-in live flag.').length - 1, 1);
 });
 
 test('index.js header: the error format is the one errors.js states', () => {
@@ -23,19 +23,19 @@ test('index.js header: the error format is the one errors.js states', () => {
   assert.ok(head('errors.js', 6).includes(quoted), 'errors.js states the format');
 });
 
-test('lock.js header: the reason lives in title only, and the interim keyboard and screen-reader note is there', () => {
-  const h = head('lock.js', 12);
-  assert.match(h, /reason lives in `title` only/);
-  assert.match(h, /keyboard/);
-  assert.match(h, /screen reader|SR/);
+test('lock.js header: the two ways to lock (aria-disabled buttons with a reason node, native disabled inputs) are written down', () => {
+  const h = head('lock.js', 24);
+  assert.match(h, /aria-disabled/);
+  assert.match(h, /aria-describedby/);
+  assert.match(h, /native disabled/);
 });
 
 test('slider.js header: relimit is the only non-input path that runs limit; onChange on change; lock rewrites the box only', () => {
-  const h = head('slider.js', 40);
+  const h = head('slider.js', 80);
   assert.match(h, /relimit\(\)/);
   assert.match(h, /only non-input path/);
   assert.match(h, /onChange\(x\) on change \(enter, or leaving the box\)/);
-  assert.match(h, /lock rewrites the box to get\(\); it does not undo values already applied via onInput/);
+  assert.match(h, /it does not undo values already applied via onInput/);
 });
 
 test('dom.js header lists what the file contains: builders, put, validation helpers, store, fetchJSON', () => {

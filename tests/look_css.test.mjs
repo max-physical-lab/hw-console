@@ -29,15 +29,16 @@ const over = (/** @type {string} */ name, /** @type {number[]} */ backdrop) => {
   return [1, 2, 3].map((k, i) => Math.round(a * Number(m[k]) + (1 - a) * backdrop[i]));
 };
 
-test('accent-color: the checkbox, the range (named again in fix round 8) and the progress bar take the accent', () => {
+test('accent-color: the checkbox takes the accent; the range does not (its thumb is --thumb-fill, see ui_css_fix9)', () => {
   const rules = components.split('\n').filter((l) => l.includes('accent-color'));
-  assert.ok(rules.length >= 2, 'the checkbox, range and progress rules');
-  assert.ok(rules.some((r) => /input\[type=checkbox\], input\[type=range\]/.test(r)), 'the range is in the checkbox rule');
+  assert.ok(rules.length >= 2, 'the checkbox and progress rules');
+  assert.ok(rules.some((r) => /input\[type=checkbox\] \{ accent-color/.test(r)), 'the checkbox has the accent');
+  assert.ok(!rules.some((r) => /input\[type=range\]/.test(r)), 'the range is not in an accent-color rule');
 });
 
 test('a pressed pill (.opt[aria-pressed="true"]) is styled in the same rule as .opt.on, and never hovered like an off one', () => {
   assert.match(components, /\.opt\[aria-pressed="true"\],\s*\.opt\.on\s*\{/);
-  assert.match(components, /\.opt:hover:not\(:disabled\):not\(\.on\):not\(\[aria-pressed="true"\]\)/);
+  assert.match(components, /\.opt:hover:not\(:disabled, \[aria-disabled="true"\]\):not\(\.on\):not\(\[aria-pressed="true"\]\)/);
 });
 
 test('the grouped choice label is .segs .cap: no bare .cap rule that another surface could collide with', () => {
@@ -70,8 +71,9 @@ test('[hidden] is display none !important, and an empty .note is hidden: the rul
   assert.match(components, /\.note:empty[^{]*\{\s*display:\s*none;?\s*\}/);
 });
 
-test('a slider output stays on one line: .row output clips and never wraps (the row keeps its height as the value changes)', () => {
-  assert.match(components, /\.row output\s*\{[^}]*white-space:\s*pre;[^}]*\}/);
-  assert.match(components, /\.row output\s*\{[^}]*overflow:\s*hidden;[^}]*\}/);
-  assert.match(components, /\.row output\s*\{[^}]*text-overflow:\s*ellipsis;[^}]*\}/);
+test('a slider output stays on one line: .line clips and never wraps, min-width 0; .row output is merged into it', () => {
+  assert.match(components, /\.line, \.meter \.val \{[^}]*white-space: pre;[^}]*\}/);
+  assert.match(components, /\.line, \.meter \.val \{[^}]*overflow: hidden;[^}]*\}/);
+  assert.match(components, /\.line, \.meter \.val \{[^}]*min-width: 0;[^}]*\}/);
+  assert.doesNotMatch(components, /\.row output \{/);
 });

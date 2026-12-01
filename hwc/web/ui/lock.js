@@ -1,35 +1,59 @@
-// The lock every control shares. A locked control is disabled and its title is the reason (a string); lock(true) disables it
-// with its own title kept; false, null or undefined unlock it, and the own title comes back. The reason is checked: true,
-// false, null, undefined or a non-empty string (seg's lock also takes a function of the id, see seg.js); anything else throws,
-// naming the builder. A control's lock(why) takes exactly one argument: none, or two, throws. The own title is read with getAttribute('title')
-// at the control's first lock, and restored with setAttribute / removeAttribute (never the .title property). A control's own
-// title changes only through retitle (retitleNode, exported as retitle): never write .title directly on a lockable control, the
-// lock would not know. The state sits per node (a WeakMap). The kit writes nothing else: no hint text and no aria-describedby,
-// so a page's own attributes stay as they are.
+// The lock every control shares. A locked control's title is the reason (a string); lock(true) locks it with its own title kept;
+// false, null or undefined unlock it, and the own title comes back. The reason is checked: true, false, null, undefined or a
+// non-empty string (seg's lock also takes a function of the id, see seg.js); anything else throws, naming the builder. A control's
+// lock(why) takes exactly one argument: none, or two, throws. The own title is read with getAttribute('title') at the control's first
+// lock, and restored with setAttribute / removeAttribute (never the .title property). A control's own title changes only through
+// retitle (retitleNode, exported as retitle): never write .title directly on a lockable control, the lock would not know. The state
+// sits per node (a WeakMap).
 //
-// Interim a11y note (until a later design): the reason lives in `title` only. A disabled control is not reachable by keyboard,
-// and a screen reader may skip its title, so a reason the user must see is a visible reason line: the consumer's job for now.
+// Two ways to lock, split by control (the a11y decision of round 9):
+// - a button (.btn, .opt, a seg option, a toggle) is aria-disabled="true", not disabled: it stays focusable, its click is swallowed
+//   (controls.js checks isLocked in its one click listener, so a keyboard press, which is a click, does nothing either), and the
+//   reason is aria-describedby, naming a visually hidden node (.sr-only, aria-hidden) that the button owns. Unlock removes the node;
+//   a page's own aria-describedby stays first in the list and comes back on unlock.
+// - an input, select or checkbox is native disabled (the browser's own locked state, out of the tab order). Its reason is its
+//   title only: a disabled control is not reachable by keyboard, so a reason the user must read is a visible line (the page's job).
+import { el } from './dom.js';
 import { describe, fail } from './errors.js';
 
 /** @typedef {HTMLButtonElement | HTMLInputElement | HTMLSelectElement} Lockable */
-/** @typedef {{ own: string | null, locked: boolean, why: string | null }} LockState */
+/** @typedef {{ own: string | null, describedby: string | null, locked: boolean, why: string | null, hint: HTMLElement | null }} LockState */
 /** @type {WeakMap<Lockable, LockState>} */
 const states = new WeakMap();
+let hintSeq = 0; // the ids of the hidden reason nodes
 
 /** @param {Lockable} node @returns {LockState} */
 function stateOf(node) {
   let s = states.get(node);
-  if (!s) { s = { own: node.getAttribute('title'), locked: false, why: null }; states.set(node, s); }
+  if (!s) {
+    s = { own: node.getAttribute('title'), describedby: node.getAttribute('aria-describedby'), locked: false, why: null, hint: null };
+    states.set(node, s);
+  }
   return s;
 }
 
 /** @param {Lockable} node @param {LockState} s */
 function paint(node, s) {
-  node.disabled = s.locked;
   const title = s.locked && s.why != null ? s.why : s.own;
   if (title == null || title === '') node.removeAttribute('title');
   else node.setAttribute('title', title);
+  if (node.tagName !== 'BUTTON') { node.disabled = s.locked; return; }
+  if (s.locked) node.setAttribute('aria-disabled', 'true');
+  else node.removeAttribute('aria-disabled');
+  if (s.locked && s.why != null) {
+    if (!s.hint) s.hint = el('span', { class: 'sr-only', 'aria-hidden': 'true', id: `hwc-why-${++hintSeq}` });
+    s.hint.textContent = s.why;
+    if (s.hint.parentNode !== node) node.append(s.hint);
+    node.setAttribute('aria-describedby', [s.describedby, s.hint.id].filter(Boolean).join(' '));
+  } else {
+    s.hint?.remove();
+    if (s.describedby == null) node.removeAttribute('aria-describedby');
+    else node.setAttribute('aria-describedby', s.describedby);
+  }
 }
+
+/** true while the control is locked (a button's click listener asks this) @param {Element} node */
+export function isLocked(node) { return states.get(/** @type {Lockable} */ (node))?.locked === true; }
 
 // a lock reason, or a throw naming who: true, false, null, undefined, or a non-empty string
 /** @param {string} who @param {unknown} why */
@@ -53,7 +77,7 @@ export function checkTitle(who, title) {
   if (typeof title !== 'string') throw fail(who, `title must be a string, got ${describe(title)}`, "retitle('Pick a run')");
 }
 
-// why: true = locked, the own title kept; a non-empty string = locked, that string as the title; false, null or undefined
+// why: true = locked, the own title kept; a non-empty string = locked, that string as the reason; false, null or undefined
 // = unlocked, the own title back. who names the builder in a throw (its own lock(), e.g. slider("x").lock()).
 /** @param {Lockable} node @param {boolean | string | null | undefined} why @param {string} [who] the builder, for a throw */
 export function lockNode(node, why, who = 'lockNode()') {

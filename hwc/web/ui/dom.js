@@ -8,6 +8,8 @@ import { describe, fail } from './errors.js';
 /** @typedef {Node | string | number | null | undefined | false} Child */
 
 // a listener key: on, then a letter (onClick, onchange). A bare "on" is an attribute.
+// Listeners are functions, never inline handler strings (onclick: "go()"): a string would be an attribute the browser runs as code, so
+// the rule refuses it and a page keeps its CSP without unsafe-inline.
 const LISTENER = /^on[a-z]/i;
 
 // a plain object: an object literal (or Object.create(null)), not an array, an element or a class instance
@@ -80,14 +82,26 @@ export function svg(tag, attrs = {}) {
   return /** @type {SVGElement} */ (setAttrs(document.createElementNS(SVG, tag), attrs, where));
 }
 
-// localStorage with values kept as JSON. A private window or a blocked store is a miss (get: null) and a dropped write.
+// localStorage with values kept as JSON. A private window or a blocked store is a miss (get: null); a write the store refuses
+// for its quota or its security is dropped, and any other error is a bug, so it is thrown. set(key, undefined) removes the key
+// (undefined has no JSON). remove() never throws: a blocked store has nothing to remove.
+const DROPPED = ['QuotaExceededError', 'SecurityError'];
+/** @param {string} key */
+const removeKey = (key) => { try { localStorage.removeItem(key); } catch { /* a blocked store: nothing to remove */ } };
 export const store = {
   /** @param {string} key @returns {any} */
   get(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } },
   /** @param {string} key @param {unknown} value */
-  set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private window: forget */ } },
+  set(key, value) {
+    if (value === undefined) { removeKey(key); return; }
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch (e) {
+      if (!DROPPED.includes(/** @type {Error} */ (e)?.name)) throw e;
+    }
+  },
   /** @param {string} key */
-  remove(key) { try { localStorage.removeItem(key); } catch { /* private window: forget */ } },
+  remove: removeKey,
 };
 
 // GET url as JSON. Every failure names the URL (the error's who: fetchJSON("url")): a network error, a status that is not

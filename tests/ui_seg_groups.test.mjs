@@ -51,7 +51,7 @@ test('set(id) paints across groups without firing; an id that is no option throw
 test('the API: lock disables every option, retitle changes a button title, button(id) returns it', () => {
   const s = seg({ groups: GROUPS, value: 'a' });
   s.lock('busy');
-  assert.equal(s.button('fast').disabled, true);
+  assert.equal(s.button('fast').getAttribute('aria-disabled'), 'true');
   assert.equal(s.button('fast').title, 'busy');
   s.retitle('fast', 'quick');
   s.lock(null);

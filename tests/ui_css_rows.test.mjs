@@ -24,6 +24,7 @@ test('the .fold and .settling comments name who adds the class (a page\'s own ui
   assert.doesNotMatch(css, /hwc\/web\/ui\/\*\.js: (shut|settled)/);
 });
 
-test('range sliders take the accent colour (accent-color on input[type=range], as the checkbox has it)', () => {
-  assert.match(css, /input\[type=range\][^{]*\{[^}]*accent-color: var\(--accent\)/);
+test('range sliders take their colour from --thumb-fill (the thumb rules), not accent-color (the range is appearance: none)', () => {
+  assert.match(css, /input\[type=range\]::-webkit-slider-thumb \{[^}]*background: var\(--thumb-fill\)/);
+  assert.match(css, /input\[type=range\]::-moz-range-thumb \{[^}]*background: var\(--thumb-fill\)/);
 });

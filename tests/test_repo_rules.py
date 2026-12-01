@@ -97,7 +97,7 @@ def test_agent_page_is_read_only():
 
 
 def test_pill_and_progress_styles_live_in_components():
-    """The pill (.opt: button(…, {variant: 'pill'})) looks right in any container, so its base look is components.css's;
+    """The pill (.opt: button(…, {shape: 'pill'})) looks right in any container, so its base look is components.css's;
     the topbar keeps only its own tweaks. The progress row (ui/status.js) has its layout there too."""
     comp = (WEB / "look" / "components.css").read_text()
     top = (WEB / "look" / "topbar.css").read_text()

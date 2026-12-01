@@ -27,10 +27,10 @@ test('seg.lock(fn): each returned reason is checked by seg (named seg("…").loc
   const m = seg({ label: 'mode', options: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }] });
   assert.throws(() => m.lock((/** @type {string} */ id) => (id === 'b' ? 7 : null)),
     /^Error: seg\("mode"\)\.lock\(\): reason must be true, false, null or a non-empty string, got 7; fix: /);
-  assert.equal(m.button('a').disabled, false, 'the good reason was not applied either');
+  assert.equal(m.button('a').hasAttribute('aria-disabled'), false, 'the good reason was not applied either');
   m.lock((/** @type {string} */ id) => (id === 'a' ? 'Busy' : false));
-  assert.equal(m.button('a').disabled, true);
-  assert.equal(m.button('b').disabled, false);
+  assert.equal(m.button('a').getAttribute('aria-disabled'), 'true');
+  assert.equal(m.button('b').hasAttribute('aria-disabled'), false);
 });
 
 test('lockNode and retitleNode name the builder that passed a bad value (who)', () => {

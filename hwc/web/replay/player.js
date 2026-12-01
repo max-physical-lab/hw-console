@@ -10,8 +10,11 @@
 // shorter way round, unit length) or 'step' (the sample before: labels, flags). Whatever the declared interp, a value that
 // is not a number (a string, a boolean, an object) steps: there is nothing between "a" and "b" to blend.
 // The clock moves at most MAX_GAP ms of wall time per frame: a hidden tab, or a page the browser held, does not jump the playhead.
-// A pause, a play and a visibility change start the clock again. A frame that throws stops playing and goes to onError (or throws
-// out, when there is none). unload() leaves no run.
+// A pause, a play and a visibility change start the clock again.
+// Failures (round 9, one owner): every frame that seek, play or the clock draws goes through one guard. A frame that throws stops
+// playing, and the error goes to onError (or throws out, when there is none). seek(s) reports whether it drew; play() does not
+// start while the last frame failed to draw (seek or load draws again). load(run) draws unguarded: the throw goes to its caller
+// (a page's open rolls back on it). unload() leaves no run.
 const MAX_GAP = 100;
 const stepped = (x) => x !== null && x !== undefined && typeof x !== 'number' && typeof x !== 'object';
 const lerp = (a, b, f) => {
@@ -29,6 +32,7 @@ export const nlerp = (a, b, f) => { // quaternions (w, x, y, z), the shorter way
 
 export function makePlayer(onFrame, { interp = {}, onError = null } = {}) {
   let run = null, now = 0, speed = 0.25, playing = false, raf = 0, wall = 0;
+  let failed = false; // the last frame drawn by seek, play or the clock threw: play does not start over it
   // a visibility change: the next frame starts the clock again (where the browser held the page, nothing moves)
   globalThis.document?.addEventListener?.('visibilitychange', () => { wall = 0; });
 
@@ -56,10 +60,24 @@ export function makePlayer(onFrame, { interp = {}, onError = null } = {}) {
   }
 
   const end = () => run.t[run.t.length - 1];
-  function seek(s) {
-    if (!run) return;
+  // draws the frame at s (no guard: the callers' own)
+  function at(s) {
     now = Math.min(end(), Math.max(run.t[0], s));
     onFrame(state(now));
+  }
+  // the one failure path: a frame that throws stops playing, then goes to onError (or throws out); true when fn drew
+  function guarded(/** @type {() => void} */ fn) {
+    try {
+      fn();
+      failed = false;
+      return true;
+    } catch (e) {
+      playing = false;
+      failed = true;
+      if (!onError) throw e;
+      onError(/** @type {Error} */ (e));
+      return false;
+    }
   }
 
   function tick(ms) {
@@ -67,23 +85,16 @@ export function makePlayer(onFrame, { interp = {}, onError = null } = {}) {
     if (!playing) return;
     const dt = wall ? Math.min(ms - wall, MAX_GAP) / 1000 : 0;
     wall = ms;
-    try {
-      seek(now + dt * speed);
-      if (now >= end()) { playing = false; onFrame({ ...state(now), ended: true }); return; }
-    } catch (e) {
-      playing = false; // a frame that throws stops playback; the caller says so
-      if (!onError) throw e;
-      onError(e);
-      return;
-    }
+    if (!guarded(() => at(now + dt * speed))) return;
+    if (now >= end()) { guarded(() => { playing = false; onFrame({ ...state(now), ended: true }); }); return; }
     raf = requestAnimationFrame(tick);
   }
 
   return {
-    load(r) { run = r; playing = false; seek(r.t[0]); },
+    load(r) { run = r; playing = false; failed = false; at(r.t[0]); },
     play() {
-      if (!run) return;
-      if (now >= end()) seek(run.t[0]);
+      if (!run || failed) return;
+      if (now >= end() && !guarded(() => at(run.t[0]))) return;
       playing = true;
       wall = 0;
       raf ||= requestAnimationFrame(tick);
@@ -91,7 +102,8 @@ export function makePlayer(onFrame, { interp = {}, onError = null } = {}) {
     pause() { playing = false; wall = 0; },
     unload() { playing = false; run = null; now = 0; },
     playing: () => playing,
-    seek,
+    /** draws the frame at s; false when there is no run or the frame threw (onError has it) */
+    seek(s) { return run ? guarded(() => at(s)) : false; },
     speed: (k) => { speed = k; },
     now: () => now,
   };

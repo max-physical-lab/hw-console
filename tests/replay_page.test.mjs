@@ -98,7 +98,7 @@ test('a run whose times are all below zero opens on its own span: the time slide
   await start();
   assert.match(document.body.textContent ?? '', /2 samples/);
   assert.equal(sysText(), '', 'nothing failed');
-  const t = /** @type {HTMLInputElement} */ (document.querySelector('input[type=range][aria-label="t"]'));
+  const t = /** @type {HTMLInputElement} */ (document.querySelector('input[type=range]'));
   assert.equal(t.min, '-2');
   assert.equal(t.max, '-1');
 });
@@ -109,7 +109,7 @@ test('a single sample at t = 0 opens on a span of one time step', async () => {
   files.set('./runs/index.json', [{ name: 'one', label: 'One' }]);
   await start();
   assert.match(document.body.textContent ?? '', /1 samples/);
-  const t = /** @type {HTMLInputElement} */ (document.querySelector('input[type=range][aria-label="t"]'));
+  const t = /** @type {HTMLInputElement} */ (document.querySelector('input[type=range]'));
   assert.equal(t.min, '0');
   assert.equal(t.max, '0.005');
 });

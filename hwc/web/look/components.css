@@ -96,10 +96,11 @@
   border-radius: var(--radius-control); }
 /* the pointer where a press works; disabled, the default cursor (below). :where keeps these at zero specificity:
    a control's own cursor rule (topbar's) would beat a plain selector */
-:where(.btn, .seg button, .seg-b, .opt, input[type=range]):enabled { cursor: pointer; }
+:where(.btn, .seg button, .seg-b, .opt, input[type=range]):enabled:not([aria-disabled="true"]) { cursor: pointer; }
 /* disabled: one rule for every kit control. Zero specificity, so a control's state rules (.on, .primary, .danger)
    still win; opacity is no color, so no color rule can undo it */
-:where(.btn, .seg button, .seg-b, .opt, input[type=number], input[type=range], select, input[type=checkbox]):disabled {
+:where(.btn, .seg button, .seg-b, .opt, input[type=number], input[type=range], select, input[type=checkbox]):disabled,
+:where(.btn, .seg button, .seg-b, .opt)[aria-disabled="true"] {
   opacity: var(--disabled-opacity); cursor: default; }
 .btn.sm, .seg.sm, .segbar.sm, .win { --btn-h: 28px; --btn-fs: var(--text-ui-s); --btn-pad: 0 var(--space-4); }
 .btn.quiet { --btn-line: transparent; }
@@ -107,8 +108,8 @@
 .cells.three > button { white-space: nowrap; min-width: 0; }
 .win[data-size="s"] .cells.three > button { padding-inline: var(--space-1); }
 .btn.field { --btn-bg: var(--field); --btn-line: transparent; }
-.btn:not(.primary, .danger, [aria-pressed="true"]):hover:not(:disabled),
-.seg button:not(.on):hover:not(:disabled), .seg-b:not(.on):hover { background: var(--hover); }
+.btn:not(.primary, .danger, [aria-pressed="true"]):hover:not(:disabled, [aria-disabled="true"]),
+.seg button:not(.on):hover:not(:disabled, [aria-disabled="true"]), .seg-b:not(.on):hover { background: var(--hover); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .btn.danger { background: var(--danger); border-color: var(--danger); color: var(--danger-ink); font-weight: var(--weight-strong); }
 /* the on state: one rule for a state (a choice, a pressed toggle; the kit sets both .on and aria-pressed), the pill fill */
@@ -116,17 +117,18 @@
   background: var(--pill-on); border-color: var(--pill-on); color: var(--pill-on-ink); }
 .buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0 2px; }
 
-/* the pill (.opt): a choice in a bar (the topbar's, or variant 'pill' of ui/controls.js button), its states in one place.
+/* the pill (.opt): a choice in a bar (the topbar's, or shape 'pill' of ui/controls.js button), its states in one place.
    The container's own tweaks (.topbar .opt, phone.css) stay with the container. */
 .opt { font: var(--weight-strong) var(--text-ui-s) var(--font-mono); color: var(--ink); background: none; border: 0;
   border-radius: var(--radius-control); padding: var(--space-1) var(--space-3); transition: background 120ms, color 120ms; }
-.opt:hover:not(:disabled):not(.on):not([aria-pressed="true"]) { background: var(--hover); }
+.opt:hover:not(:disabled, [aria-disabled="true"]):not(.on):not([aria-pressed="true"]) { background: var(--hover); }
 .opt[aria-pressed="true"], .opt.on { background: var(--pill-on); color: var(--pill-on-ink); }
 .opt.na { opacity: var(--disabled-opacity); }
 .opt:disabled { cursor: default; } /* the pill's own disabled cursor (the opacity: the disabled rule above) */
+.opt[aria-disabled="true"] { cursor: default; }
 /* E-stop: the one destructive command in a bar, always lit (never locked: the host refuses what does not apply) */
 .opt.danger { background: var(--danger); color: var(--danger-ink); font-weight: var(--weight-strong); }
-.opt.danger:hover:not(:disabled) { background: var(--danger); filter: brightness(1.12); }
+.opt.danger:hover:not(:disabled, [aria-disabled="true"]) { background: var(--danger); filter: brightness(1.12); }
 
 /* ---------- segmented choice: one of a few; the chosen one is the state's fill.
    .seg.dark: on an instrument's title; .segbar and .seg-b (phone.css's sheet) are
@@ -136,7 +138,7 @@
 .seg.dark button { border: 0; border-radius: 0; background: none; color: var(--panel-muted); letter-spacing: 0.1em;
   --btn-h: 20px; --btn-fs: var(--text-ui-s); --btn-pad: 0 var(--space-3); font-weight: var(--weight-strong); }
 .seg.dark button.on, .seg.dark button[aria-pressed="true"] { background: var(--panel-ink); color: var(--panel); }
-.seg.dark button:not(.on):hover:not(:disabled) { background: var(--hover); }
+.seg.dark button:not(.on):hover:not(:disabled, [aria-disabled="true"]) { background: var(--hover); }
 
 /* the tabs look (ui/seg.js look 'tabs'): a recessed strip of .seg-b tabs, the chosen one filled; phone.css sets the sheet's size */
 .segbar { padding: var(--space-1); border-radius: var(--radius-control); background: var(--well); }
@@ -152,12 +154,13 @@
 .grp > .seg { flex-wrap: wrap; min-width: 0; }
 
 /* ---------- fields ---------- */
+/* the label column is minmax(40px, auto): a long label widens it and the range gives way (an accepted trade-off: a label is never cut,
+   and a narrow card gives the range the rest) */
 .row { display: grid; grid-template-columns: minmax(40px, auto) minmax(0, 1fr) 58px; gap: var(--space-3); align-items: center; margin: 3px 0; }
 .row label { color: var(--ink-muted); font-size: var(--text-ui-s); }
 /* a slider with readout none: its range spans the value column too (the row keeps its three columns for the others) */
 .row.no-readout > input[type=range] { grid-column: 2 / -1; }
 /* a slider's output (readout 'output'): one line, clipped, so the row keeps its height as the value changes */
-.row output { white-space: pre; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 input[type=number], select { font: var(--text-data) var(--font-mono); color: var(--ink); background: var(--field);
   border: 1px solid var(--field-line); border-radius: var(--radius-field); padding: var(--space-1); width: 100%; box-sizing: border-box; }
 select { font: var(--text-ui-s) var(--font-ui); width: auto; }
@@ -181,7 +184,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: 
   margin-top: calc((var(--track-h) - var(--thumb-size)) / 2); border-radius: 50%; background: var(--thumb-fill); border: 2px solid var(--thumb-ring); }
 input[type=range]::-moz-range-thumb { box-sizing: border-box; width: var(--thumb-size); height: var(--thumb-size); border-radius: 50%;
   background: var(--thumb-fill); border: 2px solid var(--thumb-ring); }
-input[type=checkbox], input[type=range] { accent-color: var(--accent); }
+input[type=checkbox] { accent-color: var(--accent); }
 
 /* a host job's progress (ui/status.js progressRow): the bar and its words on one line, the words clipped, never wrapped */
 .progress-row { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-2) 0; }
@@ -205,8 +208,8 @@ progress { height: 7px; accent-color: var(--accent); }
 .ui-table th, .ui-table td { padding: var(--space-1) var(--space-2); text-align: left; font-weight: var(--weight-regular);
   border-bottom: 1px solid var(--card-line); }
 .ui-table thead th, .ui-table th[scope="row"] { color: var(--ink-muted); font-size: var(--text-label); }
-/* visually hidden, still read by assistive tech (the table's corner label, .vh) */
-.vh { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; border: 0; white-space: nowrap;
+/* visually hidden, still read by assistive tech (the table's corner label, .vh; a locked button's reason, .sr-only) */
+.vh, .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; border: 0; white-space: nowrap;
   clip: rect(0 0 0 0); clip-path: inset(50%); }
 
 /* small data table (per leg) */
@@ -227,7 +230,7 @@ table.grid tr:first-child > :first-child { width: var(--label, 8ch); }
 table.grid td, table.grid th { white-space: pre; overflow: hidden; text-overflow: ellipsis; } /* never a cut digit */
 .big { font: var(--weight-strong) var(--text-big)/1.2 var(--font-mono); letter-spacing: -0.01em; font-variant-numeric: tabular-nums;
   white-space: pre; overflow: hidden; text-overflow: ellipsis; }
-.line, .meter .val { white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.line, .meter .val { white-space: pre; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .line { height: 1lh; } /* empty, it keeps its line; a newline in it stays clipped */
 .keep1, .keep2, .keep3 { display: -webkit-box; -webkit-box-orient: vertical;
   overflow: hidden; white-space: pre-wrap; }

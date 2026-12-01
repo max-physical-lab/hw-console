@@ -54,7 +54,7 @@ const sel = () => /** @type {HTMLSelectElement} */ (document.querySelector('sele
 const statusEl = () => /** @type {HTMLElement} */ (document.querySelector('p[role="status"]'));
 const statusText = () => statusEl().textContent ?? '';
 const reads = (/** @type {string} */ name) => fetched.filter((u) => u === `./runs/${name}.json`).length;
-const timeSlider = () => /** @type {HTMLInputElement} */ (document.querySelector('input[type=range][aria-label="t"]'));
+const timeSlider = () => /** @type {HTMLInputElement} */ (document.querySelector('input[type=range]'));
 
 test('a failed open with no run loaded leaves none loaded: the pick shows none, and picking the same run again reads it again', async () => {
   page();
@@ -137,13 +137,13 @@ test('the transport is locked until a run is loaded: play, restart, the time and
   files.set('./runs/index.json', [{ name: 'a', label: 'A' }]);
   files.set('./runs/a.json', 'HTTP 500');
   const ctx = await start();
-  assert.equal(playBtn().disabled, true);
+  assert.equal(playBtn().getAttribute('aria-disabled'), 'true');
   assert.equal(playBtn().getAttribute('title'), 'No run is loaded');
   assert.equal(timeSlider().disabled, true);
   assert.equal(sel().disabled, false, 'the pick stays open to choose a run');
   files.set('./runs/a.json', RUN());
   await ctx.open('a');
-  assert.equal(playBtn().disabled, false);
+  assert.equal(playBtn().hasAttribute('aria-disabled'), false);
   assert.equal(playBtn().hasAttribute('title'), false);
   assert.equal(timeSlider().disabled, false);
 });

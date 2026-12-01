@@ -57,8 +57,9 @@ test('progressRow: a value above max throws, naming both; a string max is quoted
   assert.throws(() => row.show({ value: 1, max: /** @type {any} */ ('4'), text: 'x' }), /max must be a number above 0, got "4"/);
 });
 
-test('note: the root is role=status (a live line a reader hears)', () => {
-  assert.equal(note().root.getAttribute('role'), 'status');
+test('note: the root is role=status only when it opts in with live (a milestone a reader hears)', () => {
+  assert.equal(note().root.getAttribute('role'), null);
+  assert.equal(note(0, { live: true }).root.getAttribute('role'), 'status');
 });
 
 test('progressRow: value must be from 0 to max; a negative value throws, naming the value and max', () => {

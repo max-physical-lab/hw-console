@@ -5,6 +5,9 @@
 // is only clamped to [lo, hi]. Grid rounding of an exact half is away from zero (a binary tie, like 2.675, is decided by its exact
 // value, as toFixed decides it). A slider with overflow keeps a value beyond the track: quantize alone (the grid still applies).
 // Errors name the field, the value and a fix (errors.js).
+// Limits (round 9): the grid is built with toFixed, which keeps 100 decimals, so a step below 1e-100 cannot be represented; and a
+// step under about 8·EPS of the values' magnitude is below their own float grid (grid points round to the same float). Values from
+// 1e21 up are not printed (format.js).
 import { describe, fail } from './errors.js';
 
 /** @param {number} step decimals of a step: '0.01' -> 2, '5' -> 0, '1e-7' -> 7 */
@@ -52,11 +55,12 @@ export function quantize(x, lo, step) {
 /** @param {number} lo @param {number} hi @param {number | null | undefined} step */
 export function gridEnd(lo, hi, step) {
   if (step == null || !Number.isFinite(hi)) return hi;
+  // the snapped point (or the floor's): taken unless it is above hi by a whole tolerance (1e15 + 1 is 0.125 above 1e15 + 0.875, the
+  // step/8 gap, so the point under it; 0.3 is 9e-16 above 0.3 - 4·EPS, float error, so 0.3)
   const near = snapK(hi, lo, step);
-  if (near !== null) return at(lo, step, near);
-  const k = Math.floor((hi - anchorOf(lo)) / step);
+  const k = near ?? Math.floor((hi - anchorOf(lo)) / step);
   const top = at(lo, step, k);
-  return top > hi ? at(lo, step, k - 1) : top;
+  return top - hi >= tolOf(hi, step, k) ? at(lo, step, k - 1) : top;
 }
 
 // the one path: quantize, then clamp to [lo, the grid's top]

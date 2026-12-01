@@ -16,7 +16,7 @@
 // Locks and retitles: lock.js.
 import { el, checkAttrs, isNode, isPlain } from './dom.js';
 import { describe, fail } from './errors.js';
-import { checkReason, lockArg, lockNode, retitleNode } from './lock.js';
+import { checkReason, isLocked, lockArg, lockNode, retitleNode } from './lock.js';
 import { checkFn } from './value.js';
 
 /** @typedef {{ id: string, label: string | Node, title?: string, attrs?: Record<string, any>, refire?: boolean }} SegOption */
@@ -31,7 +31,7 @@ function checkOption(who, o, at, eg) {
   if (!isPlain(o)) throw fail(who, `${at} must be { id, label }, got ${describe(o)}`, eg);
   const { id, label, refire } = /** @type {SegOption} */ (o);
   if (typeof id !== 'string' || id === '') throw fail(who, `${at}.id must be a non-empty string, got ${describe(id)}`, eg);
-  if (!(typeof label === 'string' || isNode(label))) throw fail(who, `${at}.label must be a string or a node, got ${describe(label)}`, eg);
+  if (!((typeof label === 'string' && label !== '') || isNode(label))) throw fail(who, `${at}.label must be a string or a node, got ${describe(label)}`, eg);
   if (refire != null && typeof refire !== 'boolean') throw fail(who, `${at}.refire must be true or false, got ${describe(refire)}`, eg);
   checkAttrs(who, /** @type {SegOption} */ (o).attrs, 'onChange', `${at}.attrs`);
 }
@@ -95,7 +95,7 @@ export function seg({ options, groups, value = null, onChange = null, look = 'li
   for (const o of all) {
     const press = () => {
       const b = btns.get(o.id);
-      if (!b || b.disabled || (o.id === cur && !o.refire)) return;
+      if (!b || isLocked(b) || (o.id === cur && !o.refire)) return;
       cur = o.id;
       paint();
       onChange?.(o.id);
@@ -142,6 +142,10 @@ export function seg({ options, groups, value = null, onChange = null, look = 'li
       retitleNode(/** @type {HTMLButtonElement} */ (btns.get(id)), title, `${who}.retitle()`);
     },
     /** @param {string} id */
-    button: (id) => /** @type {HTMLButtonElement} */ (btns.get(id)),
+    button(id) {
+      const b = btns.get(id);
+      if (!b) throw fail(`${who}.button()`, `id must be one of the options (${ids.join(', ') || 'none'}), got ${describe(id)}`, 'pass one of those');
+      return /** @type {HTMLButtonElement} */ (b);
+    },
   };
 }

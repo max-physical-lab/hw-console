@@ -87,5 +87,5 @@ test('seg lock takes a function of the id or a reason; the function form is seg-
   g.lock((id) => (id === 'b' ? 'no' : null));
   assert.equal(g.button('b').title, 'no');
   g.lock(null);
-  assert.equal(g.button('b').disabled, false);
+  assert.equal(g.button('b').hasAttribute('aria-disabled'), false);
 });
