@@ -98,3 +98,8 @@ test('the dom listener rule is written down with its reason in the module header
   const head = readFileSync(new URL('../hwc/web/ui/dom.js', import.meta.url), 'utf8').split('\n').slice(0, 14).join('\n');
   assert.match(head, /inline handler/i);
 });
+
+test('store.set names the key when a BigInt nested inside the value makes JSON.stringify throw (the catch, not the top-level check)', () => {
+  assert.throws(() => store.set('probe-key', { n: BigInt(3) }), /store\.set\("probe-key"\): value must be JSON .*got .*; fix: /);
+  assert.equal(localStorage.getItem('probe-key'), null, 'nothing was written');
+});

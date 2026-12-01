@@ -41,7 +41,7 @@ export function meter({ label, tone = '' }) {
       if (t !== undefined) { checkTone(w, t); cur = t; }
       const finite = Number.isFinite(frac);
       const clamped = finite ? Math.min(1, Math.max(0, frac)) : 0;
-      const width = `${clamped * 100}%`;
+      const width = `${Math.round(clamped * 10000) / 100}%`; // hundredths of a percent: 0.07 is 7%, not 7.000000000000001%
       if (fill.style.width !== width) fill.style.width = width;
       const cls = ['fill', TONE_CLASS[cur]].filter(Boolean).join(' ');
       if (fill.className !== cls) fill.className = cls;

@@ -1,5 +1,6 @@
 // The button family: a button (the .btn family, or the topbar's pill: .opt), a toggle (a button that holds a state: toggle({ state: 'pressed' | 'checked' | 'expanded', controls, … }), i.e. aria-pressed,
-// aria-checked on a menuitemcheckbox, or aria-expanded on a disclosure), a row of buttons. The fields (select, checkbox, textField: fields.js) and the number box (number.js) and the slider
+// aria-checked on a menuitemcheckbox, or aria-expanded on a disclosure; state 'checked' is valid only inside a role=menu, so the page puts
+// that toggle in one: the kit cannot enforce it on a detached node), a row of buttons. The fields (select, checkbox, textField: fields.js) and the number box (number.js) and the slider
 // (slider.js) are re-exported here: one module for a page's controls.
 // The API shape (index.js): a simple builder is positional, label first (button, select, checkbox); button's third argument is its
 // options object; toggle takes one options object. Each control takes lock(why) (lock.js, exactly one argument) and retitle(title)

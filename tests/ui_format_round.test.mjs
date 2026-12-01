@@ -45,3 +45,20 @@ test('sig refuses a non-number value or a precision out of 1..100, naming the fu
   assert.throws(() => sig(/** @type {any} */ ('5'), 2), /sig\(\): v must be a number or null, got "5"; fix: /);
   assert.throws(() => sig(5, 0), /sig\(\): n must be an integer from 1 to 100, got 0; fix: /);
 });
+
+// round 12 (item 1): an edge the rounding creates. sig: a value that rounds up to 1e21 is the dash (no "1e+21" text); round: a value
+// that rounds to zero is +0, never -0 (Object.is tells them apart; assert.equal does too, but the check is explicit).
+test('sig: a value that rounds up to 1e21 is the dash, not an exponent (9.9e20 to one digit)', () => {
+  assert.equal(sig(9.9e20, 1), UNKNOWN);
+  assert.equal(sig(-9.9e20, 1), UNKNOWN);
+  assert.equal(sig(9.9e20, 22), '990000000000000000000.0', 'below 1e21 at 22 digits it is written in full, to 22 digits');
+  assert.equal(sig(9.9e20, 2), '990000000000000000000', 'two digits: 9.9e20 is below 1e21, written in full');
+});
+
+test('round: a value that rounds to zero is +0 (no -0), from either sign', () => {
+  assert.ok(Object.is(round(-0.0001, 2), 0), 'round(-0.0001, 2) is +0');
+  assert.ok(Object.is(round(-0.4, 0), 0));
+  assert.ok(Object.is(round(0.0001, 2), 0));
+  assert.ok(Object.is(round(-0, 3), 0), 'a -0 input is +0 too');
+  assert.equal(round(-0.0149, 2), -0.01, 'a value that keeps a digit keeps its sign');
+});

@@ -83,9 +83,26 @@ export function ownAttrs(attrs, own) {
 }
 
 // The SVG namespace, once. svgFrom(markup): an icon's markup (a string) as an SVG node of this document. Parsed as XML
-// (DOMParser, image/svg+xml); an svg root with no xmlns gets the namespace. A parse error, a root that is not <svg>, or a markup that
-// is not a string fails through fail(); the node is imported, so it is this document's.
+// (DOMParser, image/svg+xml); an svg root with no xmlns gets the SVG namespace (an xmlns of another namespace is refused: the root
+// must be <svg> in http://www.w3.org/2000/svg). A parse error, a root that is not <svg>, a markup that is not a string, and unsafe
+// content fail through fail(), naming the element or attribute. Unsafe content (an icon is shapes, paths and text, nothing else):
+// an on* attribute (an event handler), a javascript: URL in any href (xlink:href too, whitespace and control characters
+// ignored), a <script> element, a <foreignObject> element (HTML inside an icon). The node is imported, so it is this document's.
 const SVG_NS = 'http://www.w3.org/2000/svg';
+const UNSAFE_FIX = 'remove it: an icon is shapes, paths and text only';
+/** @param {string} who @param {Element} root */
+function refuseUnsafe(who, root) {
+  for (const e of [root, ...root.getElementsByTagName('*')]) {
+    const name = e.localName;
+    if (name === 'script' || name === 'foreignObject') throw fail(who, `element <${name}> is not allowed in an icon`, UNSAFE_FIX);
+    for (const a of e.attributes) {
+      if (/^on/i.test(a.name)) throw fail(who, `attribute ${a.name} on <${name}> is an event handler, not allowed in an icon`, UNSAFE_FIX);
+      if (a.localName === 'href' && a.value.replace(/[\u0000-\u0020]/g, '').toLowerCase().startsWith('javascript:')) {
+        throw fail(who, `attribute ${a.name} on <${name}> is a javascript: URL, not allowed in an icon`, UNSAFE_FIX);
+      }
+    }
+  }
+}
 /** @param {string} markup @returns {SVGSVGElement} */
 export function svgFrom(markup) {
   const who = 'svgFrom()';
@@ -101,9 +118,11 @@ export function svgFrom(markup) {
   if (broken || !root) {
     throw fail(who, `markup must be well-formed SVG (${(broken?.textContent ?? 'no root element').trim().split('\n')[0]})`, eg);
   }
-  if (root.localName !== 'svg' || root.namespaceURI !== SVG_NS) {
-    throw fail(who, `root must be <svg>, got <${root.localName}>`, eg);
+  if (root.localName !== 'svg') throw fail(who, `root must be <svg>, got <${root.localName}>`, eg);
+  if (root.namespaceURI !== SVG_NS) {
+    throw fail(who, `root must be <svg> in ${SVG_NS}, got <svg> in ${root.namespaceURI}`, eg);
   }
+  refuseUnsafe(who, root);
   return /** @type {SVGSVGElement} */ (/** @type {unknown} */ (document.importNode(root, true)));
 }
 

@@ -34,6 +34,9 @@ export function labelOf(who, label) {
 // the visible caption of a field: a span with the text, or none when the label is hidden
 /** @param {Label} lab */
 export const captionOf = (lab) => (lab.hidden ? null : el('span', {}, lab.text));
+// the caption cell of a select: a hidden label keeps an empty aria-hidden span, so the select sits in the second column of
+// .field (space-between) as it does with a visible label (slider.js keeps its cell the same way)
+const cellOf = (/** @type {Label} */ lab) => (lab.hidden ? el('span', { 'aria-hidden': 'true' }) : el('span', {}, lab.text));
 
 // a pair of an option: [value, text], the value a string or a number, the text a string
 /** @param {unknown} p */
@@ -90,7 +93,7 @@ export function select(label, list, value = null, onChange = null, opts = null) 
   };
   choose(value, who);
   return {
-    root: el('label', { class: 'field' }, captionOf(lab), s),
+    root: el('label', { class: 'field' }, cellOf(lab), s),
     get: () => (s.selectedIndex < 0 ? null : /** @type {string | number} */ (items.get(s.value))),
     /** @param {string | number | null} v */
     set: (v) => choose(v, `${who}.set()`),

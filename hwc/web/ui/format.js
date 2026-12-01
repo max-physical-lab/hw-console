@@ -99,7 +99,8 @@ export function round(v, d) {
   if (typeof v !== 'number') throw fail('round()', `v must be a number, got ${describe(v)}`, 'round(Number(s), 2)');
   checkDigits('round()', 'd', d, 'round(v, 2)');
   if (!Number.isFinite(v)) return v;
-  return Number(v.toFixed(d));
+  const r = Number(v.toFixed(d));
+  return r === 0 ? 0 : r; // -0.0001 to 2 decimals is -0: a value that rounds to zero carries no sign, here too
 }
 
 // sig(v, n): v to n significant digits (an integer from 1 to 100), as a STRING with the kit's rules: the true minus; the dash (UNKNOWN)
@@ -112,7 +113,9 @@ export function sig(v, n) {
   if (!Number.isInteger(n) || n < 1 || n > 100) throw fail('sig()', `n must be an integer from 1 to 100, got ${describe(n)}`, 'sig(v, 3)');
   if (unknown(v)) return UNKNOWN;
   const p = /** @type {number} */ (v).toPrecision(n);
+  const x = Number(p); // the rounded value: 9.9e20 to one digit is 1e21, which is the dash, not a number
+  if (Math.abs(x) >= 1e21) return UNKNOWN;
   if (!p.includes('e')) return trueminus(p);
-  const x = Number(p); // an exponent from toPrecision: large values (|v| >= 10^n) are written in full, tiny ones keep the form
+  // an exponent from toPrecision: large values (|v| >= 10^n) are written in full, tiny ones keep the form
   return Math.abs(x) >= 1e-6 ? trueminus(x.toFixed(0)) : trueminus(p);
 }

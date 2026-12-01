@@ -144,7 +144,10 @@ export async function startReplay({ boot: bootWith = hwcBoot, ui = defaultUi, ru
   ready(ctx);
 
   // no run is loaded: the player holds none, the pick shows none (so picking the same run again is a change), the transport is locked
-  const drop = () => { player.unload(); run = null; shown = ''; pick.set(null); lockTransport(NO_RUN); sync(); };
+  const drop = () => {
+    try { player.unload(); } catch (e) { fail(`unloading the run failed: ${/** @type {Error} */ (e).message}`); } // reported; the rest still follows
+    run = null; shown = ''; pick.set(null); lockTransport(NO_RUN); sync();
+  };
 
   // a refusal or a failure says its reason; the ?run= notice (the first run only) stays in front of it
   const bad = (/** @type {string} */ text) => status.set(notice ? `${notice} · ${text}` : text, 'bad');

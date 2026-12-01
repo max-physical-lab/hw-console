@@ -1,5 +1,6 @@
 // Round 11's headers (item 10): every builder's header names the options it takes, as implemented. A cheap tripwire beside the
 // behaviour tests: each name below must appear in the header of the file that owns it, so a new option cannot ship undocumented.
+// It is a tripwire, not a behaviour test: a green run proves the names are in the headers, not that the options work (the behaviour tests do).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';

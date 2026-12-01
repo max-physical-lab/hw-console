@@ -16,6 +16,7 @@ globalThis.getComputedStyle = /** @type {any} */ ((el) => win.getComputedStyle(e
 globalThis.location = /** @type {any} */ (new URL('http://localhost/replay.html'));
 globalThis.history = /** @type {any} */ ({ replaceState() {} });
 const { startReplay } = await import('../hwc/web/replay/page.js');
+const { spanOf } = await import('../hwc/web/replay/time.js');
 const ui = await import('../hwc/web/ui/index.js');
 
 const ROBOT = { id: 'r', joints: [{ name: 'j' }], scenes: { default: {} }, kin: { base: { kind: 'fixed' } } };
@@ -71,4 +72,64 @@ test('a rollback that throws too does not escape open(): the failure is reported
   assert.equal(rejected, null, 'open() resolves; a rollback that throws is reported, not thrown');
   assert.equal(sel().value, 'a', 'the pick shows the run still playing');
   assert.match(statusText(), /cannot be opened: viewer refused the run/);
+});
+
+// round 12 (item 7): the pick, the transport and the time follow a failed open, and each step of the rollback reports its own failure.
+const sysText = () => document.getElementById('sys-status')?.textContent ?? '';
+
+test('a failed open puts the pick back to the run still playing, though the pick was moved to the failing run first', async () => {
+  page();
+  files.set('./runs/index.json', [{ name: 'a', label: 'A' }, { name: 'b', label: 'B' }]);
+  files.set('./runs/a.json', RUN());
+  files.set('./runs/b.json', RUN({ t: [0, 5] }));
+  const ctx = await start();
+  const player = /** @type {any} */ (ctx.player);
+  player.play(); // a is playing: the transport reads Pause
+  const load = player.load;
+  let calls = 0;
+  player.load = (/** @type {any} */ r) => { if (calls++ === 0) throw new Error('viewer refused the run'); return load.call(player, r); };
+  sel().value = 'b'; // the pick is on b when its open fails
+  assert.equal(sel().value, 'b');
+  await ctx.open('b');
+  player.load = load;
+  assert.equal(sel().value, 'a', 'the pick is back on the run still playing');
+  assert.equal(playBtn().textContent, 'Pause', 'the transport label follows the restored run: it plays');
+  assert.match(statusText(), /b cannot be opened: viewer refused the run/);
+});
+
+test('an onLoad that throws while the previous run is restored is reported; the time, the pick and the transport still follow', async () => {
+  page();
+  files.set('./runs/index.json', [{ name: 'a', label: 'A' }, { name: 'b', label: 'B' }]);
+  const a = RUN(), b = RUN({ t: [0, 5] });
+  files.set('./runs/a.json', a);
+  files.set('./runs/b.json', b);
+  let restoring = false;
+  // onLoad refuses the restore of a (its end at 1); the first open and the new run's onLoad pass
+  const ctx = await start({ onLoad: (/** @type {any} */ run) => { if (restoring && run.t[1] === 1) throw new Error('consumer restore refused'); return undefined; } });
+  const player = /** @type {any} */ (ctx.player);
+  const load = player.load;
+  let calls = 0;
+  player.load = (/** @type {any} */ r) => { if (calls++ === 0) throw new Error('viewer refused the run'); return load.call(player, r); };
+  restoring = true;
+  await ctx.open('b'); // resolves: the restore's failure is reported, not thrown
+  player.load = load;
+  assert.match(sysText(), /a: restoring its state failed: consumer restore refused/, 'the restore failure is reported');
+  assert.equal(timeSlider().max, String(spanOf(a)[1]), 'the time follows the restored run (its span end, not b\'s)');
+  assert.equal(sel().value, 'a', 'the pick follows the restored run');
+  assert.equal(playBtn().textContent, 'Play', 'the transport follows the restored run (not playing before the open)');
+});
+
+test('a failed first open whose player.unload throws: the failure is reported, the pick shows none, the transport stays locked', async () => {
+  page();
+  files.set('./runs/index.json', [{ name: 'a', label: 'A' }]);
+  files.set('./runs/a.json', RUN());
+  await start({
+    ready: (/** @type {any} */ c) => {
+      c.player.load = () => { throw new Error('viewer refused the run'); };
+      c.player.unload = () => { throw new Error('unload broke'); };
+    },
+  });
+  assert.equal(sel().selectedIndex, -1, 'no run is shown');
+  assert.match(sysText(), /unloading the run failed: unload broke/, 'the unload failure is reported through the page\'s failure line');
+  assert.equal(playBtn().getAttribute('aria-disabled'), 'true', 'the transport stays locked: no run is loaded');
 });

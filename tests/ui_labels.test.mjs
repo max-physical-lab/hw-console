@@ -32,7 +32,9 @@ test('slider: a hidden label leaves no <label>; the range and its box are aria-l
 
 test('select and checkbox: a hidden label is aria-labelled on the control and leaves no text', () => {
   const s = kit.select(HIDDEN, [['a', 'Alpha']], 'a');
-  assert.equal(s.root.querySelector('span'), null);
+  const cell = s.root.querySelector('span'); // an empty aria-hidden cell: the select keeps the second column (round 12, item 9)
+  assert.equal(cell?.getAttribute('aria-hidden'), 'true');
+  assert.equal(cell?.textContent, '');
   assert.equal(s.root.querySelector('select')?.getAttribute('aria-label'), 'Speed');
   const c = kit.checkbox(HIDDEN, true);
   assert.equal(c.root.textContent, '');

@@ -24,7 +24,9 @@
 .win .mini { font-variant-numeric: tabular-nums; }
 .win.panel .mini { color: var(--panel-ink); } .win.card .mini { color: var(--ink); }
 
-/* the lights: − smaller, + larger; 22px buttons (a hit area over --hit), the glyph always shown, dimmed where the size cannot step */
+/* the lights: − smaller, + larger; 22px buttons (a hit area over --hit), the glyph always shown. A light has no locked look of its own:
+   the shared aria-disabled rule (components.css) lists .btn, .seg button, .seg-b and .opt, not .lights button, so a light locked with
+   aria-disabled is not dimmed by it. */
 .lights { display: flex; gap: var(--space-1); flex: none; margin: -1px 0; }
 .lights button { width: 22px; height: 22px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; flex: none;
   font: var(--weight-strong) var(--text-ui-s)/22px var(--font-mono); color: var(--ink-muted); background: var(--soft);
