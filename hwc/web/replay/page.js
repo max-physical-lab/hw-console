@@ -176,11 +176,10 @@ export async function startReplay({ boot: bootWith = hwcBoot, ui = defaultUi, ru
     // one playing rule: a run that plays keeps playing across a switch (the new one plays after it is accepted). A failure at any
     // step puts back what was there: the run, its time and its state
     const prev = { run, name: shown, at: player.now(), wasPlaying: player.playing() };
-    let loaded = false, accepted = false, loadRan = false;
+    let loaded = false, accepted = false;
     try {
       const next = got.run;
-      loadRan = true; // set before onLoad runs: a partial onLoad is put back by the rollback too
-      const more = onLoad(next, ctx); // before the run is accepted (see the header)
+      const more = onLoad(next, ctx); // before the run is accepted (see the header); a partial onLoad is put back by the rollback too
       time.span(...spanOf(next));
       run = next;
       shown = name;
@@ -199,9 +198,9 @@ export async function startReplay({ boot: bootWith = hwcBoot, ui = defaultUi, ru
       fail(`${name}: ${/** @type {Error} */ (e).message}`);
       bad(`${name} cannot be opened: ${/** @type {Error} */ (e).message}`);
       if (prev.run) {
-        if (loadRan) { // the consumer's state matches the run still playing; a restore that throws is reported, the rest still follows
-          try { onLoad(prev.run, ctx); } catch (e2) { fail(`${prev.name}: restoring its state failed: ${/** @type {Error} */ (e2).message}`); }
-        }
+        // the consumer's state goes back to the run still playing (onLoad ran for the new one: the try is above); a restore that throws is
+        // reported, the rest still follows
+        try { onLoad(prev.run, ctx); } catch (e2) { fail(`${prev.name}: restoring its state failed: ${/** @type {Error} */ (e2).message}`); }
         try { // a rollback that throws is reported; the pick and the play button are put right in finally, whatever happened
           time.span(...spanOf(prev.run));
           if (loaded) { player.load(prev.run); player.seek(prev.at); if (prev.wasPlaying) player.play(); }

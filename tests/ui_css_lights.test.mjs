@@ -68,3 +68,16 @@ test('the panel lights hover is the one hover rule of a panel light: its selecto
   const light = /** @type {Element} */ (document.querySelector('.lights .btn'));
   assert.ok(light.matches('.win.panel .lights button'), 'the panel light rule matches a light with class btn');
 });
+
+// round 13 (item 5): a light locked with aria-disabled (the kit's lock) dims at the shared locked opacity, with the default cursor; the
+// shared aria-disabled rule does not list a light, so desk.css carries it.
+test('a light locked with aria-disabled dims at --disabled-opacity with the default cursor (desk.css), and matches the rule', () => {
+  const desk = css('desk.css');
+  const rule = desk.match(/\.lights button\[aria-disabled="true"\] \{([^}]*)\}/);
+  assert.ok(rule, 'the locked light rule exists');
+  assert.match(rule[1], /opacity: var\(--disabled-opacity\)/, 'the shared locked opacity');
+  assert.match(rule[1], /cursor: default/, 'the default cursor, not the pointer');
+  assert.match(css('components.css'), /opacity: var\(--disabled-opacity\)/, 'the shared opacity token the rule reuses');
+  document.body.innerHTML = '<div class="lights"><button aria-disabled="true">−</button></div>';
+  assert.equal(/** @type {Element} */ (document.querySelector('.lights button')).matches('.lights button[aria-disabled="true"]'), true);
+});

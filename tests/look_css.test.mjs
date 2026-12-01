@@ -77,3 +77,8 @@ test('a slider output stays on one line: .line clips and never wraps, min-width 
   assert.match(components, /\.line, \.meter \.val \{[^}]*min-width: 0;[^}]*\}/);
   assert.doesNotMatch(components, /\.row output \{/);
 });
+// round 13 (item 6): the aria-expanded lighting is written down once, in one line, as a deliberate kit-wide look.
+test('the aria-expanded lighting is one comment line in components.css, a deliberate kit-wide look', () => {
+  assert.match(components, /\/\* the on state \(a choice, a pressed toggle; \.on and aria-pressed together\): aria-expanded="true" lights too, a deliberate kit-wide look\. \*\//);
+  assert.equal(components.split('\n').filter((l) => l.includes('deliberate kit-wide look')).length, 1, 'one line, not a paragraph');
+});

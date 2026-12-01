@@ -8,8 +8,9 @@
 // Signs: num keeps the ASCII hyphen-minus (fixed-width readouts; existing consumers rely on it); signed, int and length use the
 // true minus (U+2212). A value is a number or null/undefined (the dash); anything else throws, naming the function, the field and
 // a fix. Decimals (d, digits) are an integer from 0 to 20; num's width (w) is a non-negative integer. show(x, digits): a non-finite number is the dash, with or without digits, as num is.
-// Supported magnitude: |v| below 1e21 (num, signed, int, length print it in full, no exponent); from 1e21 up the value is the dash (the
-// width is kept by num). show() passes a host's text through as it is, so it does not apply this rule.
+// Supported magnitude: |v| below 1e21 for num, signed, int and length, which print it in full with no exponent (their widths hold it);
+// from 1e21 up they show the dash (num keeps its width). sig is the one place an exponent appears: a magnitude of 1e21 and up is
+// written as toExponential ('1.5e+21'), and so is a magnitude below 1e-6 ('1.5e-7'). show() passes a host's text through as it is.
 import { describe, fail } from './errors.js';
 
 export const UNKNOWN = '–';
@@ -104,17 +105,19 @@ export function round(v, d) {
 }
 
 // sig(v, n): v to n significant digits (an integer from 1 to 100), as a STRING with the kit's rules: the true minus; the dash (UNKNOWN)
-// for a non-finite value and for 1e21 and up (as num). From 1e-6 up there is no exponent: a value of 10^n and up is written in full
+// for a non-finite value only. A rounded magnitude of 1e21 and up takes the exponent (toExponential: sig(1.5e21, 2) is '1.5e+21',
+// sig(9.9e20, 1) is '1e+21'); that is the file's one exponent for a large value, num and its kin still show the dash there. From 1e-6
+// up to 1e21 there is no exponent: a value of 10^n and up is written in full
 // (sig(12345, 3) is '12300'). Below 1e-6 it keeps toPrecision's exponent form (sig(1.5e-7, 2) is '1.5e-7'), a value that small having
 // no fixed-width reading. v is a number or null/undefined (the dash); anything else throws.
 /** @param {number | null | undefined} v @param {number} n @returns {string} */
 export function sig(v, n) {
   checkV('sig()', 'v', v, 'sig(Number(s), 3)');
   if (!Number.isInteger(n) || n < 1 || n > 100) throw fail('sig()', `n must be an integer from 1 to 100, got ${describe(n)}`, 'sig(v, 3)');
-  if (unknown(v)) return UNKNOWN;
-  const p = /** @type {number} */ (v).toPrecision(n);
-  const x = Number(p); // the rounded value: 9.9e20 to one digit is 1e21, which is the dash, not a number
-  if (Math.abs(x) >= 1e21) return UNKNOWN;
+  if (v == null || !Number.isFinite(v)) return UNKNOWN;
+  const p = v.toPrecision(n);
+  const x = Number(p); // the rounded value picks the form: 9.9e20 to one digit is 1e21, so it takes the exponent too
+  if (Math.abs(x) >= 1e21) return trueminus(v.toExponential(n - 1)); // the one place a magnitude of 1e21 and up is written: 1.5e+21
   if (!p.includes('e')) return trueminus(p);
   // an exponent from toPrecision: large values (|v| >= 10^n) are written in full, tiny ones keep the form
   return Math.abs(x) >= 1e-6 ? trueminus(x.toFixed(0)) : trueminus(p);

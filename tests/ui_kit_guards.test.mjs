@@ -95,7 +95,7 @@ test('seg.button(id) with an id that is no option throws, naming the id', () => 
 });
 
 test('the dom listener rule is written down with its reason in the module header', () => {
-  const head = readFileSync(new URL('../hwc/web/ui/dom.js', import.meta.url), 'utf8').split('\n').slice(0, 14).join('\n');
+  const head = readFileSync(new URL('../hwc/web/ui/dom.js', import.meta.url), 'utf8').split('\n').slice(0, 18).join('\n'); // the header names svgFrom's allowlist too, so the listener rule sits lower
   assert.match(head, /inline handler/i);
 });
 

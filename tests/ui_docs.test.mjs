@@ -24,7 +24,7 @@ test('index.js header: the error format is the one errors.js states', () => {
 });
 
 test('lock.js header: the two ways to lock (aria-disabled buttons with a reason node, native disabled inputs) are written down', () => {
-  const h = head('lock.js', 24);
+  const h = head('lock.js', 26);
   assert.match(h, /aria-disabled/);
   assert.match(h, /aria-describedby/);
   assert.match(h, /native disabled/);

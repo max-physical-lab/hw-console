@@ -6,7 +6,7 @@ import { Window } from 'happy-dom';
 
 const win = new Window();
 Object.assign(globalThis, { window: win, document: win.document });
-const { lockNode, retitleNode } = await import('../hwc/web/ui/lock.js');
+const { lockNode, retitleNode, lockStats } = await import('../hwc/web/ui/lock.js');
 const { button, select, checkbox, numberField } = await import('../hwc/web/ui/controls.js');
 const { seg } = await import('../hwc/web/ui/seg.js');
 const { put } = await import('../hwc/web/ui/dom.js');
@@ -146,7 +146,7 @@ test('unlock removes the control\'s reason node: no orphan from it stays in the 
   b.remove();
 });
 
-test('a control removed while locked loses its reason node on the next new reason of any control', () => {
+test('a control removed while locked loses its reason node at a sweep (a new reason past the threshold)', () => {
   const gone = button('Gone', () => {});
   document.body.append(gone);
   lockNode(gone, 'busy');
@@ -154,8 +154,12 @@ test('a control removed while locked loses its reason node on the next new reaso
   assert.ok(reasonsBox()?.contains(document.getElementById(id)), 'the reason node is in the container while the control is connected');
   gone.remove();
   const other = button('Other', () => {});
+  const before = lockStats().sweeps;
+  const fillers = [];
+  while (lockStats().sweeps === before) { const f = button('F', () => {}); document.body.append(f); lockNode(f, 'filler'); fillers.push(f); }
   lockNode(other, 'waiting');
-  assert.ok(!document.getElementById(id), 'the detached control\'s node is dropped by a later new reason');
+  assert.ok(!document.getElementById(id), 'the detached control\'s node is dropped by the sweep');
+  for (const f of fillers) { lockNode(f, false); f.remove(); }
   document.body.append(gone);
   lockNode(gone, 'busy again');
   assert.equal(reasonOf(gone)?.textContent, 'busy again', 'a control put back gets its node on its next paint');

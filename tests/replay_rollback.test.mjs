@@ -133,3 +133,22 @@ test('a failed first open whose player.unload throws: the failure is reported, t
   assert.match(sysText(), /unloading the run failed: unload broke/, 'the unload failure is reported through the page\'s failure line');
   assert.equal(playBtn().getAttribute('aria-disabled'), 'true', 'the transport stays locked: no run is loaded');
 });
+
+// round 13 (item 4): the rollback puts the player back at the time the run still playing was at (load alone starts at 0).
+test('a failed open puts the player back at the time of the run still playing, not at the start of its reload', async () => {
+  page();
+  files.set('./runs/index.json', [{ name: 'a', label: 'A' }, { name: 'b', label: 'B' }]);
+  files.set('./runs/a.json', RUN({ t: [0, 5] }));
+  files.set('./runs/b.json', RUN({ t: [0, 5] }));
+  const ctx = await start();
+  const player = /** @type {any} */ (ctx.player);
+  player.seek(2.5);
+  assert.equal(player.now(), 2.5, 'a is at 2.5 s before the failing open');
+  const load = player.load;
+  let calls = 0;
+  player.load = (/** @type {any} */ r) => { if (calls++ === 0) throw new Error('viewer refused the run'); return load.call(player, r); };
+  await ctx.open('b');
+  player.load = load;
+  assert.equal(player.now(), 2.5, 'the rollback seeks back to 2.5 s: the run still playing is where it was');
+  assert.equal(sel().value, 'a', 'the pick shows the run still playing');
+});

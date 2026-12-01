@@ -2,7 +2,10 @@
 // (a GET with fetch). The DOM part holds the builders el (an element) and svg (an SVG element), one attribute rule for both (a
 // null, undefined or false value is left off; an on<letter> key is a listener, a function or null, anything else throws),
 // checkAttrs (the attrs a control takes), ownAttrs (a control's own keys win over the page's attrs), isPlain and isNode (the checks the
-// kit shares), and put (a text write that skips no-op churn). svgFrom(markup) is the one path from an icon's markup to an SVG node.
+// kit shares), and put (a text write that skips no-op churn). svgFrom(markup) is the one path from an icon's markup to an SVG node:
+// it allows only the elements svg, g, defs, symbol, title, desc, path, rect, circle, ellipse, line, polyline, polygon, text, tspan,
+// linearGradient, radialGradient, stop, clipPath, mask and use (a use only with an href of "#id"); no on* attribute and no javascript:
+// or data: URL value on any attribute.
 import { describe, fail } from './errors.js';
 
 /** @typedef {Record<string, any>} Attrs */
@@ -84,21 +87,40 @@ export function ownAttrs(attrs, own) {
 
 // The SVG namespace, once. svgFrom(markup): an icon's markup (a string) as an SVG node of this document. Parsed as XML
 // (DOMParser, image/svg+xml); an svg root with no xmlns gets the SVG namespace (an xmlns of another namespace is refused: the root
-// must be <svg> in http://www.w3.org/2000/svg). A parse error, a root that is not <svg>, a markup that is not a string, and unsafe
-// content fail through fail(), naming the element or attribute. Unsafe content (an icon is shapes, paths and text, nothing else):
-// an on* attribute (an event handler), a javascript: URL in any href (xlink:href too, whitespace and control characters
-// ignored), a <script> element, a <foreignObject> element (HTML inside an icon). The node is imported, so it is this document's.
+// must be <svg> in http://www.w3.org/2000/svg). A parse error, a root that is not <svg>, a markup that is not a string, and anything
+// the allowlist refuses fail through fail(), naming the element or attribute. The node is imported, so it is this document's.
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const UNSAFE_FIX = 'remove it: an icon is shapes, paths and text only';
+// svgFrom's element allowlist: the only elements an icon may carry. Anything else (script, style, the animations, set, foreignObject,
+// image, a, iframe, ...) is refused by name. Names are case-sensitive, as SVG is; a case variant is refused with the right spelling.
+const ALLOWED = new Set(['svg', 'g', 'defs', 'symbol', 'title', 'desc', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon',
+  'text', 'tspan', 'linearGradient', 'radialGradient', 'stop', 'clipPath', 'mask', 'use']);
+const CANON = new Map([...ALLOWED].map((n) => [n.toLowerCase(), n]));
+const UNSAFE_FIX = 'an icon is shapes, paths and text only: remove it';
+// the value as a URL scheme is read: whitespace and control characters dropped, lower-cased
+/** @param {string} v */
+const urlForm = (v) => v.replace(/[\u0000- ]/g, '').toLowerCase();
 /** @param {string} who @param {Element} root */
 function refuseUnsafe(who, root) {
   for (const e of [root, ...root.getElementsByTagName('*')]) {
     const name = e.localName;
-    if (name === 'script' || name === 'foreignObject') throw fail(who, `element <${name}> is not allowed in an icon`, UNSAFE_FIX);
+    if (e.namespaceURI !== SVG_NS) throw fail(who, `element <${name}> is in ${e.namespaceURI}, not the SVG namespace`, UNSAFE_FIX);
+    if (!ALLOWED.has(name)) {
+      const canon = CANON.get(name.toLowerCase());
+      if (canon) throw fail(who, `element <${name}> is a case variant of <${canon}>: SVG element names are case-sensitive`, `write <${canon}>`);
+      throw fail(who, `element <${name}> is not allowed in an icon`, UNSAFE_FIX);
+    }
     for (const a of e.attributes) {
       if (/^on/i.test(a.name)) throw fail(who, `attribute ${a.name} on <${name}> is an event handler, not allowed in an icon`, UNSAFE_FIX);
-      if (a.localName === 'href' && a.value.replace(/[\u0000-\u0020]/g, '').toLowerCase().startsWith('javascript:')) {
-        throw fail(who, `attribute ${a.name} on <${name}> is a javascript: URL, not allowed in an icon`, UNSAFE_FIX);
+      const v = urlForm(a.value);
+      if (v.startsWith('javascript:') || v.startsWith('data:')) {
+        throw fail(who, `attribute ${a.name} on <${name}> is a ${v.startsWith('data:') ? 'data' : 'javascript'}: URL, not allowed in an icon`, UNSAFE_FIX);
+      }
+    }
+    if (name === 'use') { // a use points inside the icon only: href (or xlink:href) is a fragment
+      const href = [...e.attributes].find((a) => a.localName === 'href')?.value;
+      if (href === undefined || !href.startsWith('#')) {
+        throw fail(who, `<use> must point inside the icon: href must be "#id", got ${href === undefined ? 'no href' : describe(href)}`,
+          'e.g. <use href="#dot"/> with an element id="dot" in the same icon');
       }
     }
   }

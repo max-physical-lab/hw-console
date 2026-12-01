@@ -12,85 +12,81 @@
 // Two ways to lock, split by control (the a11y decision):
 // - a button (.btn, .opt, a seg option, a toggle) is aria-disabled="true", not disabled: it stays focusable, its click is swallowed
 //   (clickGuard: the one guard of button(), seg options and toggles, so a keyboard press, which is a click, does nothing either).
-//   Its reason is aria-describedby, naming a node in one hidden container (<div class="sr-only" data-kit="reasons">, on the body,
-//   made at the first reason). The reason is outside the control, so the control's text is its label and put() or textContent never
-//   removes the reason. The page's own aria-describedby ids stay first in the list: every paint re-reads them from the attribute, so
-//   a value the page sets while locked is kept on unlock. Unlock removes the control's node. A control removed from the page while it holds a
-//   reason node loses that node at the next new reason of any control: a MutationObserver on the body records the removals (connect
-//   tracking), and the sweep reads only those, never the box (and not on a repeat lock). A control put back before the sweep keeps its node;
-//   a control never connected keeps its node until it is put in the page. A control put back gets its node again on its next paint.
+//   Its reason is aria-describedby, naming a node in one hidden container (<div class="sr-only" data-kit="reasons">, made lazily at the
+//   first reason on document.body, or on the root element before there is a body; with neither, the reason waits for one). The reason
+//   is outside the control, so the control's text is its label and put() or textContent never removes the reason. The page's own
+//   aria-describedby ids stay first in the list: every paint re-reads them from the attribute, so a value the page sets while locked
+//   is kept on unlock. Unlock removes the control's node.
+//   Reason nodes are held in a registry (one entry per node, its control held through a WeakRef). It is swept when a new reason node
+//   finds more entries than the threshold (64, then twice what survived the last sweep): a sweep drops the nodes of controls that are
+//   unreferenced, and of controls that were connected once and are detached now. A control never connected keeps its node until it is
+//   put in the page or is unreferenced. A control put back gets its node again on its next paint. No observers: the module reads no
+//   window, defaultView or MutationObserver.
 // - an input, select or checkbox is native disabled (the browser's own locked state, out of the tab order). Its reason is its
 //   title only: a disabled control is not reachable by keyboard, so a reason the user must read is a visible line (the page's job).
 import { el } from './dom.js';
 import { describe, fail } from './errors.js';
 
 /** @typedef {HTMLButtonElement | HTMLInputElement | HTMLSelectElement} Lockable */
-/** @typedef {{ own: string | null, locked: boolean, why: string | null, hint: HTMLElement | null }} LockState */
+/** @typedef {{ ref: WeakRef<Lockable>, hint: HTMLElement, seen: boolean }} Entry */
+/** @typedef {{ own: string | null, locked: boolean, why: string | null, reasonId: string | null, hint: HTMLElement | null, entry: Entry | null }} LockState */
 /** @type {WeakMap<Lockable, LockState>} */
 const states = new WeakMap();
-/** controls that held a reason node and were removed from the page since the last sweep: the sweep's whole list */
-/** @type {Set<Lockable>} */
-const detached = new Set();
+/** every reason node held and not released: the registry the sweep walks (one entry per node) @type {Set<Entry>} */
+const entries = new Set();
+const SWEEP_MIN = 64;
+let threshold = SWEEP_MIN; // a new reason node past this many entries runs a sweep first
+let sweeps = 0; // sweeps run, for lockStats
 let hintSeq = 0; // the ids of the reason nodes
 /** @type {HTMLElement | null} */
-let box = null; // the hidden container of the reason nodes (on the global document: one page, one document)
-/** @type {MutationObserver | null} records the removals from the body: the connect tracking the sweep reads */
-let observer = null;
+let box = null; // the hidden container of the reason nodes (the global document: one page, one document)
 
-/** the controls in a removed subtree (the node itself, or its descendants) that hold a reason node in the box */
-/** @param {Node} n @returns {Lockable[]} */
-function heldIn(n) {
-  if (n.nodeType !== 1) return []; // an element (a text node holds no control)
-  const el1 = /** @type {Element} */ (n);
-  const nodes = [el1, ...el1.querySelectorAll('button, input, select')];
-  return /** @type {Lockable[]} */ (nodes.filter((e) => states.get(/** @type {Lockable} */ (e))?.hint?.isConnected));
-}
-
-/** the removals of a batch of mutation records: each control that held a reason goes on the detached list */
-/** @param {MutationRecord[]} records */
-function note(records) {
-  for (const r of records) for (const n of r.removedNodes) for (const e of heldIn(n)) detached.add(e);
-}
-
-/** the container, made at the first reason and again when the body took it out; the first one starts the connect tracking */
+/** the container, made lazily; a box still in the page is kept, a box the body took out is replaced. Null with neither a body nor a root. */
 function reasonBox() {
-  if (!observer) {
-    // the document's own window class: a test's window carries its own (the browser's is the global one)
-    observer = new (/** @type {any} */ (document.defaultView).MutationObserver)(note);
-    observer.observe(document.body, { childList: true, subtree: true });
-  }
-  if (!box || !box.isConnected) {
-    box = el('div', { class: 'sr-only', 'aria-hidden': 'true', 'data-kit': 'reasons' });
-    document.body.append(box);
-  }
+  if (box?.isConnected) return box;
+  const host = document.body ?? document.documentElement;
+  if (!host) return null;
+  box = el('div', { class: 'sr-only', 'aria-hidden': 'true', 'data-kit': 'reasons' });
+  host.append(box);
   return box;
 }
 
-/** drops the reason nodes of the detached controls that are still detached; a control that is back in the page keeps its node. The
- *  list is the removals since the last sweep (the observer's pending records are read first), so a lock costs no scan of the box.
- *  Called only when a control makes a new reason node (paint), not on every lock. */
+/** drops a control's reason node and its registry entry: the control makes a new node at its next reason (its id changes) */
+/** @param {LockState} s */
+function release(s) {
+  s.hint?.remove();
+  if (s.entry) entries.delete(s.entry);
+  s.hint = null;
+  s.entry = null;
+}
+
+/** the sweep: a node goes when its control is unreferenced (WeakRef gives nothing), or was connected once and is detached now. A
+ *  control never connected stays until it is put in the page or is unreferenced. The next threshold is twice the survivors, at least 64. */
 function sweep() {
-  note(observer?.takeRecords() ?? []);
-  for (const e of detached) {
-    if (!e.isConnected) states.get(e)?.hint?.remove();
-    detached.delete(e);
+  sweeps++;
+  for (const e of entries) {
+    const owner = e.ref.deref();
+    if (owner === undefined) { e.hint.remove(); entries.delete(e); continue; }
+    if (owner.isConnected) e.seen = true;
+    else if (e.seen) release(stateOf(owner));
   }
+  threshold = Math.max(SWEEP_MIN, 2 * entries.size);
 }
 
 /** @param {Lockable} node @returns {LockState} */
 function stateOf(node) {
   let s = states.get(node);
   if (!s) {
-    s = { own: node.getAttribute('title'), locked: false, why: null, hint: null };
+    s = { own: node.getAttribute('title'), locked: false, why: null, reasonId: null, hint: null, entry: null };
     states.set(node, s);
   }
   return s;
 }
 
-/** the page's own aria-describedby ids: the attribute as it is now, without the reason id this control put in it */
+/** the page's own aria-describedby ids: the attribute as it is now, without any reason id this control wrote into it */
 /** @param {Lockable} node @param {LockState} s */
 function pageDescribedby(node, s) {
-  return (node.getAttribute('aria-describedby') ?? '').split(/\s+/).filter((t) => t !== '' && t !== s.hint?.id).join(' ');
+  return (node.getAttribute('aria-describedby') ?? '').split(/\s+/).filter((t) => t !== '' && t !== s.reasonId).join(' ');
 }
 
 /** @param {Lockable} node @param {LockState} s */
@@ -105,20 +101,27 @@ function paint(node, s) {
   let reasonId = '';
   if (s.locked && s.why != null) {
     if (!s.hint) {
-      sweep(); // a new reason node: the nodes of detached controls go (the only place a sweep runs)
+      if (threshold < entries.size) sweep(); // a new reason node past the threshold: the sweep runs first
       s.hint = el('span', { id: `hwc-why-${++hintSeq}` });
+      s.reasonId = s.hint.id;
+      s.entry = { ref: new WeakRef(node), hint: s.hint, seen: false };
+      entries.add(s.entry);
     }
     s.hint.textContent = s.why;
     const b = reasonBox();
-    if (s.hint.parentNode !== b) b.append(s.hint);
+    if (b && s.hint.parentNode !== b) b.append(s.hint);
+    if (s.entry && node.isConnected) s.entry.seen = true;
     reasonId = s.hint.id;
   } else {
-    s.hint?.remove();
+    release(s);
   }
   const ids = [page, reasonId].filter((t) => t !== '').join(' ');
   if (ids === '') node.removeAttribute('aria-describedby');
   else node.setAttribute('aria-describedby', ids);
 }
+
+/** the registry's size and the sweeps run so far: the reason nodes the lock holds (in the box, or waiting for one) @returns {{ reasons: number, sweeps: number }} */
+export function lockStats() { return { reasons: entries.size, sweeps }; }
 
 /** true while the control is locked (a button's click guard asks this) @param {Element} node */
 export function isLocked(node) { return states.get(/** @type {Lockable} */ (node))?.locked === true; }

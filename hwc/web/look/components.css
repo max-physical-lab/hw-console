@@ -112,9 +112,7 @@
 .seg button:not(.on):hover:not(:disabled, [aria-disabled="true"]), .seg-b:not(.on):hover { background: var(--hover); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .btn.danger { background: var(--danger); border-color: var(--danger); color: var(--danger-ink); font-weight: var(--weight-strong); }
-/* the on state: one rule for a state (a choice, a pressed toggle; the kit sets both .on and aria-pressed), the pill fill.
-   Decision: expanded means on, so every kit button with aria-expanded="true" lights like a pressed one; a page that does not want
-   that look overrides it in its own scope. */
+/* the on state (a choice, a pressed toggle; .on and aria-pressed together): aria-expanded="true" lights too, a deliberate kit-wide look. */
 .seg button.on, .seg-b.on, .btn[aria-pressed="true"], .seg button[aria-pressed="true"], .seg-b[aria-pressed="true"],
 .btn[aria-checked="true"], .btn[aria-expanded="true"] {
   background: var(--pill-on); border-color: var(--pill-on); color: var(--pill-on-ink); }
