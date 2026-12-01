@@ -11,10 +11,13 @@
 // a listener is refused: the press goes to onChange) go to its button (aria-label, data-*; class appended). lock(why): one
 // argument: a reason (true, false, null, a non-empty string), or a function of the id (each option locked for its own reason).
 // Ids are unique across the groups; a value or set(id) that is no option throws (null = none chosen), and so does retitle(id, title)
-// for an id that is no option, or a title that is not a string. Locks and retitles: lock.js.
+// for an id that is no option, or a title that is not a string. lock(fn) checks each reason fn returns before any option is locked,
+// naming seg("…").lock(). onChange may be null or absent (no listener); anything else that is not a function throws.
+// Locks and retitles: lock.js.
 import { el, checkAttrs, isNode, isPlain } from './dom.js';
 import { describe, fail } from './errors.js';
-import { checkTitle, lockArg, lockNode, retitleNode } from './lock.js';
+import { checkReason, lockArg, lockNode, retitleNode } from './lock.js';
+import { checkFn } from './value.js';
 
 /** @typedef {{ id: string, label: string | Node, title?: string, attrs?: Record<string, any>, refire?: boolean }} SegOption */
 /** @typedef {{ caption: string, options: SegOption[] }} SegGroup */
@@ -56,13 +59,14 @@ function checkGroups(who, groups) {
 }
 
 /**
- * @param {{ options?: SegOption[], groups?: SegGroup[], value?: string | null, onChange?: (id: string) => void, look?: 'light' | 'dark' | 'tabs',
+ * @param {{ options?: SegOption[], groups?: SegGroup[], value?: string | null, onChange?: ((id: string) => void) | null, look?: 'light' | 'dark' | 'tabs',
  *   size?: '' | 'sm', label?: string }} o
  * @returns {{ root: HTMLDivElement, get: () => string | null, set: (id: string | null) => void,
  *   lock: (...args: any[]) => void, retitle: (id: string, title: string) => void, button: (id: string) => HTMLButtonElement }}
  */
-export function seg({ options, groups, value = null, onChange = () => {}, look = 'light', size = '', label = '' }) {
+export function seg({ options, groups, value = null, onChange = null, look = 'light', size = '', label = '' }) {
   const who = label ? `seg("${label}")` : 'seg';
+  checkFn(who, 'onChange', onChange, 'e.g. seg({ options: [{ id: "a", label: "A" }], onChange: (id) => choose(id) })');
   if ((options == null) === (groups == null)) {
     throw fail(who, `pass options or groups, got ${options && groups ? 'both' : 'neither'}`,
       'options: [{ id: "a", label: "A" }], or groups: [{ caption: "Speed", options: [{ id: "slow", label: "Slow" }] }]');
@@ -92,7 +96,7 @@ export function seg({ options, groups, value = null, onChange = () => {}, look =
       if (!b || b.disabled || (o.id === cur && !o.refire)) return;
       cur = o.id;
       paint();
-      onChange(o.id);
+      onChange?.(o.id);
     };
     const cls = [tabs ? 'seg-b' : '', o.attrs?.class].filter(Boolean).join(' ') || null;
     btns.set(o.id, el('button', { ...o.attrs, type: 'button', class: cls, title: o.title ?? o.attrs?.title ?? null, onclick: press }, o.label));
@@ -124,16 +128,16 @@ export function seg({ options, groups, value = null, onChange = () => {}, look =
     set(id) { pick(id, `${who}.set()`, 'id'); cur = id; paint(); },
     /** @param {...any} args */
     lock(...args) {
-      const why = lockArg(who, args, true);
+      const at = `${who}.lock()`;
+      const why = lockArg(at, args, true);
       const reason = typeof why === 'function' ? why : () => why ?? null;
-      for (const [id, b] of btns) lockNode(b, reason(id));
+      const reasons = [...btns.keys()].map((id) => ({ id, why: /** @type {any} */ (checkReason(at, reason(id))) })); // all checked before any lock
+      for (const { id, why } of reasons) lockNode(/** @type {HTMLButtonElement} */ (btns.get(id)), why, at);
     },
     /** @param {string} id @param {string} title */
     retitle(id, title) {
       if (!ids.includes(id)) throw fail(`${who}.retitle()`, `id must be one of the options (${ids.join(', ') || 'none'}), got ${describe(id)}`, 'pass one of those');
-      checkTitle(`${who}.retitle()`, title);
-      const b = btns.get(id);
-      if (b) retitleNode(b, title);
+      retitleNode(/** @type {HTMLButtonElement} */ (btns.get(id)), title, `${who}.retitle()`);
     },
     /** @param {string} id */
     button: (id) => /** @type {HTMLButtonElement} */ (btns.get(id)),

@@ -2,8 +2,8 @@
 // or a host gives is quantized to the step grid anchored at min (lo + k·step, to the decimals of step and lo), then clamped
 // to [lo, top]: top is the largest grid point at or under hi (hi itself when there is no step or hi is infinite), so a value
 // is always on the grid and never above hi (a hi within float error of a grid point is that point). Without a step the value
-// is only clamped to [lo, hi]. Grid rounding is half away from zero, as format.js rounds. Errors name the field, the value and
-// a fix (errors.js).
+// is only clamped to [lo, hi]. Grid rounding of an exact half is away from zero (a binary tie, like 2.675, is decided by its exact
+// value, as toFixed decides it). Errors name the field, the value and a fix (errors.js).
 import { describe, fail } from './errors.js';
 
 /** @param {number} step decimals of a step: '0.01' -> 2, '5' -> 0, '1e-7' -> 7 */
@@ -20,11 +20,12 @@ const at = (/** @type {number} */ lo, /** @type {number} */ step, /** @type {num
   return +(anchorOf(lo) + k * step).toFixed(d);
 };
 
-// Float tolerance of a grid point: z is on grid point g when |z − g| ≤ 8·EPS·max(1, |z|, |step·k|). Computing z and g costs
-// about one EPS of their magnitude each (|z| and |g − min| ≈ |step·k|), so eight ulps of the larger one covers the arithmetic,
-// and it stays far below the step: at step 1e-4 near x = 1000 that is 1.8e-12 against a step of 1e-4. The old fixed 1e-9 grid
-// units missed the float error of a grid with 1e7 points, and the tolerance scales with the value instead.
-const tolOf = (/** @type {number} */ z, /** @type {number} */ step, /** @type {number} */ k) => 8 * Number.EPSILON * Math.max(1, Math.abs(z), Math.abs(step * k));
+// Float tolerance of a grid point: z is on grid point g when |z − g| ≤ tol, tol = 8·EPS·max(1, |z|, |step·k|), capped at a quarter
+// step. Computing z and g costs about one EPS of their magnitude each, so eight ulps of the larger one covers the arithmetic, and
+// at step 1e-4 near x = 1000 that is 1.8e-12 against a step of 1e-4. Past about 2^52 steps the eight ulps reach half a step, and a
+// point a step away would count as on the grid (gridEnd could then pass hi): the quarter-step cap stops that.
+const tolOf = (/** @type {number} */ z, /** @type {number} */ step, /** @type {number} */ k) =>
+  Math.min(8 * Number.EPSILON * Math.max(1, Math.abs(z), Math.abs(step * k)), step / 4);
 
 // the index of the grid point within float error of z, or null when z is between grid points
 const snapK = (/** @type {number} */ z, /** @type {number} */ lo, /** @type {number} */ step) => {
@@ -32,7 +33,7 @@ const snapK = (/** @type {number} */ z, /** @type {number} */ lo, /** @type {num
   return Math.abs(z - (anchorOf(lo) + k * step)) <= tolOf(z, step, k) ? k : null;
 };
 
-// half away from zero (format.js's rule for a half): -2.5 -> -3, 2.5 -> 3
+// half away from zero (the rule of an exact half, as format.js rounds it): -2.5 -> -3, 2.5 -> 3
 const halfAway = (/** @type {number} */ v) => Math.sign(v) * Math.round(Math.abs(v));
 
 // x on the grid lo + k·step (the anchor is 0 when lo is unbounded); no step: x as it is

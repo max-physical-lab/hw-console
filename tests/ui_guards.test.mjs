@@ -51,10 +51,10 @@ test('table: a long id list is shown up to ten ids, then the count', () => {
     && !/10 \(number\)/.test(e.message));
 });
 
-test('table: set() on a cell that holds element children throws, pointing at cell(id, key).append', () => {
+test('table: set() on a cell that holds child nodes throws, pointing at cell(id, key).append', () => {
   const t = table({ columns: COLS, rows: [1] });
   t.cell(1, 'a').append(document.createElement('b'));
-  assert.throws(() => t.set(1, 'a', '3'), /^Error: table: cell 1 "a" holds element children, got text "3"; fix: use cell\(1, "a"\).append\(...\) to fill a cell that holds nodes$/);
+  assert.throws(() => t.set(1, 'a', '3'), /^Error: table: cell 1 "a" holds child nodes, got text "3"; fix: a cell with nodes is filled with cell\(1, "a"\).append\(...\) and not set$/);
   assert.equal(t.cell(1, 'a').children.length, 1, 'the nodes are kept');
 });
 

@@ -55,8 +55,23 @@ test('the status tones reach 4.5:1 on the cards and on the system glass (light t
   }
 });
 
-test('the kit has no table caption rule; the page-chrome rules say they are page chrome, the band slider says it moves', () => {
+test('the kit has no table caption rule; the page-chrome rules say they are page chrome', () => {
   assert.doesNotMatch(components, /\.ui-table caption/, 'the caption option is gone, so its rule is too');
   assert.match(components, /shared page chrome, not kit builders' output/);
-  assert.match(components, /band slider \(consumer-side; moves to the consumer\)/);
+});
+
+test('consumer-side rules are gone from the kit: no .card .hint, .banded or .stale (a consumer styles its own)', () => {
+  assert.doesNotMatch(components, /\.card \.hint/);
+  assert.doesNotMatch(components, /\.banded|\.stale/);
+});
+
+test('[hidden] is display none !important, and an empty .note is hidden: the rules the pages lean on', () => {
+  assert.match(components, /(^|\n|\})\s*\[hidden\]\s*\{\s*display:\s*none\s*!important;?\s*\}/);
+  assert.match(components, /\.note:empty[^{]*\{\s*display:\s*none;?\s*\}/);
+});
+
+test('a slider output stays on one line: .row output clips and never wraps (the row keeps its height as the value changes)', () => {
+  assert.match(components, /\.row output\s*\{[^}]*white-space:\s*pre;[^}]*\}/);
+  assert.match(components, /\.row output\s*\{[^}]*overflow:\s*hidden;[^}]*\}/);
+  assert.match(components, /\.row output\s*\{[^}]*text-overflow:\s*ellipsis;[^}]*\}/);
 });

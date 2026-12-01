@@ -1,16 +1,32 @@
 // A small data table (look/components.css .ui-table): one row per id, one column per key. The first column is the row head
 // (th scope=row, rowHead(id)); a num column is right-aligned (.n). Options: head: false (no thead, the body alone); rowHeadLabel
 // (the corner cell's text; empty: a visually-hidden 'row', class vh); className (the table's, and a column's on its th and td);
-// label (the table's aria-label). rows and columns must be arrays; rows must hold at least one id. Row ids are compared as
-// text: 1 and "1" are one row. An error that lists ids shows the first ten. set(id, key, text) writes through put: only a changed
-// text touches the DOM. A cell that holds element children cannot be set (it would lose them): fill it with
-// cell(id, key).append(...), which is the one way to put nodes in a cell.
-import { el, put } from './dom.js';
+// label (the table's aria-label). rows and columns must be arrays; rows must hold at least one id. A column is a plain object
+// { key, label, ... } with a non-empty string key, unique across the columns. Row ids are compared as text: 1 and "1" are one row.
+// An error that lists ids shows the first ten. set(id, key, text) writes through put: only a changed text touches the DOM. A cell
+// that holds any child node, a text node included, cannot be set (set would overwrite it): fill it with cell(id, key).append(...),
+// which is the one way to put nodes in a cell.
+import { el, isPlain, put } from './dom.js';
 import { describe, fail } from './errors.js';
 
 /** @typedef {{ key: string, label: string, title?: string, num?: boolean, className?: string }} Column */
 
 const LIST_MAX = 10;
+const EG_COLUMN = "e.g. columns: [{ key: 'a', label: 'A' }]";
+
+// each column: a plain object with a non-empty string key, unique across the columns; named by its index in the error
+/** @param {string} who @param {unknown[]} columns */
+const checkColumns = (who, columns) => {
+  const keys = new Set();
+  columns.forEach((c, i) => {
+    const at = `columns[${i}]`;
+    if (!isPlain(c)) throw fail(who, `${at} must be { key, label }, got ${describe(c)}`, EG_COLUMN);
+    const { key } = /** @type {Column} */ (c);
+    if (typeof key !== 'string' || key === '') throw fail(who, `${at}.key must be a non-empty string, got ${describe(key)}`, EG_COLUMN);
+    if (keys.has(key)) throw fail(who, `${at}.key must be unique, got ${describe(key)} twice`, EG_COLUMN);
+    keys.add(key);
+  });
+};
 
 // an id as an error shows it: its text and its type (1 (number), "1" (string))
 /** @param {string | number} id */
@@ -31,7 +47,8 @@ const listOf = (ids) => {
  */
 export function table({ columns, rows, rowHead = (id) => String(id), className = '', head = true, rowHeadLabel = '', label = '' }) {
   const who = label ? `table("${label}")` : 'table';
-  if (!Array.isArray(columns)) throw fail(who, `columns must be an array, got ${describe(columns)}`, "e.g. columns: [{ key: 'a', label: 'A' }]");
+  if (!Array.isArray(columns)) throw fail(who, `columns must be an array, got ${describe(columns)}`, EG_COLUMN);
+  checkColumns(who, columns);
   if (!Array.isArray(rows)) throw fail(who, `rows must be an array, got ${describe(rows)}`, "e.g. rows: ['a', 'b']");
   if (rows.length === 0) throw fail(who, 'rows: none, got an empty array', "pass at least one row id, e.g. rows: ['a', 'b']");
   const cls = (/** @type {Column} */ c) => [c.num ? 'n' : '', c.className ?? ''].filter(Boolean).join(' ') || null;
@@ -53,6 +70,8 @@ export function table({ columns, rows, rowHead = (id) => String(id), className =
     if (!r) throw fail(who, `no row ${shownId(id)}; rows: ${listOf(rows)}`, 'pass one of those ids');
     return r;
   };
+  /** the text node set() wrote into each cell (null: an empty text): a cell whose only child is that node is set's own text, not nodes */
+  const written = new WeakMap();
   const cell = (/** @type {string | number} */ id, /** @type {string} */ key) => {
     const td = entry(id).cells.get(key);
     if (!td) throw fail(who, `no column ${describe(key)}; columns: ${columns.map((c) => c.key).join(', ')}`, 'pass one of those keys');
@@ -64,11 +83,13 @@ export function table({ columns, rows, rowHead = (id) => String(id), className =
     cell,
     set(id, key, text) {
       const td = cell(id, key);
-      if (td.children.length > 0) {
-        throw fail(who, `cell ${describe(id)} ${describe(key)} holds element children, got text ${describe(String(text))}`,
-          `use cell(${describe(id)}, ${describe(key)}).append(...) to fill a cell that holds nodes`);
+      const own = written.has(td) && td.childNodes.length === (written.get(td) ? 1 : 0) && td.firstChild === written.get(td);
+      if (td.childNodes.length > 0 && !own) {
+        throw fail(who, `cell ${describe(id)} ${describe(key)} holds child nodes, got text ${describe(String(text))}`,
+          `a cell with nodes is filled with cell(${describe(id)}, ${describe(key)}).append(...) and not set`);
       }
       put(td, String(text));
+      written.set(td, td.firstChild);
     },
   };
 }

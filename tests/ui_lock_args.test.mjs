@@ -10,14 +10,14 @@ const { select, checkbox, numberField, slider } = await import('../hwc/web/ui/co
 const { seg } = await import('../hwc/web/ui/seg.js');
 const { lockNode, retitleNode } = await import('../hwc/web/ui/lock.js');
 
-const ONE = /lock takes one argument \(the reason\), got 2; fix: lock\('Power is off'\)/;
+const ONE = /lock takes exactly one argument \(the reason\), got 2; fix: lock\('Power is off'\)/;
 
-test('lock takes one argument: a second throws, naming the builder, with the example', () => {
+test('lock takes exactly one argument: none or two throw, naming the builder, with the example', () => {
   assert.throws(() => select('run', [['a', 'A']]).lock('x', 'y'), new RegExp(`^Error: select\\("run"\\): ${ONE.source}$`));
   assert.throws(() => checkbox('C', false).lock('x', 'y'), new RegExp(`^Error: checkbox\\("C"\\): ${ONE.source}$`));
   assert.throws(() => numberField({ label: 'k' }).lock('x', 'y'), new RegExp(`numberField\\("k"\\): ${ONE.source}`));
   assert.throws(() => slider({ label: 's', min: 0, max: 1 }).lock(true, null), new RegExp(`slider\\("s"\\): ${ONE.source}`));
-  assert.throws(() => seg({ options: [{ id: 'a', label: 'A' }] }).lock('x', 'y'), new RegExp(`^Error: seg: ${ONE.source}$`));
+  assert.throws(() => seg({ options: [{ id: 'a', label: 'A' }] }).lock('x', 'y'), new RegExp(`^Error: seg\\.lock\\(\\): ${ONE.source}$`));
 });
 
 test('a reason must be true, false, null, undefined or a non-empty string: 1, 0, {} and "" are not', () => {
@@ -26,7 +26,7 @@ test('a reason must be true, false, null, undefined or a non-empty string: 1, 0,
     assert.throws(() => s.lock(/** @type {any} */ (bad)), /select\("run"\): reason must be true, false, null or a non-empty string, got /);
   }
   assert.throws(() => s.lock(/** @type {any} */ (1)), /got 1; fix: lock\('Power is off'\)/);
-  assert.throws(() => seg({ options: [{ id: 'a', label: 'A' }] }).lock(/** @type {any} */ (0)), /seg: reason must be true, false, null or a non-empty string, got 0/);
+  assert.throws(() => seg({ options: [{ id: 'a', label: 'A' }] }).lock(/** @type {any} */ (0)), /seg\.lock\(\): reason must be true, false, null or a non-empty string, got 0/);
   assert.throws(() => lockNode(document.createElement('button'), /** @type {any} */ ({})), /lockNode\(\): reason must be true, false, null or a non-empty string, got \[object Object\]|got \{\}/);
 });
 

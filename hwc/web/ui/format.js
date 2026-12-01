@@ -2,7 +2,8 @@
 // one length whatever it is (fixed decimals, "-0.00" printed as 0.00, an unknown value as a dash), padded on the left to w
 // characters. In the page's monospace font (shown with white-space: pre) nothing beside it moves. Pure: no DOM. The layout's
 // half is in look/components.css (stable readouts).
-// Rounding is one rule everywhere: toFixed (a half rounds away from zero), and a value that rounds to zero carries no sign.
+// Rounding is one rule everywhere: toFixed. An exact half rounds away from zero; a binary tie (2.675, which is 2.67499…) is decided
+// by its exact value, as toFixed decides it. A value that rounds to zero carries no sign.
 // Signs: num keeps the ASCII hyphen-minus (fixed-width readouts; existing consumers rely on it); signed, int and length use the
 // true minus (U+2212). A value is a number or null/undefined (the dash); anything else throws, naming the function, the field and
 // a fix. Decimals (d, digits) are an integer from 0 to 20; num's width (w) is a non-negative integer. show(x, digits) with a
@@ -83,5 +84,5 @@ export function show(x, digits) {
   if (x == null) return UNKNOWN;
   if (digits == null) return `${x}`;
   if (typeof x !== 'number') throw fail('show()', `x must be a number when digits are given, got ${describe(x)}`, 'show(Number(s), 2)');
-  return Number.isFinite(x) ? x.toFixed(digits) : UNKNOWN;
+  return Number.isFinite(x) ? fixed(x, digits) : UNKNOWN;
 }

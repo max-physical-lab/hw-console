@@ -63,8 +63,6 @@
 .card > h2 small, .panel > h2 small, .title small, .win > .head .end, .win .mini {
   letter-spacing: 0; text-transform: none; font-weight: var(--weight-regular); }
 .card > h2 > :last-child, .panel > h2 > :last-child, .title > :last-child { margin-left: auto; }
-/* .hint in a card: the consumer repo's web/control/posecontrol.js (its pose card's hints) keeps this rule */
-.card .hint { font-size: var(--text-ui-s); color: var(--ink-muted); margin: var(--space-1) 0; }
 
 /* ---------- cards (light controls) and panels (dark instruments) ---------- */
 .card { background: var(--card); border: 1px solid var(--card-line); border-radius: var(--radius-card);
@@ -156,6 +154,8 @@
 /* ---------- fields ---------- */
 .row { display: grid; grid-template-columns: 40px 1fr 58px; gap: var(--space-3); align-items: center; margin: 3px 0; }
 .row label { color: var(--ink-muted); font-size: var(--text-ui-s); }
+/* a slider's output (readout 'output'): one line, clipped, so the row keeps its height as the value changes */
+.row output { white-space: pre; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 input[type=number], select { font: var(--text-data) var(--font-mono); color: var(--ink); background: var(--field);
   border: 1px solid var(--field-line); border-radius: var(--radius-field); padding: var(--space-1); width: 100%; box-sizing: border-box; }
 select { font: var(--text-ui-s) var(--font-ui); width: auto; }
@@ -180,10 +180,6 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: 
 input[type=range]::-moz-range-thumb { box-sizing: border-box; width: var(--thumb-size); height: var(--thumb-size); border-radius: 50%;
   background: var(--thumb-fill); border: 2px solid var(--thumb-ring); }
 input[type=checkbox] { accent-color: var(--accent); }
-/* band slider (consumer-side; moves to the consumer): the track painted with the host's walls */
-.row input[type=range].banded { --track: var(--band-bg, var(--field-line)); }
-.row input[type=range].banded.stale::-webkit-slider-runnable-track { opacity: var(--disabled-opacity); }
-.row input[type=range].banded.stale::-moz-range-track { opacity: var(--disabled-opacity); }
 
 /* a host job's progress (ui/status.js progressRow): the bar and its words on one line, the words clipped, never wrapped */
 .progress-row { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-2) 0; }

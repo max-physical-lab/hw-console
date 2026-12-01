@@ -3,7 +3,7 @@
 // got NaN). A value in what is shown with describe: a string in JSON quotes, a function as "a function", a plain object or an
 // array as short JSON (about 60 characters), anything else as String gives it. describe never throws (a null-prototype object,
 // a cycle, a symbol all read). Every throw in ui/ goes through fail, so a page's error names the argument, the value it got and
-// the change that fixes it.
+// the change that fixes it. describe itself never throws (the last fallback is 'an object').
 
 const MAX = 60;
 const isPlainObject = (/** @type {object} */ x) => { const p = Object.getPrototypeOf(x); return p === Object.prototype || p === null; };
@@ -19,7 +19,11 @@ export function describe(x) {
     }
     return String(x);
   } catch {
-    return Object.prototype.toString.call(x); // a cycle, or an object String cannot read
+    try {
+      return Object.prototype.toString.call(x); // a cycle, or an object String cannot read
+    } catch {
+      return 'an object'; // a revoked Proxy: every read of it throws
+    }
   }
 }
 

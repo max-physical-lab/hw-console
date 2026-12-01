@@ -1,7 +1,7 @@
 // The lock every control shares. A locked control is disabled and its title is the reason (a string); lock(true) disables it
 // with its own title kept; false, null or undefined unlock it, and the own title comes back. The reason is checked: true,
 // false, null, undefined or a non-empty string (seg's lock also takes a function of the id, see seg.js); anything else throws,
-// naming the builder. A control's lock(why) takes one argument: a second throws. The own title is read with getAttribute('title')
+// naming the builder. A control's lock(why) takes exactly one argument: none, or two, throws. The own title is read with getAttribute('title')
 // at the control's first lock, and restored with setAttribute / removeAttribute (never the .title property). A control's own
 // title changes only through retitle (retitleNode, exported as retitle): never write .title directly on a lockable control, the
 // lock would not know. The state sits per node (a WeakMap). The kit writes nothing else: no hint text and no aria-describedby,
@@ -38,11 +38,11 @@ export function checkReason(who, why) {
   throw fail(who, `reason must be true, false, null or a non-empty string, got ${describe(why)}`, "lock('Power is off')");
 }
 
-// the arguments of a builder's lock(why): one argument (the reason), checked; a second argument throws. fn: seg's lock also
+// the arguments of a builder's lock(why): exactly one argument (the reason), checked; none, or two, throws. fn: seg's lock also
 // takes a function of the option id, returned as it is.
 /** @param {string} who @param {unknown[]} args @param {boolean} [fn] @returns {any} */
 export function lockArg(who, args, fn = false) {
-  if (args.length > 1) throw fail(who, `lock takes one argument (the reason), got ${args.length}`, "lock('Power is off')");
+  if (args.length !== 1) throw fail(who, `lock takes exactly one argument (the reason), got ${args.length}`, "lock('Power is off')");
   if (fn && typeof args[0] === 'function') return args[0];
   return checkReason(who, args[0]);
 }
@@ -54,20 +54,20 @@ export function checkTitle(who, title) {
 }
 
 // why: true = locked, the own title kept; a non-empty string = locked, that string as the title; false, null or undefined
-// = unlocked, the own title back.
-/** @param {Lockable} node @param {boolean | string | null | undefined} why */
-export function lockNode(node, why) {
-  checkReason('lockNode()', why);
+// = unlocked, the own title back. who names the builder in a throw (its own lock(), e.g. slider("x").lock()).
+/** @param {Lockable} node @param {boolean | string | null | undefined} why @param {string} [who] the builder, for a throw */
+export function lockNode(node, why, who = 'lockNode()') {
+  checkReason(who, why);
   const s = stateOf(node);
   s.why = typeof why === 'string' && why !== '' ? why : null;
   s.locked = why === true || s.why != null;
   paint(node, s);
 }
 
-// the title a node shows when it is not locked; a locked node keeps its reason
-/** @param {Lockable} node @param {string} title */
-export function retitleNode(node, title) {
-  checkTitle('retitle()', title);
+// the title a node shows when it is not locked; a locked node keeps its reason. who names the builder in a throw.
+/** @param {Lockable} node @param {string} title @param {string} [who] */
+export function retitleNode(node, title, who = 'retitle()') {
+  checkTitle(who, title);
   const s = stateOf(node);
   s.own = title;
   paint(node, s);
