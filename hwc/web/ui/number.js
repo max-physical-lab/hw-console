@@ -9,8 +9,8 @@
 // bounds(min, max): an end left out (undefined) keeps its current value; null clears it (no end); a given end is checked against the
 // other end (min below max), with the kept one. A cleared end drops the min or max attribute.
 // lock(why) takes exactly one argument (the reason, lock.js); retitle(title) sets the own title of the box.
-// Options: label (a string, or { text, hidden: true }: fields.js), unit (the box's title), min, max, step, value (the value given, on the
-// grid and in the ends), onChange. snap: true (the default) quantizes a typed value to the grid; false: step is only the spinner and
+// Options: label (a string: a label.field; { text, hidden: true }: a BARE box, root = the input, no wrapper: fields.js), unit (the
+// box's title), min, max, step, value (the value given, on the grid and in the ends), onChange. snap: true (the default) quantizes a typed value to the grid; false: step is only the spinner and
 // arrow-key hint, a typed value is kept as typed (clamped to [min, max] unless overflow). overflow: true keeps a typed or set value
 // outside [min, max] (the grid still applies with snap) and passes it to onChange; the default clamps. attrs: the box's (class, id,
 // aria-*, data-*; the kit's type, min, max, step and value win over attrs of the same name; no on* listeners).
@@ -63,7 +63,7 @@ export function numberField({ label, unit = '', min, max, step, value = 0, onCha
   /** @param {string} k @param {number | undefined} v */
   const attr = (k, v) => (v == null || !Number.isFinite(v) ? input.removeAttribute(k) : input.setAttribute(k, String(v)));
   return {
-    root: el('label', { class: 'field' }, captionOf(lab), input),
+    root: lab.hidden ? input : el('label', { class: 'field' }, captionOf(lab), input),
     input,
     get: () => cur,
     /** @param {number} x */

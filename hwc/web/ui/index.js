@@ -3,7 +3,7 @@
 // The API shape: a simple builder is positional, label first: button(label, onClick, opts), select(label, list, value, onChange, opts),
 // checkbox(label, checked, onChange, opts), card(title, ...children). A builder with many settings takes one options object: slider({...}),
 // numberField({...}), textField({...}), meter({...}), seg({...}), table({...}), toggle({...}). progressRow({ live }) and note(lines, { live })
-// take an opt-in live flag. A label is a string, or { text, hidden: true } for no visible label (fields.js).
+// take an opt-in live flag. A label is a string (a wrapper), or { text, hidden: true } for no visible label: a bare control, no wrapper (fields.js, number.js).
 // Helpers, not builders: logScale(lo, hi) (the scale a log slider takes) and arming() (the two presses a destructive command waits
 // for) return plain objects with no root; ARM_MS is the arming window in ms. round(v, d), sig(v, n) (format.js) and svgFrom(markup)
 // (dom.js) return a number, a string or a node, not a builder.

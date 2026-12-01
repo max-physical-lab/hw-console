@@ -90,7 +90,10 @@
 .vals em { font-style: normal; display: flex; align-items: center; gap: var(--space-2); color: var(--ink-muted); }
 .panel .vals em { color: var(--panel-muted); }
 .win .meter { grid-template-columns: 34px 1fr 5ch; height: 17px; margin: 0; }
+/* a desk window's readout line: its label text muted, its value (b) ink. A kit slider's output.line in a .row keeps --ink and the
+   kit clip (height 1lh, overflow hidden): .win .row > output.line outranks this rule (round 15) */
 .win .line { display: flex; justify-content: space-between; height: auto; color: var(--panel-muted); }
+.win .row > output.line { color: var(--ink); height: 1lh; }
 .win .line b { color: var(--panel-ink); font-weight: var(--weight-regular); font-variant-numeric: tabular-nums; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); }
 .pair span { display: block; color: var(--panel-muted); }

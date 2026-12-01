@@ -1,5 +1,5 @@
 // Labels of the field builders (hwc/web/ui/fields.js, number.js, slider.js): a label is a string (visible, as before) or
-// { text, hidden: true } (no visible label; the control gets aria-label = text). slider, select and checkbox take attrs (the
+// { text, hidden: true } (no visible label: a bare control, root = the control, no wrapper; aria-label = text). slider, select and checkbox take attrs (the
 // control's: class, id, aria-*, data-*; no on* listeners).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -32,13 +32,13 @@ test('slider: a hidden label leaves no <label>; the range and its box are aria-l
 
 test('select and checkbox: a hidden label is aria-labelled on the control and leaves no text', () => {
   const s = kit.select(HIDDEN, [['a', 'Alpha']], 'a');
-  const cell = s.root.querySelector('span'); // an empty aria-hidden cell: the select keeps the second column (round 12, item 9)
-  assert.equal(cell?.getAttribute('aria-hidden'), 'true');
-  assert.equal(cell?.textContent, '');
-  assert.equal(s.root.querySelector('select')?.getAttribute('aria-label'), 'Speed');
+  assert.equal(s.root.tagName, 'SELECT', 'bare: the select is the root, no cell (round 15)');
+  assert.equal(s.root.querySelector('span'), null);
+  assert.equal(s.root.getAttribute('aria-label'), 'Speed');
   const c = kit.checkbox(HIDDEN, true);
+  assert.equal(c.root.tagName, 'INPUT', 'bare: the checkbox is the root');
   assert.equal(c.root.textContent, '');
-  assert.equal(c.root.querySelector('input')?.getAttribute('aria-label'), 'Speed');
+  assert.equal(c.root.getAttribute('aria-label'), 'Speed');
   assert.equal(kit.checkbox('Speed', true).root.textContent, 'Speed', 'a visible label is the text');
 });
 

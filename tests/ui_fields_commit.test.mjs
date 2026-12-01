@@ -1,6 +1,5 @@
-// The fields' hidden labels and the text field's committed tracking (hwc/web/ui/fields.js). A hidden label names the control with
-// aria-label and shows no visible caption (textField: no span at all; select: an empty aria-hidden cell, so the select keeps the second
-// column of .field). A textField's onChange fires only when the text differs from the last committed one, and set(text) commits.
+// The fields' hidden labels and the text field's committed tracking (hwc/web/ui/fields.js). A hidden label makes the control bare: no
+// wrapper, no cell; the control is the root and carries aria-label = text (round 15). A textField's onChange fires only when the text differs from the last committed one, and set(text) commits.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Window } from 'happy-dom';
@@ -12,12 +11,12 @@ const { textField, select } = await import('../hwc/web/ui/index.js');
 const fire = (/** @type {Element} */ node, type) => node.dispatchEvent(/** @type {any} */ (new win.Event(type)));
 const HIDDEN = { text: 'Filter', hidden: true };
 
-test('textField with a hidden label: aria-label names the input, and the root has no visible label span', () => {
+test('textField with a hidden label: the root is the bare input, aria-label names it, and there is no label span or wrapper', () => {
   const t = textField({ label: HIDDEN, value: 'a' });
-  assert.equal(t.input.getAttribute('aria-label'), 'Filter');
+  assert.equal(t.root.tagName, 'INPUT');
+  assert.equal(t.root.getAttribute('aria-label'), 'Filter');
   assert.equal(t.root.querySelector('span'), null, 'no label span, visible or not');
   assert.equal(t.root.textContent, '', 'the root shows no text of the label');
-  assert.deepEqual([...t.root.children].map((c) => c.tagName), ['INPUT']);
 });
 
 test('textField with a visible label: the caption is a span with the text, and the input has no aria-label', () => {
@@ -49,12 +48,10 @@ test('the constructor value is committed too: a change back to it after a differ
   assert.deepEqual(got, [], 'the same text as given: nothing fires');
 });
 
-test('select with a hidden label: the first child is an empty aria-hidden cell, the select the second (as with a visible label)', () => {
+test('select with a hidden label: the root is the bare SELECT (no cell); the visible label keeps [SPAN, SELECT]', () => {
   const hidden = select(HIDDEN, [['a', 'Alpha']], 'a');
   const visible = select('Filter', [['a', 'Alpha']], 'a');
-  assert.deepEqual([...hidden.root.children].map((c) => c.tagName), ['SPAN', 'SELECT']);
-  const cell = /** @type {HTMLElement} */ (hidden.root.firstElementChild);
-  assert.equal(cell.getAttribute('aria-hidden'), 'true');
-  assert.equal(cell.textContent, '');
-  assert.deepEqual([...visible.root.children].map((c) => c.tagName), ['SPAN', 'SELECT'], 'the visible label has the same shape');
+  assert.equal(hidden.root.tagName, 'SELECT');
+  assert.deepEqual([...hidden.root.children].map((c) => c.tagName), ['OPTION']);
+  assert.deepEqual([...visible.root.children].map((c) => c.tagName), ['SPAN', 'SELECT'], 'the visible label keeps its wrapper');
 });

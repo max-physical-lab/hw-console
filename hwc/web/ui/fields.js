@@ -1,5 +1,7 @@
-// The labelled fields: a drop-down (select), a checkbox, a text box (textField). Each takes a label: a string (visible, the field's
-// span or the checkbox's text), or { text, hidden: true } (no visible label; the control gets aria-label = text, labelOf below).
+// The labelled fields: a drop-down (select), a checkbox, a text box (textField). Each takes a label: a string (visible: the field's
+// wrapper, label.field or label.check, with the text as its caption), or { text, hidden: true } (no visible label: the control is BARE,
+// with no wrapper and no cell, so it sits in a caller's row as its own grid item; root is the input or select, and it carries
+// aria-label = text, labelOf below). The bare control takes the caller's attrs and classes directly, and lock and retitle act on it.
 // Each takes attrs (the control's: class, id, aria-*, data-*; the kit's own keys win; no on* listeners: checkAttrs). The number box
 // (number.js) and the slider (slider.js) take the same label and attrs.
 // select(label, list, value, onChange, opts): list is [[value, text]], onChange(value) on a pick, with the option's own value (get()
@@ -31,12 +33,9 @@ export function labelOf(who, label) {
   throw fail(who, `label must be a string or { text, hidden }, got ${describe(label)}`, 'e.g. label: { text: "Speed", hidden: true }');
 }
 
-// the visible caption of a field: a span with the text, or none when the label is hidden
+// the visible caption of a field: a span with the text, or none when the label is hidden (the bare control has no wrapper)
 /** @param {Label} lab */
 export const captionOf = (lab) => (lab.hidden ? null : el('span', {}, lab.text));
-// the caption cell of a select: a hidden label keeps an empty aria-hidden span, so the select sits in the second column of
-// .field (space-between) as it does with a visible label (slider.js keeps its cell the same way)
-const cellOf = (/** @type {Label} */ lab) => (lab.hidden ? el('span', { 'aria-hidden': 'true' }) : el('span', {}, lab.text));
 
 // a pair of an option: [value, text], the value a string or a number, the text a string
 /** @param {unknown} p */
@@ -62,7 +61,7 @@ const keyed = (who, list) => {
  * @param {string | number | null} [value]
  * @param {((v: string | number) => void) | null} [onChange]
  * @param {{ attrs?: Record<string, any> } | null} [opts]
- * @returns {{ root: HTMLLabelElement, get: () => string | number | null, set: (v: string | number | null) => void,
+ * @returns {{ root: HTMLLabelElement | HTMLSelectElement, get: () => string | number | null, set: (v: string | number | null) => void,
  *   options: (next: Array<[string | number, string]>, fallback?: string | number | null) => void, lock: (...args: any[]) => void, retitle: (title: string) => void }}
  */
 export function select(label, list, value = null, onChange = null, opts = null) {
@@ -93,7 +92,7 @@ export function select(label, list, value = null, onChange = null, opts = null) 
   };
   choose(value, who);
   return {
-    root: el('label', { class: 'field' }, cellOf(lab), s),
+    root: lab.hidden ? s : el('label', { class: 'field' }, captionOf(lab), s),
     get: () => (s.selectedIndex < 0 ? null : /** @type {string | number} */ (items.get(s.value))),
     /** @param {string | number | null} v */
     set: (v) => choose(v, `${who}.set()`),
@@ -137,7 +136,7 @@ export function checkbox(label, checked, onChange = null, opts = null) {
   const c = el('input', ownAttrs(attrs, { type: 'checkbox', 'aria-label': lab.hidden ? lab.text : null, onchange: () => onChange?.(c.checked) }));
   c.checked = checked;
   return {
-    root: el('label', { class: 'check' }, c, lab.hidden ? null : lab.text),
+    root: lab.hidden ? c : el('label', { class: 'check' }, c, lab.text),
     get: () => c.checked,
     /** @param {boolean} v */
     set(v) {
@@ -154,7 +153,7 @@ export function checkbox(label, checked, onChange = null, opts = null) {
 /**
  * @param {{ label: string | { text: string, hidden: boolean }, value?: string, placeholder?: string | null, onInput?: ((text: string) => void) | null,
  *   onChange?: ((text: string) => void) | null, attrs?: Record<string, any> | null, type?: 'text' | 'search' }} o
- * @returns {{ root: HTMLLabelElement, input: HTMLInputElement, get: () => string, set: (text: string) => void,
+ * @returns {{ root: HTMLLabelElement | HTMLInputElement, input: HTMLInputElement, get: () => string, set: (text: string) => void,
  *   lock: (...args: any[]) => void, retitle: (title: string) => void }}
  */
 export function textField({ label, value = '', placeholder = null, onInput = null, onChange = null, attrs = null, type = 'text' }) {
@@ -177,7 +176,7 @@ export function textField({ label, value = '', placeholder = null, onInput = nul
     if (input.value !== committed) { committed = input.value; onChange?.(input.value); }
   });
   return {
-    root: el('label', { class: 'field' }, captionOf(lab), input),
+    root: lab.hidden ? input : el('label', { class: 'field' }, captionOf(lab), input),
     input,
     get: () => input.value,
     /** @param {string} text */
