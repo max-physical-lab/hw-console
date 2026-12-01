@@ -4,8 +4,9 @@
 // checkAttrs (the attrs a control takes), ownAttrs (a control's own keys win over the page's attrs), isPlain and isNode (the checks the
 // kit shares), and put (a text write that skips no-op churn). svgFrom(markup) is the one path from an icon's markup to an SVG node:
 // it allows only the elements svg, g, defs, symbol, title, desc, path, rect, circle, ellipse, line, polyline, polygon, text, tspan,
-// linearGradient, radialGradient, stop, clipPath, mask and use (a use only with an href of "#id"); no on* attribute and no javascript:
-// or data: URL value on any attribute.
+// linearGradient, radialGradient, stop, clipPath, mask and use. Attributes: every href (plain or xlink:href) is a fragment "#id"; every
+// url(...) is a fragment; no on* attribute; no style attribute (an icon uses presentation attributes: fill, stroke, ...); no javascript:
+// or data: URL value; no backslash (a CSS escape). Refusals name the element and attribute.
 import { describe, fail } from './errors.js';
 
 /** @typedef {Record<string, any>} Attrs */
@@ -96,9 +97,35 @@ const ALLOWED = new Set(['svg', 'g', 'defs', 'symbol', 'title', 'desc', 'path', 
   'text', 'tspan', 'linearGradient', 'radialGradient', 'stop', 'clipPath', 'mask', 'use']);
 const CANON = new Map([...ALLOWED].map((n) => [n.toLowerCase(), n]));
 const UNSAFE_FIX = 'an icon is shapes, paths and text only: remove it';
-// the value as a URL scheme is read: whitespace and control characters dropped, lower-cased
+// the value with whitespace and control characters dropped: what a URL, a fragment or a CSS url() argument is read as
 /** @param {string} v */
-const urlForm = (v) => v.replace(/[\u0000- ]/g, '').toLowerCase();
+const bare = (v) => v.replace(/[\u0000- ]/g, '');
+const HREF_FIX = 'e.g. <use href="#dot"/> with an element id="dot" in the same icon';
+const URL_FIX = 'e.g. fill="url(#grad)" with a <linearGradient id="grad"> in the same icon';
+// one attribute of one element: a style is refused outright; an on* is an event handler; a javascript: or data: value is a URL the
+// icon may not carry; an href (plain or namespaced) must be a fragment; a backslash is a CSS escape that could spell url( past the
+// check; every url() argument must be a fragment (quotes and whitespace stripped).
+/** @param {string} who @param {Element} e @param {Attr} a */
+function refuseAttr(who, e, a) {
+  const name = e.localName;
+  const attr = a.name;
+  if (a.localName === 'style') throw fail(who, `attribute ${attr} on <${name}> is not allowed in an icon: icons use presentation attributes (fill, stroke, opacity), not style`, 'write fill="#fff" as an attribute, not style="fill:#fff"');
+  if (/^on/i.test(attr)) throw fail(who, `attribute ${attr} on <${name}> is an event handler, not allowed in an icon`, UNSAFE_FIX);
+  const v = bare(a.value).toLowerCase();
+  if (v.startsWith('javascript:') || v.startsWith('data:')) {
+    throw fail(who, `attribute ${attr} on <${name}> is a ${v.startsWith('data:') ? 'data' : 'javascript'}: URL, not allowed in an icon`, UNSAFE_FIX);
+  }
+  if (a.localName === 'href' && !bare(a.value).startsWith('#')) {
+    const what = `got ${describe(a.value)}`;
+    if (name === 'use') throw fail(who, `<use> must point inside the icon: ${attr} must be "#id", ${what}`, HREF_FIX);
+    throw fail(who, `attribute ${attr} on <${name}> must be a fragment "#id" inside the icon, ${what}`, HREF_FIX);
+  }
+  if (a.value.includes('\\')) throw fail(who, `attribute ${attr} on <${name}> has a backslash escape, not allowed in an icon`, UNSAFE_FIX);
+  for (const m of bare(a.value).matchAll(/url\(([^)]*)/gi)) {
+    const arg = m[1].replace(/['"]/g, '');
+    if (!arg.startsWith('#')) throw fail(who, `attribute ${attr} on <${name}> refers to url(${arg}), not a fragment inside the icon`, URL_FIX);
+  }
+}
 /** @param {string} who @param {Element} root */
 function refuseUnsafe(who, root) {
   for (const e of [root, ...root.getElementsByTagName('*')]) {
@@ -109,19 +136,9 @@ function refuseUnsafe(who, root) {
       if (canon) throw fail(who, `element <${name}> is a case variant of <${canon}>: SVG element names are case-sensitive`, `write <${canon}>`);
       throw fail(who, `element <${name}> is not allowed in an icon`, UNSAFE_FIX);
     }
-    for (const a of e.attributes) {
-      if (/^on/i.test(a.name)) throw fail(who, `attribute ${a.name} on <${name}> is an event handler, not allowed in an icon`, UNSAFE_FIX);
-      const v = urlForm(a.value);
-      if (v.startsWith('javascript:') || v.startsWith('data:')) {
-        throw fail(who, `attribute ${a.name} on <${name}> is a ${v.startsWith('data:') ? 'data' : 'javascript'}: URL, not allowed in an icon`, UNSAFE_FIX);
-      }
-    }
-    if (name === 'use') { // a use points inside the icon only: href (or xlink:href) is a fragment
-      const href = [...e.attributes].find((a) => a.localName === 'href')?.value;
-      if (href === undefined || !href.startsWith('#')) {
-        throw fail(who, `<use> must point inside the icon: href must be "#id", got ${href === undefined ? 'no href' : describe(href)}`,
-          'e.g. <use href="#dot"/> with an element id="dot" in the same icon');
-      }
+    for (const a of e.attributes) refuseAttr(who, e, a);
+    if (name === 'use' && ![...e.attributes].some((a) => a.localName === 'href')) {
+      throw fail(who, `<use> must point inside the icon: href must be "#id", got no href`, HREF_FIX);
     }
   }
 }

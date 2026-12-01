@@ -113,6 +113,7 @@
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .btn.danger { background: var(--danger); border-color: var(--danger); color: var(--danger-ink); font-weight: var(--weight-strong); }
 /* the on state (a choice, a pressed toggle; .on and aria-pressed together): aria-expanded="true" lights too, a deliberate kit-wide look. */
+/* a page may override that aria-expanded lighting by scoping its own rule (e.g. .panel .btn[aria-expanded="true"]). */
 .seg button.on, .seg-b.on, .btn[aria-pressed="true"], .seg button[aria-pressed="true"], .seg-b[aria-pressed="true"],
 .btn[aria-checked="true"], .btn[aria-expanded="true"] {
   background: var(--pill-on); border-color: var(--pill-on); color: var(--pill-on-ink); }

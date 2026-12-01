@@ -16,7 +16,8 @@
 //   controls(ctx) -> [nodes]  appended to the transport card        ready(ctx)   after the layout, before the first run
 //   onLoad(run, ctx) -> string?  runs BEFORE the run is accepted: the player then draws its first frame, so what onLoad sets is
 //                     there for onFrame. A throw rejects the run; then onLoad(the run still playing) puts the consumer's state back,
-//                     a partial load included (no run before it: nothing is put back).
+//                     a partial load included. With no run before it, a throw leaves the consumer's partial state as it is: there is nothing
+//                     to roll back to, so onLoad must not leave partial state behind when it throws.
 //   onFrame(state, run, ctx)     after q/base are drawn at every change (player.js: t, i, q, base, extra, ended)
 // The transport (Play, Restart, the time, the speed) is locked 'No run is loaded' until a run is accepted. A failed open with no
 // run before it leaves none loaded (the pick shows none). A run whose robot_hash is not the build's plays with a warning.

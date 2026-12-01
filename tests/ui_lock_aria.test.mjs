@@ -146,7 +146,7 @@ test('unlock removes the control\'s reason node: no orphan from it stays in the 
   b.remove();
 });
 
-test('a control removed while locked loses its reason node at a sweep (a new reason past the threshold)', () => {
+test('a control removed while locked keeps its reason node at a sweep while it is alive; put back, it resolves, and a new reason still works', () => {
   const gone = button('Gone', () => {});
   document.body.append(gone);
   lockNode(gone, 'busy');
@@ -158,11 +158,13 @@ test('a control removed while locked loses its reason node at a sweep (a new rea
   const fillers = [];
   while (lockStats().sweeps === before) { const f = button('F', () => {}); document.body.append(f); lockNode(f, 'filler'); fillers.push(f); }
   lockNode(other, 'waiting');
-  assert.ok(!document.getElementById(id), 'the detached control\'s node is dropped by the sweep');
+  assert.ok(document.getElementById(id), 'the owner is alive: the sweep keeps the removed control\'s node');
   for (const f of fillers) { lockNode(f, false); f.remove(); }
   document.body.append(gone);
+  assert.equal(reasonOf(gone)?.textContent, 'busy', 'the put-back control still resolves its reason');
   lockNode(gone, 'busy again');
-  assert.equal(reasonOf(gone)?.textContent, 'busy again', 'a control put back gets its node on its next paint');
+  assert.equal(reasonOf(gone)?.textContent, 'busy again', 'a new reason on the same control paints at once');
+  lockNode(gone, false);
   gone.remove();
   other.remove();
 });

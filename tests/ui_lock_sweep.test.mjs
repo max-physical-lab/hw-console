@@ -1,7 +1,9 @@
-// The lock's sweep (hwc/web/ui/lock.js): the reason nodes of controls removed from the page go at a sweep, and a sweep runs when a new
-// reason node finds the registry past its threshold (64, then twice the survivors). Locking N controls reads no child of the box
-// (the spy on its children getter counts the reads: 0). Each sweep test locks fresh controls until lockStats().sweeps moves, so the
-// removal is seen by a real sweep and not by a lucky one.
+// The lock's sweep (hwc/web/ui/lock.js). A reason node is released only when its owner is unreachable (WeakRef deref() undefined) or the
+// control is unlocked: a control removed from the page keeps its node while it is alive, so a put-back control still resolves its
+// describedby. The sweep runs when a new reason node finds the registry past its threshold (64, then twice the survivors). Locking N
+// controls reads no child of the box (the spy on its children getter counts the reads: 0). Each sweep test locks fresh controls until
+// lockStats().sweeps moves, so the sweep is seen by a real run and not by a lucky one. A control's owner is "gone" when its WeakRef
+// reports undefined: a stub WeakRef, installed around that one lock (lock.js reads the global at each lock), stands for a collected control.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Window } from 'happy-dom';
@@ -30,6 +32,14 @@ function lockUntilSweep() {
 /** @param {HTMLButtonElement[]} list */
 const releaseAll = (list) => { for (const b of list) { lockNode(b, false); b.remove(); } };
 
+/** locks a control whose owner is gone: its WeakRef reports undefined, as a collected control's does */
+/** @param {HTMLButtonElement} node @param {string} why */
+function lockWithGoneOwner(node, why) {
+  const Real = globalThis.WeakRef;
+  globalThis.WeakRef = /** @type {any} */ (class { deref() { return undefined; } });
+  try { lockNode(node, why); } finally { globalThis.WeakRef = Real; }
+}
+
 test('locking N connected controls reads no child of the reason box: the sweep walks the registry, never the box', () => {
   const first = button('First', () => {});
   document.body.append(first);
@@ -46,15 +56,46 @@ test('locking N connected controls reads no child of the reason box: the sweep w
   for (const b of [first, ...many]) { lockNode(b, false); b.remove(); }
 });
 
-test('a control removed while locked loses its reason node at the sweep that the threshold starts', () => {
+test('a control removed while locked keeps its reason node through a sweep while it is alive, and resolves once put back', () => {
   const gone = button('Gone', () => {});
   document.body.append(gone);
   lockNode(gone, 'busy');
   const id = idOf(gone);
   gone.remove();
   const keep = lockUntilSweep();
-  assert.ok(document.getElementById(id) === null, 'the removed control\'s reason node is gone after the sweep');
+  assert.ok(document.getElementById(id), 'the owner is alive: the node stays after the sweep');
+  document.body.append(gone);
+  assert.equal(idOf(gone), id, 'the put-back control keeps its describedby');
+  assert.equal(document.getElementById(id)?.textContent, 'busy', 'and it resolves to the reason');
   releaseAll(keep);
+  lockNode(gone, false);
+  gone.remove();
+});
+
+test('a control removed while locked and whose owner is gone loses its reason node at the sweep', () => {
+  const dead = button('Dead', () => {});
+  document.body.append(dead);
+  lockWithGoneOwner(dead, 'busy');
+  const id = idOf(dead);
+  dead.remove();
+  assert.ok(document.getElementById(id), 'the node is in the box until a sweep runs');
+  const keep = lockUntilSweep();
+  assert.equal(document.getElementById(id), null, 'an unreachable owner: the sweep takes its node');
+  releaseAll(keep);
+});
+
+test('a removed ancestor keeps the reason nodes of the controls inside it while they are alive', () => {
+  const wrap = document.createElement('div');
+  const inner = button('Inner', () => {});
+  wrap.append(inner);
+  document.body.append(wrap);
+  lockNode(inner, 'busy');
+  const id = idOf(inner);
+  wrap.remove();
+  const keep = lockUntilSweep();
+  assert.ok(document.getElementById(id), 'the control inside the removed wrapper is alive: its node stays');
+  releaseAll(keep);
+  lockNode(inner, false);
 });
 
 test('a control removed and put back before the sweep keeps its reason node', () => {
@@ -71,17 +112,13 @@ test('a control removed and put back before the sweep keeps its reason node', ()
   back.remove();
 });
 
-test('a removed ancestor drops the reason nodes of the controls inside it at the sweep', () => {
-  const wrap = document.createElement('div');
-  const inner = button('Inner', () => {});
-  wrap.append(inner);
-  document.body.append(wrap);
-  lockNode(inner, 'busy');
-  const id = idOf(inner);
-  wrap.remove();
-  const keep = lockUntilSweep();
-  assert.ok(document.getElementById(id) === null, 'the control inside the removed wrapper is detached: its node goes');
-  releaseAll(keep);
+test('retention is bounded by the alive locked controls: alive controls keep their nodes past the threshold, unlock releases all', () => {
+  const alive = Array.from({ length: 80 }, (_, i) => button(`A${i}`, () => {}));
+  for (const b of alive) { document.body.append(b); lockNode(b, 'alive'); }
+  assert.equal(lockStats().reasons, 80, 'every alive locked control holds its one node, past the 64 threshold');
+  for (const b of alive) { lockNode(b, false); b.remove(); }
+  assert.equal(lockStats().reasons, 0, 'unlock releases each node');
+  assert.equal(reasonsBox().childNodes.length, 0, 'the box is empty after the unlocks');
 });
 
 test('a sweep runs only past the threshold: the first 64 reason nodes cost no sweep', () => {

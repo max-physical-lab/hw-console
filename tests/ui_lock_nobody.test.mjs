@@ -1,12 +1,20 @@
 // The lock without a body, without observers, and across body replacement (hwc/web/ui/lock.js). The module reads no window, defaultView or
 // MutationObserver: a document with neither still locks. A kit used before the body exists still locks (the reason box goes on the root
-// element, or waits for one). Lock/remove cycles across body replacement stay bounded.
+// element, or waits for one). Lock/remove cycles across body replacement stay bounded: a removed control keeps its node while it is alive,
+// so the cycle test reports each discarded control unreferenced (a stub WeakRef, as in ui_lock_retain), which is what a page does.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Window } from 'happy-dom';
 
 const win = new Window();
 Object.assign(globalThis, { window: win, document: win.document });
+/** @type {Array<{ t: object, dead: boolean }>} */
+const refs = [];
+globalThis.WeakRef = /** @type {any} */ (class StubRef {
+  /** @param {object} t */
+  constructor(t) { this.t = t; this.dead = false; refs.push(this); }
+  deref() { return this.dead ? undefined : this.t; }
+});
 const { lockNode, lockStats } = await import('../hwc/web/ui/lock.js');
 const { button } = await import('../hwc/web/ui/controls.js');
 const reasonsBox = () => /** @type {HTMLElement | null} */ (document.querySelector('[data-kit="reasons"]'));
@@ -45,7 +53,8 @@ test('a kit used before the body exists: the lock works, and the reason resolves
   html.append(document.createElement('body'));
   assert.ok(document.body, 'the body arrives');
   lockNode(b, 'after the body');
-  assert.equal(b.getAttribute('aria-describedby'), id, 'the same reason node, now in the body');
+  assert.equal(b.getAttribute('aria-describedby'), id, 'the same reason node, still in the box on the root element');
+  assert.equal(reasonsBox()?.parentNode, document.documentElement, 'the box is not moved into the body: the node stays where the lock put it');
   assert.equal(document.getElementById(id)?.textContent, 'after the body');
   lockNode(b, false);
 });
@@ -79,7 +88,9 @@ test('600 lock/remove cycles across body replacement: the registry stays bounded
     const b = button(`c${i}`, () => {});
     document.body.append(b);
     lockNode(b, 'cycle');
-    b.remove(); // removed while locked: the next sweep takes its node
+    const ref = refs.findLast((r) => r.t === b); // this control's WeakRef (happy-dom makes its own too)
+    b.remove(); // removed while locked, then discarded: the next sweep takes its node
+    ref.dead = true;
   }
   assert.ok(lockStats().reasons <= 65, `registry ${lockStats().reasons} after 600 cycles`);
   assert.ok(lockStats().sweeps > 0, 'the sweep ran across the replacements');

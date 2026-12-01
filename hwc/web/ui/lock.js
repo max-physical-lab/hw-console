@@ -17,18 +17,19 @@
 //   is outside the control, so the control's text is its label and put() or textContent never removes the reason. The page's own
 //   aria-describedby ids stay first in the list: every paint re-reads them from the attribute, so a value the page sets while locked
 //   is kept on unlock. Unlock removes the control's node.
-//   Reason nodes are held in a registry (one entry per node, its control held through a WeakRef). It is swept when a new reason node
-//   finds more entries than the threshold (64, then twice what survived the last sweep): a sweep drops the nodes of controls that are
-//   unreferenced, and of controls that were connected once and are detached now. A control never connected keeps its node until it is
-//   put in the page or is unreferenced. A control put back gets its node again on its next paint. No observers: the module reads no
-//   window, defaultView or MutationObserver.
+//   Reason nodes are held in a registry (one entry per node, its control held through a WeakRef). Retention is bounded by the alive
+//   locked controls: a sweep (run when a new reason node finds more entries than the threshold: 64, then twice what survived the last
+//   sweep) drops the nodes whose owner is unreachable (WeakRef deref() undefined). A control removed from the page while it is alive
+//   keeps its node, so put back, it still resolves its describedby. A page that discards its locked controls (drops every reference)
+//   drops their nodes at a sweep; unlock releases a control's node at once. No observers: the module reads no window, defaultView or
+//   MutationObserver.
 // - an input, select or checkbox is native disabled (the browser's own locked state, out of the tab order). Its reason is its
 //   title only: a disabled control is not reachable by keyboard, so a reason the user must read is a visible line (the page's job).
 import { el } from './dom.js';
 import { describe, fail } from './errors.js';
 
 /** @typedef {HTMLButtonElement | HTMLInputElement | HTMLSelectElement} Lockable */
-/** @typedef {{ ref: WeakRef<Lockable>, hint: HTMLElement, seen: boolean }} Entry */
+/** @typedef {{ ref: WeakRef<Lockable>, hint: HTMLElement }} Entry */
 /** @typedef {{ own: string | null, locked: boolean, why: string | null, reasonId: string | null, hint: HTMLElement | null, entry: Entry | null }} LockState */
 /** @type {WeakMap<Lockable, LockState>} */
 const states = new WeakMap();
@@ -60,15 +61,12 @@ function release(s) {
   s.entry = null;
 }
 
-/** the sweep: a node goes when its control is unreferenced (WeakRef gives nothing), or was connected once and is detached now. A
- *  control never connected stays until it is put in the page or is unreferenced. The next threshold is twice the survivors, at least 64. */
+/** the sweep: a node goes when its owner is unreachable (WeakRef gives nothing). A detached control keeps its node. The next threshold
+ *  is twice the survivors, at least 64. */
 function sweep() {
   sweeps++;
   for (const e of entries) {
-    const owner = e.ref.deref();
-    if (owner === undefined) { e.hint.remove(); entries.delete(e); continue; }
-    if (owner.isConnected) e.seen = true;
-    else if (e.seen) release(stateOf(owner));
+    if (e.ref.deref() === undefined) { e.hint.remove(); entries.delete(e); }
   }
   threshold = Math.max(SWEEP_MIN, 2 * entries.size);
 }
@@ -104,13 +102,12 @@ function paint(node, s) {
       if (threshold < entries.size) sweep(); // a new reason node past the threshold: the sweep runs first
       s.hint = el('span', { id: `hwc-why-${++hintSeq}` });
       s.reasonId = s.hint.id;
-      s.entry = { ref: new WeakRef(node), hint: s.hint, seen: false };
+      s.entry = { ref: new WeakRef(node), hint: s.hint };
       entries.add(s.entry);
     }
     s.hint.textContent = s.why;
     const b = reasonBox();
     if (b && s.hint.parentNode !== b) b.append(s.hint);
-    if (s.entry && node.isConnected) s.entry.seen = true;
     reasonId = s.hint.id;
   } else {
     release(s);
