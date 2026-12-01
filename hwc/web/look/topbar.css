@@ -28,7 +28,7 @@
 
 /* the two sliders: a hairline track, a small round thumb (the bar's own sizes and neutral ink) */
 .topbar input[type=range] { --thumb-size: 11px; --thumb-fill: var(--ink); --thumb-ring: var(--card); --track-h: 3px;
-  height: 16px; margin: 0 6px 0 2px; cursor: pointer; --track: var(--ink-muted); }
+  height: 16px; margin: 0 6px 0 2px; --track: var(--ink-muted); }
 #rate { width: 104px; }
 #rate { --track: linear-gradient(to right, var(--ink-muted) var(--cut, 100%), transparent var(--cut, 100%)),
   repeating-linear-gradient(135deg, var(--field-line) 0 2px, transparent 2px 4px); }

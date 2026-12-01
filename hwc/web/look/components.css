@@ -8,8 +8,9 @@
 /* the hidden attribute wins over any component's display */
 [hidden] { display: none !important; }
 
-/* one focus ring for every control, pointer or keyboard alike */
+/* one focus ring for every control, pointer or keyboard alike; .seg.dark clips its outline (overflow: hidden), so its ring is inside */
 :where(button, select, input, summary, [tabindex]):focus-visible { outline: 1.5px solid var(--accent); outline-offset: 1px; }
+.seg.dark button:focus-visible { outline: 0; box-shadow: inset 0 0 0 1.5px var(--accent); }
 /* reduced motion: no animation or transition anywhere (the gestures' too: gestui.css) */
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
@@ -90,8 +91,15 @@
 .btn, .seg button, .seg-b {
   height: var(--btn-h, auto); padding: var(--btn-pad, var(--space-1) var(--space-5));
   font: var(--weight-strong) var(--btn-fs, var(--text-ui))/1.4 var(--font-ui);
-  color: var(--ink); background: var(--btn-bg, transparent); border: 1px solid var(--btn-line, var(--field-line));
-  border-radius: var(--radius-control); cursor: pointer; }
+  color: var(--ink); background: var(--btn-bg, transparent); border: 1px solid var(--btn-line, var(--control-line));
+  border-radius: var(--radius-control); }
+/* the pointer where a press works; disabled, the default cursor (below). :where keeps these at zero specificity:
+   a control's own cursor rule (topbar's) would beat a plain selector */
+:where(.btn, .seg button, .seg-b, .opt, input[type=range]):enabled { cursor: pointer; }
+/* disabled: one rule for every kit control. Zero specificity, so a control's state rules (.on, .primary, .danger)
+   still win; opacity is no color, so no color rule can undo it */
+:where(.btn, .seg button, .seg-b, .opt, input[type=number], input[type=range], select, input[type=checkbox]):disabled {
+  opacity: var(--disabled-opacity); cursor: default; }
 .btn.sm, .seg.sm, .win { --btn-h: 28px; --btn-fs: var(--text-ui-s); --btn-pad: 0 var(--space-4); }
 .btn.quiet { --btn-line: transparent; }
 /* a row of three commands (Power's): each label whole on one line; at the small size the side padding gives way, not the label */
@@ -100,21 +108,21 @@
 .btn.field { --btn-bg: var(--field); --btn-line: transparent; }
 .btn:not(.primary, .danger, [aria-pressed="true"]):hover:not(:disabled),
 .seg button:not(.on):hover:not(:disabled), .seg-b:not(.on):hover { background: var(--hover); }
-.btn:disabled, .seg button:disabled { opacity: var(--disabled-opacity); cursor: default; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .btn.danger { background: var(--danger); border-color: var(--danger); color: var(--danger-ink); font-weight: var(--weight-strong); }
-/* the on state: one rule for a state (a choice, a pressed toggle), the pill fill */
-.seg button.on, .seg-b.on, .btn[aria-pressed="true"] { background: var(--pill-on); border-color: var(--pill-on); color: var(--pill-on-ink); }
+/* the on state: one rule for a state (a choice, a pressed toggle; the kit sets both .on and aria-pressed), the pill fill */
+.seg button.on, .seg-b.on, .btn[aria-pressed="true"], .seg button[aria-pressed="true"], .seg-b[aria-pressed="true"] {
+  background: var(--pill-on); border-color: var(--pill-on); color: var(--pill-on-ink); }
 .buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0 2px; }
 
 /* the pill (.opt): a choice in a bar (the topbar's, or variant 'pill' of ui/controls.js button), its states in one place.
    The container's own tweaks (.topbar .opt, phone.css) stay with the container. */
 .opt { font: var(--weight-strong) var(--text-ui-s) var(--font-mono); color: var(--ink); background: none; border: 0;
-  border-radius: var(--radius-control); padding: var(--space-1) var(--space-3); cursor: pointer; transition: background 120ms, color 120ms; }
+  border-radius: var(--radius-control); padding: var(--space-1) var(--space-3); transition: background 120ms, color 120ms; }
 .opt:hover:not(:disabled):not(.on) { background: var(--hover); }
 .opt.on { background: var(--pill-on); color: var(--pill-on-ink); }
-.opt:disabled, .opt.na { opacity: var(--disabled-opacity); }
-.opt:disabled { cursor: default; }
+.opt.na { opacity: var(--disabled-opacity); }
+.opt:disabled { cursor: default; } /* the pill's own disabled cursor (the opacity: the disabled rule above) */
 /* E-stop: the one destructive command in a bar, always lit (never locked: the host refuses what does not apply) */
 .opt.danger { background: var(--danger); color: var(--danger-ink); font-weight: var(--weight-strong); }
 .opt.danger:hover:not(:disabled) { background: var(--danger); filter: brightness(1.12); }
@@ -125,9 +133,21 @@
 .seg, .segbar { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 .seg.dark { gap: 0; border: 1px solid var(--panel-line); border-radius: var(--radius-field); overflow: hidden; flex-wrap: nowrap; }
 .seg.dark button { border: 0; border-radius: 0; background: none; color: var(--panel-muted); letter-spacing: 0.1em;
-  --btn-h: 20px; --btn-fs: var(--text-label); --btn-pad: 0 var(--space-3); font-weight: var(--weight-strong); }
-.seg.dark button.on { background: var(--panel-ink); color: var(--panel); }
+  --btn-h: 20px; --btn-fs: var(--text-ui-s); --btn-pad: 0 var(--space-3); font-weight: var(--weight-strong); }
+.seg.dark button.on, .seg.dark button[aria-pressed="true"] { background: var(--panel-ink); color: var(--panel); }
 .seg.dark button:not(.on):hover:not(:disabled) { background: var(--hover); }
+
+/* the tabs look (ui/seg.js look 'tabs'): a recessed strip of .seg-b tabs, the chosen one filled; phone.css sets the sheet's size */
+.segbar { padding: var(--space-1); border-radius: var(--radius-control); background: var(--well); }
+.seg-b { flex: 1; border: 0; border-radius: var(--radius-field); background: none; letter-spacing: 0.04em; }
+
+/* a grouped choice (ui/seg.js in a .segs): a caption over each .seg, the groups side by side and wrapping. The caption is
+   never cut: the group shrinks its buttons (they wrap), not the caption */
+.segs { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-start; }
+.grp { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.cap { font: var(--weight-strong) var(--text-label)/1.2 var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--ink-muted); white-space: nowrap; }
+.grp > .seg { flex-wrap: wrap; min-width: 0; }
 
 /* ---------- fields ---------- */
 .row { display: grid; grid-template-columns: 40px 1fr 58px; gap: var(--space-3); align-items: center; margin: 3px 0; }
@@ -139,10 +159,11 @@ select { font: var(--text-ui-s) var(--font-ui); width: auto; }
 .field > span { color: var(--ink-muted); font-size: var(--text-ui-s); }
 .check { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) 0; font-size: var(--text-ui-s); }
 .note { font-size: var(--text-ui-s); margin: var(--space-2) 0; min-height: 0; }
-.note:empty { display: none; }
-.note.ok { color: var(--green); } .note.bad { color: var(--red); } .note.warn { color: var(--amber); }
-.card .note.ok { color: var(--ok-ink); } .card .note.bad { color: var(--bad-ink); }
-.card .note.warn { color: var(--warn-ink); }
+/* an empty note is gone, unless it keeps its lines (.keep1..3, below) */
+.note:empty:not(:is(.keep1, .keep2, .keep3)) { display: none; }
+/* tones on the light surfaces (cards, the system's glass): the ink tokens, dark enough to read; on a dark panel, the bright ones */
+.note.ok { color: var(--ok-ink); } .note.bad { color: var(--bad-ink); } .note.warn { color: var(--warn-ink); }
+.panel .note.ok { color: var(--green); } .panel .note.bad { color: var(--red); } .panel .note.warn { color: var(--amber); }
 
 /* ---------- sliders: one thumb, sized by --thumb-size (the topbar and the phone set
    their own size), filled by --thumb-fill, on a --track of --track-h */
@@ -154,7 +175,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: 
   margin-top: calc((var(--track-h) - var(--thumb-size)) / 2); border-radius: 50%; background: var(--thumb-fill); border: 2px solid var(--thumb-ring); }
 input[type=range]::-moz-range-thumb { box-sizing: border-box; width: var(--thumb-size); height: var(--thumb-size); border-radius: 50%;
   background: var(--thumb-fill); border: 2px solid var(--thumb-ring); }
-input[type=range]:disabled { opacity: var(--disabled-opacity); cursor: default; }
+input[type=checkbox], input[type=range] { accent-color: var(--accent); }
 /* the Target sliders (control/band.js): the track painted with the host's walls */
 .row input[type=range].banded { --track: var(--band-bg, var(--field-line)); }
 .row input[type=range].banded.stale::-webkit-slider-runnable-track { opacity: var(--disabled-opacity); }
@@ -162,7 +183,8 @@ input[type=range]:disabled { opacity: var(--disabled-opacity); cursor: default; 
 
 /* a host job's progress (ui/status.js progressRow): the bar and its words on one line, the words clipped, never wrapped */
 .progress-row { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-2) 0; }
-.progress-row progress { flex: 1 1 0; min-width: 0; height: 7px; accent-color: var(--accent); }
+progress { height: 7px; accent-color: var(--accent); }
+.progress-row progress { flex: 1 1 0; min-width: 0; }
 .progress-row .note { margin: 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- meters, readouts, lists, tables ---------- */
@@ -180,7 +202,12 @@ input[type=range]:disabled { opacity: var(--disabled-opacity); cursor: default; 
 .ui-table { width: 100%; border-collapse: collapse; font: var(--text-ui-s) var(--font-mono); color: var(--ink); }
 .ui-table th, .ui-table td { padding: var(--space-1) var(--space-2); text-align: left; font-weight: var(--weight-regular);
   border-bottom: 1px solid var(--card-line); }
-.ui-table thead th, .ui-table tbody th { color: var(--ink-muted); font-size: var(--text-label); }
+.ui-table caption { caption-side: top; text-align: left; padding: 0 0 var(--space-2); font: var(--weight-strong) var(--text-label)/1.2 var(--font-mono);
+  letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-muted); }
+.ui-table thead th, .ui-table th[scope="row"] { color: var(--ink-muted); font-size: var(--text-label); }
+/* visually hidden, still read by assistive tech (the table's corner label, .vh) */
+.vh { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; border: 0; white-space: nowrap;
+  clip: rect(0 0 0 0); clip-path: inset(50%); }
 
 /* small data table (per leg) */
 table.grid { width: 100%; border-collapse: collapse; font: var(--text-data) var(--font-mono);
@@ -202,7 +229,7 @@ table.grid td, table.grid th { white-space: pre; overflow: hidden; text-overflow
   white-space: pre; overflow: hidden; text-overflow: ellipsis; }
 .line, .meter .val { white-space: pre; overflow: hidden; text-overflow: ellipsis; }
 .line { height: 1lh; } /* empty, it keeps its line; a newline in it stays clipped */
-.keep1, .keep2, .keep3, .note:is(.keep1, .keep2):empty { display: -webkit-box; -webkit-box-orient: vertical;
+.keep1, .keep2, .keep3 { display: -webkit-box; -webkit-box-orient: vertical;
   overflow: hidden; white-space: pre-wrap; }
 .keep3 { height: 3lh; -webkit-line-clamp: 3; }
 .keep2 { height: 2lh; -webkit-line-clamp: 2; }

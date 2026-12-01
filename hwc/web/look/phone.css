@@ -67,10 +67,8 @@ body.phone .desk.dragging { transition: none; }
 .sheet-head .grabber { display: block; width: 44px; height: 5px; border-radius: var(--radius-chip); margin: 2px auto var(--space-3);
   background: var(--ink-muted); opacity: 0.45; padding: 0; box-sizing: content-box; border: 14px solid transparent;
   border-width: 6px 40px; background-clip: content-box; cursor: grab; }
-/* the choice bar: the same .seg markup (components.css), in a recessed strip */
-.segbar { padding: var(--space-1); border-radius: var(--radius-control); background: var(--well); }
-.seg-b { flex: 1; min-height: 36px; border: 0; border-radius: var(--radius-field); background: none;
-  font-size: var(--text-ui); letter-spacing: 0.04em; }
+/* the choice bar's sheet size (its surface and states: components.css .segbar, .seg-b) */
+.seg-b { min-height: 36px; }
 
 /* ---------- a phone on its side: the view left, the windows a column on the right ---------- */
 @media (orientation: landscape) {

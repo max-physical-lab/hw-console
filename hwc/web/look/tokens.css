@@ -61,6 +61,7 @@
   --ink-muted: #6b6c70;
   --field: #f2f2f0;
   --field-line: #dcdcd8;
+  --control-line: #76797f;      /* a control's boundary: 3:1 or more on --card (light) and --panel (dark) */
   --accent: #a5631f;            /* a command (amber-brown): targets, the primary button */
   --accent-ink: #ffffff;
   --ok-ink: #237a4b;            /* status text on cards (≥ 4.5:1) */
@@ -154,6 +155,7 @@
     --ink-muted: #95969b;
     --field: #303135;
     --field-line: #45474c;
+    --control-line: #8d8f95;
     --band-in: #2f5a3e;
     --band-soft: #8a6418;
     --band-hatch: #5a5b60;
@@ -198,6 +200,7 @@
   --ink-muted: #95969b;
   --field: #303135;
   --field-line: #45474c;
+  --control-line: #8d8f95;
   --band-in: #2f5a3e;
   --band-soft: #8a6418;
   --band-hatch: #5a5b60;
