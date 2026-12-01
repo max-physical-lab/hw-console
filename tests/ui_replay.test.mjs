@@ -79,5 +79,5 @@ test('a run that cannot be read: the page starts, the failure stays in the syste
   files.set('./runs/index.json', [{ name: 'a', label: 'A' }]);
   files.set('./runs/a.json', 'HTTP 500');
   await startReplay({ boot: fakeBoot, ui: strictUi, runs: './runs/' });
-  assert.match(document.getElementById('sys-status').textContent, /a: GET \.\/runs\/a\.json: HTTP 500/);
+  assert.match(document.getElementById('sys-status').textContent, /a: fetchJSON\("\.\/runs\/a\.json"\): status must be 2xx, got 500/);
 });

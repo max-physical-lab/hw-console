@@ -45,7 +45,7 @@ test('set(id) paints across groups without firing; an id that is no option throw
   assert.equal(s.get(), 'b');
   assert.deepEqual(on(s.root), ['B']);
   assert.deepEqual(picks, []);
-  assert.throws(() => s.set('zz'), /seg: set\(\) "zz" is not an option; the options are slow, fast, a, b, c/);
+  assert.throws(() => s.set('zz'), /seg\.set\(\): id must be one of the options \(slow, fast, a, b, c\), got "zz"/);
 });
 
 test('the API: lock disables every option, retitle changes a button title, button(id) returns it', () => {
@@ -60,23 +60,23 @@ test('the API: lock disables every option, retitle changes a button title, butto
 });
 
 test('options and groups are one or the other, and ids are unique across the groups', () => {
-  assert.throws(() => seg({ groups: GROUPS, options: [{ id: 'x', label: 'X' }] }), /seg: pass options or groups, not both/);
-  assert.throws(() => seg({}), /seg: pass options or groups, e\.g\. groups: \[\{ caption: "Speed", options: \[\{ id: "slow", label: "Slow" \}\] \}\]/);
+  assert.throws(() => seg({ groups: GROUPS, options: [{ id: 'x', label: 'X' }] }), /seg: pass options or groups, got both; fix: /);
+  assert.throws(() => seg({}), /seg: pass options or groups, got neither; fix: /);
   const dup = [{ caption: 'One', options: [{ id: 'x', label: 'X' }] }, { caption: 'Two', options: [{ id: 'x', label: 'Y' }] }];
-  assert.throws(() => seg({ groups: dup }), /seg: duplicate option id "x"/);
+  assert.throws(() => seg({ groups: dup }), /seg: option id must be unique, got "x" twice/);
 });
 
 test('groups: each group is { caption: string, options: non-empty array }; a bad one throws naming groups[i] and shows an example', () => {
   const eg = /e\.g\. groups: \[\{ caption: "Speed", options: \[\{ id: "slow", label: "Slow" \}\] \}\]/;
-  assert.throws(() => seg({ groups: [GROUPS[0], /** @type {any} */ ({ caption: 'Mode' })] }), new RegExp(`seg: groups\\[1\\]\\.options must be a non-empty array, got undefined\\. ${eg.source}`));
-  assert.throws(() => seg({ groups: [/** @type {any} */ ({ caption: 3, options: [{ id: 'a', label: 'A' }] })] }), new RegExp(`seg: groups\\[0\\]\\.caption must be a string, got 3\\. ${eg.source}`));
-  assert.throws(() => seg({ groups: [{ caption: 'X', options: [] }] }), new RegExp(`seg: groups\\[0\\]\\.options must be a non-empty array, got an empty array\\. ${eg.source}`));
-  assert.throws(() => seg({ groups: [null] }), new RegExp(`seg: groups\\[0\\] must be \\{ caption, options \\}, got null\\. ${eg.source}`));
+  assert.throws(() => seg({ groups: [GROUPS[0], /** @type {any} */ ({ caption: 'Mode' })] }), new RegExp(`seg: groups\\[1\\]\\.options must be a non-empty array, got undefined; fix: ${eg.source}`));
+  assert.throws(() => seg({ groups: [/** @type {any} */ ({ caption: 3, options: [{ id: 'a', label: 'A' }] })] }), new RegExp(`seg: groups\\[0\\]\\.caption must be a string, got 3; fix: ${eg.source}`));
+  assert.throws(() => seg({ groups: [{ caption: 'X', options: [] }] }), new RegExp(`seg: groups\\[0\\]\\.options must be a non-empty array, got an empty array; fix: ${eg.source}`));
+  assert.throws(() => seg({ groups: [null] }), new RegExp(`seg: groups\\[0\\] must be \\{ caption, options \\}, got null; fix: ${eg.source}`));
   assert.throws(() => seg({ groups: /** @type {any} */ ({ caption: 'X' }) }), /seg: groups must be an array of \{ caption, options \}, got \[object Object\]/);
 });
 
 test('retitle(unknownId) throws like set(): it names the id and lists the options', () => {
   const s = seg({ groups: GROUPS, value: 'a' });
-  assert.throws(() => s.retitle('zz', 'Zed'), /seg: retitle\(\) "zz" is not an option; the options are slow, fast, a, b, c/);
-  assert.throws(() => s.retitle(null, 'Zed'), /seg: retitle\(\) "null" is not an option/);
+  assert.throws(() => s.retitle('zz', 'Zed'), /seg\.retitle\(\): id must be one of the options \(slow, fast, a, b, c\), got "zz"/);
+  assert.throws(() => s.retitle(null, 'Zed'), /seg\.retitle\(\): id must be one of the options \(slow, fast, a, b, c\), got null/);
 });

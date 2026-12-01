@@ -118,15 +118,15 @@ test('retitle while locked keeps the lock reason as the title; after unlock the 
   assert.equal(s.button('b').disabled, false);
 });
 
-test('duplicate option ids throw, naming the id and listing the ids', () => {
+test('duplicate option ids throw, naming the id, what it got and a fix', () => {
   assert.throws(() => seg({ options: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }, { id: 'a', label: 'A2' }] }),
-    /duplicate option id "a"; the ids are "a", "b", "a"/);
+    /^Error: seg: option id must be unique, got "a" twice; fix: give each option its own id/);
 });
 
 test('a value or set(id) that is not an option throws, naming it and listing the options; null is none', () => {
-  assert.throws(() => seg({ options: OPTS, value: 'nope' }), /seg: value "nope" is not an option; the options are a, b, c/);
+  assert.throws(() => seg({ options: OPTS, value: 'nope' }), /^Error: seg: value must be one of the options \(a, b, c\), got "nope"; fix: pass one of those, or null for none$/);
   const s = seg({ options: OPTS, value: 'a', label: 'mode' });
-  assert.throws(() => s.set('zz'), /seg\("mode"\): set\(\) "zz" is not an option; the options are a, b, c/);
+  assert.throws(() => s.set('zz'), /seg\("mode"\)\.set\(\): id must be one of the options \(a, b, c\), got "zz"/);
   assert.equal(s.get(), 'a', 'a refused set leaves the choice');
   s.set(null);
   assert.equal(s.get(), null);
@@ -162,12 +162,29 @@ test('an option label may be a Node: the button holds the node (an icon and its 
 
 test('option attrs: a non-object throws, naming the seg and the option id; attrs.class is merged into the option class', () => {
   assert.throws(() => seg({ label: 'mode', options: [{ id: 'b', label: 'B', attrs: /** @type {any} */ ('aria') }] }),
-    /seg\("mode"\) option "b": attrs is an object like \{ class: "btn" \}, not "aria"/);
+    /seg\("mode"\): options\[0\]\.attrs must be an object, got "aria"; fix: e\.g\. \{ class: "btn" \}/);
   const t = seg({ options: [{ id: 'a', label: 'A', attrs: { class: 'extra', 'data-k': '1' } }], look: 'tabs' });
   assert.equal(t.button('a').className, 'seg-b extra');
   assert.equal(t.button('a').getAttribute('data-k'), '1');
 });
 
 test('an option attrs holding a listener throws, pointing at onChange (the press goes there, not through attrs)', () => {
-  assert.throws(() => seg({ options: [{ id: 'a', label: 'A', attrs: { onclick: () => {} } }] }), /seg option "a": attrs has "onclick", a listener; pass it as onChange, not in attrs/);
+  assert.throws(() => seg({ options: [{ id: 'a', label: 'A', attrs: { onclick: () => {} } }] }), /seg: options\[0\]\.attrs\.onclick is a listener, got function; fix: pass it as onChange, not in attrs/);
+});
+
+test('options: a non-empty array; each option is { id, label } with a non-empty string id and a string or node label', () => {
+  assert.throws(() => seg({ options: [] }), /^Error: seg: options must be a non-empty array, got an empty array; fix: e\.g\. options: \[\{ id: "a", label: "A" \}\]$/);
+  assert.throws(() => seg({ options: [{ id: 'a', label: 'A' }, /** @type {any} */ ('b')] }), /seg: options\[1\] must be \{ id, label \}, got "b"; fix: /);
+  assert.throws(() => seg({ options: [{ id: '', label: 'A' }] }), /seg: options\[0\]\.id must be a non-empty string, got ""; fix: /);
+  assert.throws(() => seg({ options: [{ id: /** @type {any} */ (3), label: 'A' }] }), /seg: options\[0\]\.id must be a non-empty string, got 3/);
+  assert.throws(() => seg({ label: 'mode', options: [{ id: 'a', label: /** @type {any} */ (3) }] }),
+    /^Error: seg\("mode"\): options\[0\]\.label must be a string or a node, got 3; fix: /);
+  assert.doesNotThrow(() => seg({ options: [{ id: 'a', label: document.createElement('i') }] }), 'a node is a label');
+});
+
+test('groups: an option inside a group is checked the same way, named groups[i].options[j]', () => {
+  assert.throws(() => seg({ groups: [{ caption: 'G', options: [{ id: 'a', label: 'A' }, { id: 'b', label: /** @type {any} */ (null) }] }] }),
+    /seg: groups\[0\]\.options\[1\]\.label must be a string or a node, got null; fix: /);
+  assert.throws(() => seg({ groups: [{ caption: 'G', options: [/** @type {any} */ (null)] }] }),
+    /seg: groups\[0\]\.options\[0\] must be \{ id, label \}, got null; fix: /);
 });

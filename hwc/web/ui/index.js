@@ -1,5 +1,10 @@
 // The ui kit: one builder per components.css class. A page imports it as hwc/ui/index.js, as pages write it through the
 // importmap (hwc/ → hwc/web/): import { button, seg, num } from 'hwc/ui/index.js'.
+// The API shape: a simple builder is positional, label first: button(label, onClick, opts), select(label, list, value, onChange),
+// checkbox(label, checked, onChange), card(title, ...children). A builder with many settings takes one options object:
+// slider({...}), numberField({...}), seg({...}), table({...}), progressRow(). Every builder except button and card returns
+// { root, … } (its element and its methods); button returns the bare element, card the section.
+// Every error the kit throws reads "<who>: <field> <problem>, got <value>; fix: <example>" (errors.js).
 export { el, put, svg, store, fetchJSON } from './dom.js';
 export { button, buttons, select, checkbox, numberField, slider, logScale } from './controls.js';
 export { seg } from './seg.js';

@@ -91,10 +91,10 @@ test('numberField: a commit clamps and fires; an emptied box falls back to the v
   fire(n.input, 'change');
   assert.equal(n.get(), 10, 'an empty box keeps the value in effect');
   assert.equal(n.input.value, '10');
-  assert.deepEqual(seen, [10, 10]);
+  assert.deepEqual(seen, [10], 'the empty entry is no change: no second fire');
   n.bounds(0, 6);
   assert.equal(n.get(), 6, 'bounds clamps the value');
-  assert.deepEqual(seen, [10, 10], 'bounds does not fire');
+  assert.deepEqual(seen, [10], 'bounds does not fire');
   n.set(3);
   n.lock('locked');
   assert.equal(n.input.disabled, true);
@@ -102,6 +102,14 @@ test('numberField: a commit clamps and fires; an emptied box falls back to the v
   assert.equal(n.input.title, 'N', 'own title back');
 });
 
+test('checkbox: checked and set(v) must be true or false; anything else throws naming the field, the value and a fix', () => {
+  assert.throws(() => checkbox('Ghost', /** @type {any} */ ('yes')),
+    /^Error: checkbox\("Ghost"\): checked must be true or false, got "yes"; fix: e\.g\. checkbox\("Ghost", false\)$/);
+  const c = checkbox('Ghost', false);
+  assert.throws(() => c.set(/** @type {any} */ ('yes')), /^Error: checkbox\("Ghost"\)\.set\(\): value must be true or false, got "yes"; fix: /);
+  assert.equal(c.get(), false, 'a refused set leaves the value');
+});
+
 test('button: a listener in attrs throws, pointing at the onClick argument', () => {
-  assert.throws(() => button('Go', null, { attrs: { onclick: () => {} } }), /button\("Go"\): attrs has "onclick", a listener; pass it as the onClick argument, not in attrs/);
+  assert.throws(() => button('Go', null, { attrs: { onclick: () => {} } }), /button\("Go"\): attrs\.onclick is a listener, got function; fix: pass it as the onClick argument, not in attrs/);
 });

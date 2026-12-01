@@ -6,7 +6,7 @@ import { Window } from 'happy-dom';
 
 const win = new Window();
 Object.assign(globalThis, { window: win, document: win.document });
-const { el, svg, fetchJSON } = await import('../hwc/web/ui/dom.js');
+const { el, svg, fetchJSON, checkAttrs } = await import('../hwc/web/ui/dom.js');
 
 test('el: a null, undefined or false attribute is left off; other values are written as attributes', () => {
   const e = el('input', { type: 'checkbox', hidden: false, title: null, 'data-x': undefined, value: '3', disabled: '' });
@@ -44,15 +44,15 @@ test('fetchJSON: the JSON on a 2xx answer; a failed status throws naming the URL
     assert.deepEqual(await fetchJSON('./runs/index.json'), { ok: true });
     globalThis.fetch = async () => new Response('nope', { status: 404 });
     const err = await fetchJSON('./runs/gone.json').then(() => null, (e) => e);
-    assert.equal(err.message, 'GET ./runs/gone.json: HTTP 404');
+    assert.equal(err.message, 'fetchJSON("./runs/gone.json"): status must be 2xx, got 404; fix: serve the JSON at that URL');
   } finally {
     globalThis.fetch = real;
   }
 });
 
 test('el: attrs must be an object (or none): a positional string throws, naming the tag and the value', () => {
-  assert.throws(() => el('div', /** @type {any} */ ('topbar sys')), /^Error: el\("div"\): attrs is an object like \{ class: "btn" \}, not "topbar sys"$/);
-  assert.throws(() => el('p', /** @type {any} */ (3)), /el\("p"\): attrs is an object like \{ class: "btn" \}, not 3/);
+  assert.throws(() => el('div', /** @type {any} */ ('topbar sys')), /^Error: el\("div"\): attrs must be an object, got "topbar sys"; fix: e\.g\. \{ class: "btn" \}$/);
+  assert.throws(() => el('p', /** @type {any} */ (3)), /el\("p"\): attrs must be an object, got 3; fix: /);
   assert.equal(el('p', null, 'x').textContent, 'x', 'null: none');
   assert.equal(el('p', undefined, 'x').textContent, 'x', 'undefined: none');
 });
@@ -61,7 +61,7 @@ test('el and svg skip false children and attributes like null; svg takes the sam
   const p = el('p', {}, false, 'x', null, undefined);
   assert.equal(p.childNodes.length, 1);
   assert.equal(p.textContent, 'x');
-  assert.throws(() => svg('rect', /** @type {any} */ ('cls')), /svg\("rect"\): attrs is an object like \{ class: "btn" \}, not "cls"/);
+  assert.throws(() => svg('rect', /** @type {any} */ ('cls')), /svg\("rect"\): attrs must be an object, got "cls"; fix: /);
 });
 
 test('fetchJSON: a network error and a body that is not JSON both name the URL; the cause is kept', async () => {
@@ -70,13 +70,28 @@ test('fetchJSON: a network error and a body that is not JSON both name the URL; 
     const boom = new TypeError('Failed to fetch');
     globalThis.fetch = async () => { throw boom; };
     const e1 = await fetchJSON('./runs/x.json').then(() => null, (e) => e);
-    assert.equal(e1.message, 'GET ./runs/x.json: network error (Failed to fetch)');
+    assert.match(e1.message, /^fetchJSON\("\.\/runs\/x\.json"\): request must reach the server, got a network error \(Failed to fetch\); fix: /);
     assert.equal(e1.cause, boom);
     globalThis.fetch = async () => new Response('<html>', { status: 200 });
     const e2 = await fetchJSON('./runs/bad.json').then(() => null, (e) => e);
-    assert.match(e2.message, /^GET \.\/runs\/bad\.json: the body is not JSON \(/);
+    assert.match(e2.message, /^fetchJSON\("\.\/runs\/bad\.json"\): body must be JSON, got a parse error \(.*\); fix: /);
     assert.ok(e2.cause, 'the parser error is the cause');
   } finally {
     globalThis.fetch = real;
   }
+});
+
+test('on<event> keys are listeners in any letter case: onClick and onclick both listen for click', () => {
+  let n = 0;
+  const b = el('button', { onClick: () => { n += 1; } });
+  b.click();
+  assert.equal(n, 1, 'onClick is the click listener');
+  assert.equal(el('button', { onclick: null }).hasAttribute('onclick'), false, 'a null listener is ignored');
+});
+
+test('a listener in attrs under any letter case throws in a control, naming the key and where it goes', () => {
+  assert.throws(() => checkAttrs('button("Go")', { OnClick: () => {} }, 'the onClick argument'),
+    /^Error: button\("Go"\): attrs\.OnClick is a listener, got function; fix: pass it as the onClick argument, not in attrs$/);
+  assert.doesNotThrow(() => checkAttrs('button("Go")', { onclick: null }, 'the onClick argument'), 'a null on* value is allowed');
+  assert.doesNotThrow(() => checkAttrs('el("p")', { onClick: null }));
 });

@@ -54,3 +54,9 @@ test('the status tones reach 4.5:1 on the cards and on the system glass (light t
     assert.ok(ratio(token(t), glass) >= 4.5, `${t} on the system glass: ${ratio(token(t), glass).toFixed(2)}:1`);
   }
 });
+
+test('the kit has no table caption rule; the page-chrome rules say they are page chrome, the band slider says it moves', () => {
+  assert.doesNotMatch(components, /\.ui-table caption/, 'the caption option is gone, so its rule is too');
+  assert.match(components, /shared page chrome, not kit builders' output/);
+  assert.match(components, /band slider \(consumer-side; moves to the consumer\)/);
+});

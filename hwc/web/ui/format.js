@@ -4,7 +4,9 @@
 // half is in look/components.css (stable readouts).
 // Rounding is one rule everywhere: toFixed (a half rounds away from zero), and a value that rounds to zero carries no sign.
 // Signs: num keeps the ASCII hyphen-minus (fixed-width readouts; existing consumers rely on it); signed, int and length
-// use the true minus (U+2212).
+// use the true minus (U+2212). A value is a number or null/undefined (the dash); anything else throws, naming the function,
+// the field and a fix. Decimals (d, digits) are an integer from 0 to 20.
+import { describe, fail } from './errors.js';
 
 export const UNKNOWN = '–';
 const MINUS = '−';
@@ -16,10 +18,23 @@ const fixed = (v, d) => { const s = v.toFixed(d); return Number(s) === 0 ? s.rep
 /** @param {string} s @returns {string} */
 const trueminus = (s) => (s[0] === '-' ? MINUS + s.slice(1) : s);
 
+/** a number or null/undefined: the one check of every value argument @param {string} who @param {string} field @param {unknown} v @param {string} fix */
+const checkV = (who, field, v, fix) => {
+  if (v != null && typeof v !== 'number') throw fail(who, `${field} must be a number or null, got ${describe(v)}`, fix);
+};
+/** an integer from 0 to 20 @param {string} who @param {string} field @param {unknown} d @param {string} fix */
+const checkDigits = (who, field, d, fix) => {
+  if (!(Number.isInteger(d) && /** @type {number} */ (d) >= 0 && /** @type {number} */ (d) <= 20)) {
+    throw fail(who, `${field} must be an integer from 0 to 20, got ${describe(d)}`, fix);
+  }
+};
+
 // v: number | null | undefined; d: decimals; w: total characters (0: no padding, for right-aligned cells). A value longer
 // than w is not cut: a wrong number is worse than a moved one.
 /** @param {number | null | undefined} v @param {number} [d] @param {number} [w] @returns {string} */
 export function num(v, d = 0, w = 0) {
+  checkV('num()', 'v', v, 'num(Number(s), 2)');
+  checkDigits('num()', 'd', d, 'num(v, 2)');
   if (unknown(v)) return UNKNOWN.padStart(w);
   return fixed(/** @type {number} */ (v), d).padStart(w);
 }
@@ -27,6 +42,8 @@ export function num(v, d = 0, w = 0) {
 // a signed value: '+1.23', '−1.23', and '0.00' (a value that rounds to zero carries no sign); unknown: a dash
 /** @param {number | null | undefined} v @param {number} [d] @returns {string} */
 export function signed(v, d = 0) {
+  checkV('signed()', 'v', v, 'signed(Number(s), 2)');
+  checkDigits('signed()', 'd', d, 'signed(v, 2)');
   if (unknown(v)) return UNKNOWN;
   const s = fixed(/** @type {number} */ (v), d);
   return Number(s) === 0 || s[0] === '-' ? trueminus(s) : `+${s}`;
@@ -35,6 +52,7 @@ export function signed(v, d = 0) {
 // a whole number, rounded as signed(v, 0) rounds it, with the true minus; unknown: a dash
 /** @param {number | null | undefined} v @returns {string} */
 export function int(v) {
+  checkV('int()', 'v', v, 'int(Number(s))');
   if (unknown(v)) return UNKNOWN;
   return trueminus(fixed(/** @type {number} */ (v), 0));
 }
@@ -43,6 +61,7 @@ export function int(v) {
 // ('1.00 m', '1.25 m'), one from 10 m ('12.3 m'). The sign is applied separately ('−1.25 m'); 0 carries none. Unknown: a dash.
 /** @param {number | null | undefined} mm @returns {string} */
 export function length(mm) {
+  checkV('length()', 'mm', mm, 'length(Number(s))');
   if (unknown(mm)) return UNKNOWN;
   const v = /** @type {number} */ (mm);
   const whole = Number(fixed(Math.abs(v), 0)); // a non-negative whole mm
@@ -51,10 +70,13 @@ export function length(mm) {
   return `${sign}${(whole / 1000).toFixed(whole >= 10000 ? 1 : 2)} m`;
 }
 
-// a host's value for a sentence: '–' for null or undefined; else its text, or fixed to digits decimals when given
+// a host's value for a sentence: '–' for null or undefined; else its text as it is, or, with digits, the number fixed to
+// digits decimals (the value must be a number then)
 /** @param {unknown} x @param {number} [digits] @returns {string} */
 export function show(x, digits) {
+  if (digits != null) checkDigits('show()', 'digits', digits, 'show(x, 2)');
   if (x == null) return UNKNOWN;
   if (digits == null) return `${x}`;
-  return /** @type {number} */ (x).toFixed(digits);
+  if (typeof x !== 'number') throw fail('show()', `x must be a number when digits are given, got ${describe(x)}`, 'show(Number(s), 2)');
+  return x.toFixed(digits);
 }

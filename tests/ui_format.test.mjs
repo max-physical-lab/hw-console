@@ -109,3 +109,26 @@ test('arming: a second press after ARM_MS re-arms; a different what re-arms; dis
   a.disarm();
   assert.equal(a.live('take'), false);
 });
+
+test('num: a value that is not a number or null throws, naming num(), the value and a fix; undefined is the dash', () => {
+  assert.throws(() => num(/** @type {any} */ ('3'), 2), /^Error: num\(\): v must be a number or null, got "3"; fix: num\(Number\(s\), 2\)$/);
+  assert.throws(() => num(/** @type {any} */ (true)), /num\(\): v must be a number or null, got true; fix: /);
+  assert.equal(num(undefined, 2), UNKNOWN);
+});
+
+test('d (decimals): an integer from 0 to 20 in num, signed and show; anything else throws, naming the function and d', () => {
+  assert.throws(() => num(1, 21), /^Error: num\(\): d must be an integer from 0 to 20, got 21; fix: num\(v, 2\)$/);
+  assert.throws(() => num(1, -1), /num\(\): d must be an integer from 0 to 20, got -1/);
+  assert.throws(() => num(1, 1.5), /num\(\): d must be an integer from 0 to 20, got 1\.5/);
+  assert.throws(() => signed(1, /** @type {any} */ ('2')), /signed\(\): d must be an integer from 0 to 20, got "2"/);
+  assert.throws(() => show(1, 1.5), /show\(\): digits must be an integer from 0 to 20, got 1\.5/);
+  assert.equal(num(1, 20), `1.${'0'.repeat(20)}`, 'the upper bound is allowed');
+});
+
+test('signed, int and length: a non-number throws naming the function; show with digits needs a number', () => {
+  assert.throws(() => signed(/** @type {any} */ ('1')), /signed\(\): v must be a number or null, got "1"; fix: signed\(Number\(s\), 2\)/);
+  assert.throws(() => int(/** @type {any} */ ('1')), /int\(\): v must be a number or null, got "1"/);
+  assert.throws(() => length(/** @type {any} */ ('12')), /length\(\): mm must be a number or null, got "12"/);
+  assert.throws(() => show(/** @type {any} */ ('1.5'), 2), /^Error: show\(\): x must be a number when digits are given, got "1\.5"; fix: show\(Number\(s\), 2\)$/);
+  assert.equal(show(null, 2), UNKNOWN, 'null is the dash before the digits are looked at');
+});

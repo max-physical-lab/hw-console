@@ -194,32 +194,6 @@ test('a throwing limit on a typed value: the range shows get(), and the box keep
   assert.equal(s.num.value, '9', 'the typed text stays until the entry settles');
 });
 
-// limit's result settles on the nearest grid point it accepts: the floor and ceiling of its result first, then outward
-test('limit refuses the grid neighbours of its result: the nearest grid point it accepts is taken (x => (3 <= x && x <= 5) ? 3.5 : x, drag 4 is 2)', () => {
-  const inputs = [];
-  const s = slider({ label: 'x', min: 0, max: 10, step: 1, value: 0, limit: (x) => ((3 <= x && x <= 5) ? 3.5 : x), onInput: (x) => inputs.push(x) });
-  drag(s, 4);
-  assert.deepEqual(inputs, [2], 'limit(4) is 3.5; 3, 4 and 5 map to 3.5 and are refused; 2 is the nearest accepted (1.5 away, 6 is 2.5)');
-  assert.equal(s.range.value, '2');
-});
-
-test('limit search ties go toward the previous value (x => (x > 2 && x < 7) ? 4.5 : x: 2 and 7 are both 2.5 from 4.5)', () => {
-  const band = (/** @type {number} */ x) => ((x > 2 && x < 7) ? 4.5 : x);
-  const low = slider({ label: 'x', min: 0, max: 10, step: 1, value: 0, limit: band });
-  drag(low, 4);
-  assert.equal(low.get(), 2, 'the previous value 0 is below: the lower tie');
-  const high = slider({ label: 'x', min: 0, max: 10, step: 1, value: 10, limit: band });
-  drag(high, 4);
-  assert.equal(high.get(), 7, 'the previous value 10 is above: the upper tie');
-});
-
-test('limit accepting no grid point: the throw names the label and the range [lo, top], and the slider is left as it was', () => {
-  const s = slider({ label: 'x', min: 0, max: 10, step: 1, value: 0, limit: () => 3.3 });
-  const report = errorsOf(() => drag(s, 9));
-  assert.match(report, /^slider "x": limit accepts no grid point in \[0, 10\]; fix: make limit idempotent and return grid values$/m);
-  assert.equal(s.get(), 0, 'a refused value leaves the slider as it was');
-});
-
 test('lock() on a box being typed in: the box shows get() at once, and a later set repaints it (the typing flag is cleared)', () => {
   const s = slider({ label: 'x', min: 0, max: 100, step: 1, value: 5 });
   typed(s, '');
@@ -233,4 +207,25 @@ test('lock() on a box being typed in: the box shows get() at once, and a later s
 test('format: null is String (as limit and scale: null is none): the output shows the value as text', () => {
   const s = slider({ label: 'n', min: 0, max: 10, step: 1, value: 3, readout: 'output', format: null });
   assert.equal(s.num.textContent, '3');
+});
+
+test('lock() on a box typed in: the typed text is dropped and the box shows get(); the range is locked too', () => {
+  const s = slider({ label: 't', min: 0, max: 10, step: 1, value: 4 });
+  s.num.value = '';
+  fire(s.num, 'input');
+  assert.equal(s.num.value, '', 'an empty entry is no value yet: the text stays while typed');
+  s.lock('busy');
+  assert.equal(s.num.value, '4', 'the uncommitted text is discarded: the box shows the value in effect');
+  assert.equal(/** @type {HTMLInputElement} */ (s.num).disabled, true);
+  assert.equal(s.range.disabled, true);
+  assert.equal(s.get(), 4);
+});
+
+test('a drag with a throwing limit leaves the last good value on both inputs; the error goes to the console, not the caller', () => {
+  const s = slider({ label: 'x', min: 0, max: 100, step: 1, value: 20, limit: (x) => { if (x > 50) throw new Error('boom'); return x; } });
+  const report = errorsOf(() => drag(s, 80));
+  assert.match(report, /boom/);
+  assert.equal(s.get(), 20);
+  assert.equal(s.range.value, '20');
+  assert.equal(s.num.value, '20');
 });

@@ -49,6 +49,8 @@
   display: flex; gap: var(--gap); align-items: flex-end; justify-content: center; pointer-events: none; }
 .dock-left > *, .dock-right > *, .dock-bottom > * { pointer-events: auto; }
 
+/* page chrome: .win, #loading, .sys, .eyecam, .title are shared page chrome, not kit builders' output (card is the kit's only
+   titled builder: .card > h2) */
 /* ---------- the title: one row for cards, panels, windows' heads and the page's
    name. Mark (kinds.css, the kind's shape), name, then the end (a legend, a fold
    button, the choices) at the right. */
@@ -177,7 +179,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: 
 input[type=range]::-moz-range-thumb { box-sizing: border-box; width: var(--thumb-size); height: var(--thumb-size); border-radius: 50%;
   background: var(--thumb-fill); border: 2px solid var(--thumb-ring); }
 input[type=checkbox] { accent-color: var(--accent); }
-/* the Target sliders (control/band.js): the track painted with the host's walls */
+/* band slider (consumer-side; moves to the consumer): the track painted with the host's walls */
 .row input[type=range].banded { --track: var(--band-bg, var(--field-line)); }
 .row input[type=range].banded.stale::-webkit-slider-runnable-track { opacity: var(--disabled-opacity); }
 .row input[type=range].banded.stale::-moz-range-track { opacity: var(--disabled-opacity); }
@@ -203,8 +205,6 @@ progress { height: 7px; accent-color: var(--accent); }
 .ui-table { width: 100%; border-collapse: collapse; font: var(--text-ui-s) var(--font-mono); color: var(--ink); }
 .ui-table th, .ui-table td { padding: var(--space-1) var(--space-2); text-align: left; font-weight: var(--weight-regular);
   border-bottom: 1px solid var(--card-line); }
-.ui-table caption { caption-side: top; text-align: left; padding: 0 0 var(--space-2); font: var(--weight-strong) var(--text-label)/1.2 var(--font-mono);
-  letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-muted); }
 .ui-table thead th, .ui-table th[scope="row"] { color: var(--ink-muted); font-size: var(--text-label); }
 /* visually hidden, still read by assistive tech (the table's corner label, .vh) */
 .vh { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; border: 0; white-space: nowrap;

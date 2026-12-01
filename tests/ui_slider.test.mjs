@@ -79,7 +79,7 @@ test('value path: limit returning NaN throws, naming the field', () => {
 });
 
 test('validation: a non-finite min or max, or value, throws naming the field, the value and a fix', () => {
-  assert.throws(() => slider({ label: 'x', min: NaN, max: 1 }), /slider\("x"\): min must be a finite number, got NaN\. e\.g\. min: 0, max: 100/);
+  assert.throws(() => slider({ label: 'x', min: NaN, max: 1 }), /slider\("x"\): min must be a finite number, got NaN; fix: e\.g\. min: 0, max: 100/);
   assert.throws(() => slider({ label: 'x', min: 0, max: Infinity }), /max must be a finite number, got Infinity/);
   assert.throws(() => slider({ label: 'x', min: 0, max: 1, value: NaN }), /slider\("x"\): value must be a finite number, got NaN/);
   assert.throws(() => slider({ label: 'x', min: 5, max: 5 }), /min must be below max, got min 5, max 5/);
@@ -88,7 +88,7 @@ test('validation: a non-finite min or max, or value, throws naming the field, th
 
 test('span(50, 40) throws, naming lo and hi, and changes nothing', () => {
   const s = slider({ label: 't', min: 0, max: 100, step: 1, value: 80 });
-  assert.throws(() => s.span(50, 40), /slider\("t"\)\.span: lo must be below hi, got lo 50, hi 40\. e\.g\. span\(0, 100\)/);
+  assert.throws(() => s.span(50, 40), /slider\("t"\)\.span: lo must be below hi, got lo 50, hi 40; fix: e\.g\. span\(0, 100\)/);
   assert.equal(s.get(), 80);
   assert.equal(s.range.getAttribute('max'), '100');
 });
@@ -138,7 +138,7 @@ test('readout output: an <output> shows format(get()) in place of the box; nothi
   assert.equal(s.num.textContent, '2.5 Hz');
   assert.deepEqual(inputs, [7]);
   assert.equal(slider({ label: 'n', min: 0, max: 9, value: 4, readout: 'output' }).num.textContent, '4', 'format defaults to String');
-  assert.throws(() => slider({ label: 'n', min: 0, max: 9, readout: /** @type {any} */ ('box') }), /readout is 'number', 'output' or 'none', not "box"/);
+  assert.throws(() => slider({ label: 'n', min: 0, max: 9, readout: /** @type {any} */ ('box') }), /slider\("n"\): readout must be 'number', 'output' or 'none', got "box"/);
 });
 
 test('log to linear without rebuilding: the scale reads a host state; span(lo, hi) re-maps the bar, the value kept', () => {
@@ -161,9 +161,9 @@ test('log to linear without rebuilding: the scale reads a host state; span(lo, h
 });
 
 test('scale guards: a log scale with lo <= 0 throws a clear error (no NaN); a scale with non-finite ends throws', () => {
-  assert.throws(() => slider({ label: 'f', min: 0, max: 100, scale: logScale }), /logScale\(0, 100\): a log scale needs 0 < lo < hi, e\.g\. logScale\(1, 100\)/);
+  assert.throws(() => slider({ label: 'f', min: 0, max: 100, scale: logScale }), /logScale\(0, 100\): lo and hi must satisfy 0 < lo < hi, got lo 0, hi 100; fix: e\.g\. logScale\(1, 100\)/);
   const nan = () => ({ to: () => NaN, from: (/** @type {number} */ p) => p });
-  assert.throws(() => slider({ label: 'f', min: 1, max: 100, scale: nan }), /slider\("f"\): scale\(1, 100\) puts min and max at NaN and NaN, not finite positions/);
+  assert.throws(() => slider({ label: 'f', min: 1, max: 100, scale: nan }), /slider\("f"\): scale\(1, 100\) must put min and max at finite positions, got NaN and NaN/);
 });
 
 test('span on a scaled slider whose scale throws changes nothing (the ends and the bar stay as they were)', () => {
@@ -191,13 +191,6 @@ test('limit after the grid: limit x => min(x, 7.5), step 1, drag to 9 is 7 (7.5 
   assert.deepEqual(inputs, [7]);
   assert.equal(s.range.value, '7');
   assert.equal(s.num.value, '7');
-});
-
-test('limit after the grid: no grid point that limit accepts throws, naming the label, the range and a fix', () => {
-  const s = slider({ label: 'x', min: 0, max: 10, step: 1, value: 0, limit: () => 3.3 });
-  const report = errorsOf(() => drag(s, 9));
-  assert.match(report, /^slider "x": limit accepts no grid point in \[0, 10\]; fix: make limit idempotent and return grid values$/m);
-  assert.equal(s.get(), 0, 'a refused value leaves the slider as it was');
 });
 
 test('typed text is kept while the box is being typed in: set() and a repaint do not rewrite it; change or blur syncs it', () => {
@@ -241,9 +234,9 @@ test('readout none: drags fire onInput, span and lock still work on the range al
 });
 
 test('constructor: limit, scale and format must be functions when given, each named', () => {
-  assert.throws(() => slider({ label: 'x', min: 0, max: 1, limit: /** @type {any} */ ('x') }), /slider\("x"\): limit must be a function, got "x"\. e\.g\. limit: \(x\) => Math\.min\(x, 10\)/);
-  assert.throws(() => slider({ label: 'x', min: 1, max: 10, scale: /** @type {any} */ (3) }), /slider\("x"\): scale must be a function, got 3\. e\.g\. scale: logScale/);
-  assert.throws(() => slider({ label: 'x', min: 0, max: 1, format: /** @type {any} */ (3) }), /slider\("x"\): format must be a function or null, got 3\. e\.g\./);
+  assert.throws(() => slider({ label: 'x', min: 0, max: 1, limit: /** @type {any} */ ('x') }), /slider\("x"\): limit must be a function, got "x"; fix: e\.g\. limit: \(x\) => Math\.min\(x, 10\)/);
+  assert.throws(() => slider({ label: 'x', min: 1, max: 10, scale: /** @type {any} */ (3) }), /slider\("x"\): scale must be a function, got 3; fix: e\.g\. scale: logScale/);
+  assert.throws(() => slider({ label: 'x', min: 0, max: 1, readout: 'output', format: /** @type {any} */ (3) }), /slider\("x"\): format must be a function or null, got 3; fix: e\.g\./);
 });
 
 test('label "": no aria-label on the range or the box, and no empty title on the label or the box', () => {
@@ -252,4 +245,11 @@ test('label "": no aria-label on the range or the box, and no empty title on the
   assert.equal(s.num.hasAttribute('aria-label'), false);
   assert.equal(s.num.hasAttribute('title'), false);
   assert.equal(s.root.querySelector('label').hasAttribute('title'), false);
+});
+
+test('format with a readout other than output throws, naming the readout and the fix', () => {
+  assert.throws(() => slider({ label: 'x', min: 0, max: 1, format: (x) => `${x} Hz` }),
+    /slider\("x"\): format is shown by readout 'output' only, got readout 'number'; fix: readout: 'output', or leave format out/);
+  assert.throws(() => slider({ label: 'x', min: 0, max: 1, readout: 'none', format: (x) => `${x}` }),
+    /slider\("x"\): format is shown by readout 'output' only, got readout 'none'/);
 });

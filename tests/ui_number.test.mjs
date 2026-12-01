@@ -31,7 +31,7 @@ test('the grid is anchored at min: min .05 step .1, the value .42 is .45, set(.3
 
 test('a non-finite value throws, naming the field, the value and a fix (set and constructor)', () => {
   const n = numberField({ label: 'k', min: 0, max: 10, value: 1 });
-  assert.throws(() => n.set(NaN), /numberField\("k"\): set\(value\) must be a finite number, got NaN\. e\.g\. set\(4\)/);
+  assert.throws(() => n.set(NaN), /numberField\("k"\): set\(value\) must be a finite number, got NaN; fix: e\.g\. set\(4\)/);
   assert.throws(() => n.set(/** @type {any} */ (null)), /set\(value\) must be a finite number, got null/);
   assert.throws(() => numberField({ label: 'k', value: Infinity }), /numberField\("k"\): value must be a finite number, got Infinity/);
   assert.equal(n.get(), 1, 'a refused set leaves the value');
@@ -74,7 +74,7 @@ test('grid-safe clamp: min 0, max 10, step 4: set(10) is 8 in get and box; bound
 });
 
 test('the given min, max and bounds arguments must be finite numbers: NaN, Infinity and a string throw, naming the field', () => {
-  assert.throws(() => numberField({ label: 'k', min: NaN, max: 10 }), /numberField\("k"\): min must be a finite number, got NaN\. e\.g\. min: 0, max: 10/);
+  assert.throws(() => numberField({ label: 'k', min: NaN, max: 10 }), /numberField\("k"\): min must be a finite number, got NaN; fix: e\.g\. min: 0, max: 10/);
   assert.throws(() => numberField({ label: 'k', min: 0, max: Infinity }), /numberField\("k"\): max must be a finite number, got Infinity/);
   assert.throws(() => numberField({ label: 'k', min: /** @type {any} */ ('5'), max: 10 }), /numberField\("k"\): min must be a finite number, got "5"/);
   const n = numberField({ label: 'k', min: 0, max: 10, value: 1 });
@@ -114,4 +114,22 @@ test('lock() on a box being typed in: the box shows the value in effect, and a l
   assert.equal(n.input.value, '4', 'the typed 7 is not committed: the value in effect');
   n.set(3);
   assert.equal(n.input.value, '3', 'the flag is cleared: set repaints');
+});
+
+test('onChange fires only when the committed value differs from the value in effect before the change', () => {
+  const seen = [];
+  const n = numberField({ label: 'k', min: 0, max: 10, step: 1, value: 4, onChange: (x) => seen.push(x) });
+  n.input.value = '4';
+  fire(n.input, 'change');
+  assert.deepEqual(seen, [], 'the same value: no fire');
+  n.input.value = '';
+  fire(n.input, 'change');
+  assert.deepEqual(seen, [], 'an empty entry keeps the value: no fire');
+  n.set(2);
+  n.input.value = '2.2';
+  fire(n.input, 'change');
+  assert.deepEqual(seen, [], 'set() moved the value to 2: the entry commits 2, which is no change');
+  n.input.value = '7';
+  fire(n.input, 'change');
+  assert.deepEqual(seen, [7]);
 });

@@ -61,13 +61,6 @@ test('set writes the text; a set with the same text writes nothing (no DOM mutat
   mo.disconnect();
 });
 
-test('unknown row or column names throw a message that names what exists', () => {
-  const t = table({ columns: COLS, rows: ['a'] });
-  assert.throws(() => t.set('zz', 'map', '1'), /no row zz/);
-  assert.throws(() => t.cell('a', 'nope'), /no column nope/);
-});
-
-
 test('the numeric class is scoped to the table: .ui-table .n in components.css, no bare .n rule', async () => {
   const { readFileSync } = await import('node:fs');
   const css = readFileSync(new URL('../hwc/web/look/components.css', import.meta.url), 'utf8');
@@ -98,16 +91,31 @@ test('a column className is added to its header and its cells, next to the num c
   assert.equal(t.cell(1, 'b').className, 'tight');
 });
 
-test('caption is a <caption> element; label is the table aria-label; neither is written when absent', () => {
-  const t = table({ columns: COLS, rows: [1], caption: 'Encoder zeros', label: 'zeros' });
-  assert.equal(t.root.querySelector('caption').textContent, 'Encoder zeros');
+test('label is the table aria-label; there is no caption (the caption option is gone): no <caption> element is ever written', () => {
+  const t = table({ columns: COLS, rows: [1], label: 'zeros' });
   assert.equal(t.root.getAttribute('aria-label'), 'zeros');
+  assert.ok(t.root.querySelector('caption') === null, 'no caption element');
   const bare = table({ columns: COLS, rows: [1] });
-  assert.ok(bare.root.querySelector('caption') === null, 'no caption');
   assert.equal(bare.root.hasAttribute('aria-label'), false);
 });
 
-test('a duplicate row id names the field rows and the id', () => {
-  assert.throws(() => table({ columns: COLS, rows: ['a', 'b', 'a'] }), /table: rows has duplicate id "a"; each row needs its own id/);
-  assert.throws(() => table({ columns: COLS, rows: [3, 3] }), /table: rows has duplicate id 3; each row needs its own id/);
+test('a duplicate row id names the field, the id and a fix; ids are compared as text, so 1 and "1" are one id', () => {
+  assert.throws(() => table({ columns: COLS, rows: ['a', 'b', 'a'] }),
+    /^Error: table: rows must have unique ids, got "a" twice; fix: each row needs its own id, e.g. rows: \['a', 'b'\]$/);
+  assert.throws(() => table({ columns: COLS, rows: [3, 3] }), /table: rows must have unique ids, got 3 twice; fix: /);
+  assert.throws(() => table({ columns: COLS, rows: [1, '1'] }), /table: rows must have unique ids, got "1" twice/);
+});
+
+test('a row that does not exist names the id with its type and lists the rows the same way', () => {
+  const t = table({ columns: COLS, rows: ['a', 'b'] });
+  assert.throws(() => t.cell(1, 'map'), /^Error: table: no row 1 \(number\); rows: "a" \(string\), "b" \(string\); fix: pass one of those ids$/);
+  assert.throws(() => t.set('zz', 'map', '1'), /table: no row "zz" \(string\); rows: "a" \(string\), "b" \(string\)/);
+  assert.throws(() => t.row(3), /table: no row 3 \(number\)/);
+  assert.throws(() => t.cell('a', 'nope'), /^Error: table: no column "nope"; columns: map, zero, state; fix: pass one of those keys$/);
+});
+
+test('a row given by a number finds its row when the id is the same text (rows: ["1"], row 1)', () => {
+  const t = table({ columns: COLS, rows: ['1'] });
+  t.set(1, 'map', '5');
+  assert.equal(t.cell('1', 'map').textContent, '5');
 });

@@ -10,10 +10,10 @@ const { button, select } = await import('../hwc/web/ui/controls.js');
 
 test('button: the third argument must be an options object (or none): a string throws, naming the label and the value', () => {
   assert.throws(() => button('Go', () => {}, /** @type {any} */ ('primary')),
-    /^Error: button\("Go"\): the third argument is an options object, e\.g\. \{ variant: 'primary' \}, not "primary"$/);
-  assert.throws(() => button('Go', () => {}, /** @type {any} */ (3)), /not 3$/);
+    /^Error: button\("Go"\): the third argument must be an options object, got "primary"; fix: e\.g\. \{ variant: 'primary' \}$/);
+  assert.throws(() => button('Go', () => {}, /** @type {any} */ (3)), /got 3; fix: /);
   assert.equal(button('Go', () => {}, null).className, 'btn', 'null: none');
-  assert.throws(() => button('Go', () => {}, { attrs: /** @type {any} */ ('aria-label') }), /attrs is an object like/);
+  assert.throws(() => button('Go', () => {}, { attrs: /** @type {any} */ ('aria-label') }), /attrs must be an object, got "aria-label"/);
 });
 
 test('button: attrs reach the element (aria-label, data-*); the kit keeps its own type and class', () => {
@@ -28,9 +28,9 @@ test('button: attrs reach the element (aria-label, data-*); the kit keeps its ow
 
 test('select: a value that is not an option throws, naming it and listing the options; null is none', () => {
   assert.throws(() => select('run', [['a', 'A'], ['b', 'B']], 'z'),
-    /select\("run"\): value "z" is not one of the options \(a, b\); pass one of those, or null for none/);
+    /^Error: select\("run"\): value must be one of the options \(a, b\), got "z"; fix: pass one of those, or null for none$/);
   const s = select('run', [['a', 'A'], ['b', 'B']], 'a');
-  assert.throws(() => s.set('zz'), /select\("run"\)\.set\(\): value "zz" is not one of the options \(a, b\)/);
+  assert.throws(() => s.set('zz'), /select\("run"\)\.set\(\): value must be one of the options \(a, b\), got "zz"/);
   assert.equal(s.get(), 'a', 'a refused set leaves the choice');
   s.set(null);
   assert.equal(s.get(), null, 'null: none chosen');
@@ -42,7 +42,7 @@ test('select: a value that is not an option throws, naming it and listing the op
 
 test('select: options(list, fallback) throws when the fallback is not in the new list; null fallback is none', () => {
   const s = select('run', [['a', 'A'], ['b', 'B']], 'a');
-  assert.throws(() => s.options([['c', 'C']], 'zz'), /select\("run"\)\.options\(\): fallback "zz" is not in the new list \(c\)/);
+  assert.throws(() => s.options([['c', 'C']], 'zz'), /select\("run"\)\.options\(\): fallback must be one of the new options \(c\), got "zz"; fix: /);
   assert.equal(s.get(), 'a', 'a refused options() leaves the list and the choice');
   s.options([['c', 'C']], null);
   assert.equal(s.get(), null, 'no fallback: none');

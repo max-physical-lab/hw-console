@@ -1,5 +1,6 @@
-// The DOM plumbing every page shares: element builders, a text write that skips no-op churn, SVG elements, a JSON store
-// (store, kept in localStorage) and a JSON fetch. Pure DOM plumbing, except store, which keeps its values in localStorage.
+// The DOM plumbing every page shares: element builders, a text write that skips no-op churn, SVG elements. Pure DOM plumbing,
+// except two parts that are not DOM: store (a JSON store in localStorage) and fetchJSON (a GET with fetch).
+import { describe, fail } from './errors.js';
 
 /** @typedef {Record<string, any>} Attrs */
 /** @typedef {Node | string | null | undefined | false} Child */
@@ -12,29 +13,28 @@ export const isPlain = (x) => {
   return p === Object.prototype || p === null;
 };
 
-// a value as an error message quotes it: a string in JSON quotes ("primary"), anything else as String gives it
-/** @param {unknown} x @returns {string} */
-export const describe = (x) => (typeof x === 'string' ? JSON.stringify(x) : String(x));
-
-// attributes onto e: a null, undefined or false value is left off; an on<event> key is the listener
+// attributes onto e: a null, undefined or false value is left off; an on<event> key in any letter case is a listener (its
+// event name lower-cased: onClick listens for click), and a null listener is ignored
 /** @param {Element} e @param {Attrs | null | undefined} attrs @returns {Element} */
 function setAttrs(e, attrs) {
   for (const [k, v] of Object.entries(attrs ?? {})) {
     if (v == null || v === false) continue;
-    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    if (/^on/i.test(k)) e.addEventListener(k.slice(2).toLowerCase(), v);
     else e.setAttribute(k, v);
   }
   return e;
 }
 
-// attrs must be an object (or none): a string here is the old positional style, el(tag, cls, text). where names the call
-// in the error (el("p"), seg("mode") option "b"), so a caller's own attrs are checked with the same words. listener (given
-// for a control's own attrs): the argument a listener goes in; an on* key in attrs throws, pointing there.
-/** @param {string} where @param {unknown} attrs @param {string | null} [listener] */
-export function checkAttrs(where, attrs, listener = null) {
-  if (attrs != null && !isPlain(attrs)) throw new Error(`${where}: attrs is an object like { class: "btn" }, not ${describe(attrs)}`);
-  const on = listener == null || attrs == null ? undefined : Object.keys(attrs).find((k) => k.startsWith('on'));
-  if (on !== undefined) throw new Error(`${where}: attrs has "${on}", a listener; pass it as ${listener}, not in attrs`);
+// attrs must be an object (or none): a string here is the old positional style, el(tag, cls, text). where names the call in
+// the error (el("p"), seg("mode")); field names the attrs (attrs, or options[0].attrs). listener (given for a control's own
+// attrs): the argument a listener goes in; an on* key with a value in attrs throws, pointing there.
+/** @param {string} where @param {unknown} attrs @param {string | null} [listener] @param {string} [field] */
+export function checkAttrs(where, attrs, listener = null, field = 'attrs') {
+  if (attrs != null && !isPlain(attrs)) throw fail(where, `${field} must be an object, got ${describe(attrs)}`, 'e.g. { class: "btn" }');
+  if (listener == null || attrs == null) return;
+  const a = /** @type {Attrs} */ (attrs);
+  const on = Object.keys(a).find((k) => /^on/i.test(k) && a[k] != null);
+  if (on !== undefined) throw fail(where, `${field}.${on} is a listener, got ${typeof a[on]}`, `pass it as ${listener}, not in attrs`);
 }
 
 // el(tag, attrs, ...children): attrs as attributes (see setAttrs); null, undefined and false children are skipped
@@ -74,20 +74,23 @@ export const store = {
   remove(key) { try { localStorage.removeItem(key); } catch { /* private window: forget */ } },
 };
 
-// GET url as JSON. Every failure names the URL: the network error, a non-2xx status (with the status), a body that is
-// not JSON (the parser's cause is kept on the error).
+// GET url as JSON. Every failure names the URL (the error's who: fetchJSON("url")): a network error, a status that is not
+// 2xx, a body that is not JSON. The cause is kept on the error (the network error, the parser's error).
 /** @param {string} url @returns {Promise<any>} */
 export async function fetchJSON(url) {
+  const who = `fetchJSON(${JSON.stringify(url)})`;
   let r;
   try {
     r = await fetch(url);
   } catch (e) {
-    throw new Error(`GET ${url}: network error (${/** @type {Error} */ (e)?.message ?? e})`, { cause: e });
+    throw Object.assign(fail(who, `request must reach the server, got a network error (${/** @type {Error} */ (e)?.message ?? e})`,
+      'check the server is running and the URL is right'), { cause: e });
   }
-  if (!r.ok) throw new Error(`GET ${url}: HTTP ${r.status}`);
+  if (!r.ok) throw fail(who, `status must be 2xx, got ${r.status}`, 'serve the JSON at that URL');
   try {
     return await r.json();
   } catch (e) {
-    throw new Error(`GET ${url}: the body is not JSON (${/** @type {Error} */ (e)?.message ?? e})`, { cause: e });
+    throw Object.assign(fail(who, `body must be JSON, got a parse error (${/** @type {Error} */ (e)?.message ?? e})`,
+      'serve the file as JSON, not as HTML'), { cause: e });
   }
 }

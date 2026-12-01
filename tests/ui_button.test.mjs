@@ -25,14 +25,14 @@ test('shape pill emits .opt (and .opt danger for a danger pill); shape btn is th
 
 test('a pill with primary or quiet throws, naming the shape, the variant and a fix', () => {
   assert.throws(() => button('Go', () => {}, { shape: 'pill', variant: 'primary' }),
-    /button\("Go"\): shape "pill" takes variant "" or "danger", not "primary"; fix: use shape "btn" for a primary button/);
-  assert.throws(() => button('Go', () => {}, { shape: 'pill', variant: 'quiet' }), /shape "pill" takes variant "" or "danger", not "quiet"/);
+    /button\("Go"\): shape "pill" takes variant "" or "danger", got "primary"; fix: shape "btn" for a primary button/);
+  assert.throws(() => button('Go', () => {}, { shape: 'pill', variant: 'quiet' }), /shape "pill" takes variant "" or "danger", got "quiet"/);
 });
 
 test('variant "pill" is now shape "pill": it throws with that fix; unknown variant and shape values name the field', () => {
-  assert.throws(() => button('Go', () => {}, { variant: /** @type {any} */ ('pill') }), /button\("Go"\): variant "pill" is now shape "pill"; fix: \{ shape: "pill" \}/);
-  assert.throws(() => button('Go', () => {}, { variant: /** @type {any} */ ('loud') }), /button\("Go"\): variant must be '', 'primary', 'danger' or 'quiet', not "loud"/);
-  assert.throws(() => button('Go', () => {}, { shape: /** @type {any} */ ('round') }), /button\("Go"\): shape must be 'btn' or 'pill', not "round"/);
+  assert.throws(() => button('Go', () => {}, { variant: /** @type {any} */ ('pill') }), /button\("Go"\): variant must be '', 'primary', 'danger' or 'quiet', got "pill"; fix: the pill is a shape now: \{ shape: "pill" \}/);
+  assert.throws(() => button('Go', () => {}, { variant: /** @type {any} */ ('loud') }), /button\("Go"\): variant must be '', 'primary', 'danger' or 'quiet', got "loud"/);
+  assert.throws(() => button('Go', () => {}, { shape: /** @type {any} */ ('round') }), /button\("Go"\): shape must be 'btn' or 'pill', got "round"/);
 });
 
 test('attrs.class is merged (appended) with the kit classes, not dropped', () => {
