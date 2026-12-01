@@ -93,11 +93,14 @@ test("no churn: the same tick writes nothing; hiding writes the hidden attribute
   mo.observe(/** @type {any} */ (m.root), { attributes: true, subtree: true, characterData: true, childList: true });
   m.setTick(0.5);
   m.setTick(0.5000001); // rounds to 50%: the same hundredths, nothing written
-  assert.deepEqual(mo.takeRecords(), [], "the same tick is no record at all");
+  const same = mo.takeRecords();
+  assert.equal(same.length, 0, `the same tick writes no record; got ${same.length}: ${same.map((r) => r.attributeName).join(",")}`);
   m.setTick(null);
   m.setTick(null);
-  const names = mo.takeRecords().map((r) => r.attributeName);
-  assert.deepEqual(names, ["hidden"], "hiding writes the hidden attribute once");
+  const recs = mo.takeRecords();
+  const names = recs.map((r) => r.attributeName);
+  assert.equal(names.length, 1, `hiding writes the hidden attribute once; got ${names.length} records: ${names.join(",")}`);
+  assert.equal(names[0], "hidden", `the one record is the hidden attribute; got ${names[0]}`);
   m.root.remove();
 });
 
@@ -112,9 +115,10 @@ test('the tick does not change the tone behaviour: the fill class follows the to
   assert.equal(fill.className, 'fill cool');
 });
 
-test("components.css: the tick is one rule beside .meter, and a hidden tick is display: none", async () => {
+test("components.css: the tick is one rule beside .meter, the global [hidden] rule hides it (no per-tick rule)", async () => {
   const { readFileSync } = await import("node:fs");
   const css = readFileSync(new URL("../hwc/web/look/components.css", import.meta.url), "utf8");
   assert.match(css, /\.meter \.tick \{[^}]*position: absolute;[^}]*width: 1px;[^}]*\}/);
-  assert.match(css, /\.meter \.tick\[hidden\] \{ display: none; \}/);
+  assert.doesNotMatch(css, /\.meter \.tick\[hidden\]/, "the dead rule is gone: the global [hidden] (components.css) hides the tick");
+  assert.match(css, /\[hidden\] \{ display: none !important; \}/, "the global [hidden] rule that covers the tick is in the same file");
 });

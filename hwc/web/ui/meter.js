@@ -1,13 +1,14 @@
 // A meter: a labelled bar for a fraction (hwc/web/ui/meter.js), the markup components.css .meter styles: label | .track > .fill, .tick | .val.
 // It is role=meter (aria-label = label, aria-valuemin 0, aria-valuemax 1, aria-valuenow = the clamped fraction, aria-valuetext = the
 // text). meter({ label, tone, tick }): label a non-empty string; tone '' (the default), 'ok', 'warn' or 'bad' (checked); tick a
-// fraction or null (the default: hidden), the first tick position, same rules as setTick.
+// fraction or null, the first tick position: omitted it is null (hidden), a non-finite number hides it, anything else but a number or null throws.
 // set(frac, text, tone): frac is a number; it is clamped to [0, 1] (the fill's width, aria-valuenow). A non-finite frac (NaN, Infinity)
 // is an empty fill with no aria-valuenow: the text still shows. text (a string) is the value cell and the aria-valuetext. tone, when
 // given, is checked and kept; left out, the tone in effect stays. The tones: 'ok' is the cool fill (.fill.cool), 'bad' the alarm fill
 // (.fill.alarm), '' and 'warn' the default fill.
 // setTick(frac | null): the tick is a thin marker on the track (a limit, a target) at left: frac * 100 %, clamped to [0, 1]. null hides
-// it, and so does a non-finite frac (NaN, Infinity); a value that is not a number or null throws. The tick is decorative (aria-hidden):
+// it, and so does a non-finite frac (NaN, Infinity); a value that is not a number or null throws (setTick(undefined) too: it is not
+// omitted-means-null, pass null to hide). The tick is decorative (aria-hidden):
 // the text is the only accessible value. Writes are put-style: a text, width, tone or tick position that is the same is not written again.
 import { el, put } from './dom.js';
 import { describe, fail } from './errors.js';
