@@ -15,23 +15,23 @@
 //   Its reason is aria-describedby, naming a node in one hidden container (<div class="sr-only" data-kit="reasons">, on the body,
 //   made at the first reason). The reason is outside the control, so the control's text is its label and put() or textContent never
 //   removes the reason. The page's own aria-describedby ids stay first in the list: every paint re-reads them from the attribute, so
-//   a value the page sets while locked is kept on unlock. Unlock removes the control's node. Every lock or unlock of any control
-//   first drops the nodes of controls no longer connected (a control removed while locked), so nothing stays for good; a control put
-//   back gets its node again on its next paint.
+//   a value the page sets while locked is kept on unlock. Unlock removes the control's node. A control that was connected and is
+//   detached now loses its node when another control makes a new reason node (never on a repeat lock: the sweep is not per call); a
+//   control never connected keeps its node until it is put in the page. A control put back gets its node again on its next paint.
 // - an input, select or checkbox is native disabled (the browser's own locked state, out of the tab order). Its reason is its
 //   title only: a disabled control is not reachable by keyboard, so a reason the user must read is a visible line (the page's job).
 import { el } from './dom.js';
 import { describe, fail } from './errors.js';
 
 /** @typedef {HTMLButtonElement | HTMLInputElement | HTMLSelectElement} Lockable */
-/** @typedef {{ own: string | null, locked: boolean, why: string | null, hint: HTMLElement | null }} LockState */
+/** @typedef {{ own: string | null, locked: boolean, why: string | null, hint: HTMLElement | null, seen: boolean }} LockState */
 /** @type {WeakMap<Lockable, LockState>} */
 const states = new WeakMap();
 /** @type {WeakMap<HTMLElement, Lockable>} the control each reason node belongs to */
 const owners = new WeakMap();
 let hintSeq = 0; // the ids of the reason nodes
 /** @type {HTMLElement | null} */
-let box = null; // the hidden container of the reason nodes
+let box = null; // the hidden container of the reason nodes (on the global document: one page, one document)
 
 /** the container, made at the first reason and again when the body took it out */
 function reasonBox() {
@@ -42,11 +42,13 @@ function reasonBox() {
   return box;
 }
 
-/** drops the reason nodes of controls that are no longer connected; a control put back gets its node on its next paint */
+/** drops the reason nodes of controls that were connected and are detached now. A control never connected (built, locked, not yet
+ *  appended) keeps its node: its reason is still to be shown. Called only when a control makes a new reason node (paint), not on every lock. */
 function sweep() {
   if (!box) return;
   for (const n of [...box.children]) {
-    if (!owners.get(/** @type {HTMLElement} */ (n))?.isConnected) n.remove();
+    const owner = owners.get(/** @type {HTMLElement} */ (n));
+    if (owner && states.get(owner)?.seen && !owner.isConnected) n.remove();
   }
 }
 
@@ -54,7 +56,7 @@ function sweep() {
 function stateOf(node) {
   let s = states.get(node);
   if (!s) {
-    s = { own: node.getAttribute('title'), locked: false, why: null, hint: null };
+    s = { own: node.getAttribute('title'), locked: false, why: null, hint: null, seen: false };
     states.set(node, s);
   }
   return s;
@@ -68,6 +70,7 @@ function pageDescribedby(node, s) {
 
 /** @param {Lockable} node @param {LockState} s */
 function paint(node, s) {
+  if (node.isConnected) s.seen = true; // a control that has been in the page: its reason node is swept once it is detached
   const title = s.locked && s.why != null ? s.why : s.own;
   if (title == null || title === '') node.removeAttribute('title');
   else node.setAttribute('title', title);
@@ -78,6 +81,7 @@ function paint(node, s) {
   let reasonId = '';
   if (s.locked && s.why != null) {
     if (!s.hint) {
+      sweep(); // a new reason node: the nodes of detached controls go (the only place a sweep runs)
       s.hint = el('span', { id: `hwc-why-${++hintSeq}` });
       owners.set(s.hint, node);
     }
@@ -129,7 +133,6 @@ export function checkTitle(who, title) {
 /** @param {Lockable} node @param {boolean | string | null | undefined} why @param {string} [who] the builder, for a throw */
 export function lockNode(node, why, who = 'lockNode()') {
   checkReason(who, why);
-  sweep();
   const s = stateOf(node);
   s.why = typeof why === 'string' && why !== '' ? why : null;
   s.locked = why === true || s.why != null;

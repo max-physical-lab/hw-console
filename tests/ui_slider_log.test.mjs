@@ -10,6 +10,7 @@ Object.assign(globalThis, { window: win, document: win.document });
 const { slider, logScale } = await import('../hwc/web/ui/slider.js');
 
 const fire = (/** @type {Element} */ node, type) => node.dispatchEvent(/** @type {any} */ (new win.Event(type)));
+const dispatch = (/** @type {Element} */ node, type) => node.dispatchEvent(/** @type {any} */ (new win.Event(type)));
 // a keyboard press on the range: the value of the range moves one position, then input and change fire (as a browser does)
 const press = (/** @type {any} */ s, /** @type {number} */ by) => {
   s.range.value = String(+s.range.value + by);
@@ -94,4 +95,35 @@ test('a pointer drag takes the grid point nearest the pointer at each position: 
     assert.equal(s.get(), Math.min(1000, Math.max(1, Math.round(map.from(p / 1000)))), `at position ${p}`);
   }
   window.dispatchEvent(/** @type {any} */ (new win.Event('pointerup')));
+});
+
+// coordinator item 12, 16: a drag that ends without its window release (blur, pointercancel) must end too, so the key presses after it
+// step as on a fresh slider (a stale drag flag takes the nearest grid point, which holds the value: 1, 1, 1 for a fresh 2, 3, 4)
+const keys = (/** @type {any} */ s, /** @type {number} */ n) => Array.from({ length: n }, () => { press(s, 1); return s.get(); });
+test('blur ends a drag: the key presses after it step (2, 3, 4), as on a fresh slider', () => {
+  const dragged = slider({ label: 'b', min: 1, max: 1000, step: 1, value: 1, scale: logScale });
+  dispatch(dragged.range, 'pointerdown');
+  fire(dragged.range, 'blur');
+  assert.deepEqual(keys(dragged, 3), [2, 3, 4]);
+});
+
+test('pointercancel ends a drag: the key presses after it step (2, 3, 4)', () => {
+  const dragged = slider({ label: 'c', min: 1, max: 1000, step: 1, value: 1, scale: logScale });
+  dispatch(dragged.range, 'pointerdown');
+  dispatch(dragged.range, 'pointercancel');
+  assert.deepEqual(keys(dragged, 3), [2, 3, 4]);
+});
+
+test('a touch drag (pointerType touch) takes the same path as a mouse drag: the same values for the same positions', () => {
+  const mouse = slider({ label: 'e', min: 1, max: 1000, step: 1, value: 1, scale: logScale });
+  const touch = slider({ label: 'f', min: 1, max: 1000, step: 1, value: 1, scale: logScale });
+  dispatch(mouse.range, 'pointerdown');
+  const t = /** @type {any} */ (new win.Event('pointerdown'));
+  Object.defineProperty(t, 'pointerType', { value: 'touch' });
+  touch.range.dispatchEvent(t);
+  const path = [1, 2, 4, 100, 101];
+  const run = (/** @type {any} */ s) => path.map((p) => { s.range.value = String(p); fire(s.range, 'input'); return s.get(); });
+  assert.deepEqual(run(touch), run(mouse));
+  fire(touch.range, 'pointerup');
+  fire(mouse.range, 'pointerup');
 });

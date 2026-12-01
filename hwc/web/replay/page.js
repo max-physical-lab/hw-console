@@ -199,9 +199,15 @@ export async function startReplay({ boot: bootWith = hwcBoot, ui = defaultUi, ru
         if (loadRan) { // the consumer's state matches the run still playing; a restore that throws is reported, the rest still follows
           try { onLoad(prev.run, ctx); } catch (e2) { fail(`${prev.name}: restoring its state failed: ${/** @type {Error} */ (e2).message}`); }
         }
-        time.span(...spanOf(prev.run));
-        if (loaded) { player.load(prev.run); player.seek(prev.at); if (prev.wasPlaying) player.play(); }
-        pick.set(prev.name);
+        try { // a rollback that throws is reported; the pick and the play button are put right in finally, whatever happened
+          time.span(...spanOf(prev.run));
+          if (loaded) { player.load(prev.run); player.seek(prev.at); if (prev.wasPlaying) player.play(); }
+        } catch (e3) {
+          fail(`${prev.name}: putting the run back failed: ${/** @type {Error} */ (e3).message}`);
+        } finally {
+          pick.set(prev.name);
+          sync();
+        }
       } else {
         drop();
       }

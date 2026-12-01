@@ -29,10 +29,10 @@
 .lights button { width: 22px; height: 22px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; flex: none;
   font: var(--weight-strong) var(--text-ui-s)/22px var(--font-mono); color: var(--ink-muted); background: var(--soft);
   display: grid; place-items: center; }
-.lights button:not(:disabled):hover { color: var(--ink); }
-.lights button:disabled { opacity: var(--disabled-opacity); cursor: default; }
+/* a light keeps its own hover: the kit's .btn hover leaves .lights > * out (components.css), so this is the only hover of a light */
+.lights button:hover { color: var(--ink); }
 .win.panel .lights button { color: var(--panel-muted); background: var(--panel-line); }
-.win.panel .lights button:not(:disabled):hover { color: var(--panel-ink); }
+.win.panel .lights button:hover { color: var(--panel-ink); }
 
 /* the grip: six dots, top right; its hit area is the --hit square */
 .win > .grip { position: absolute; top: var(--space-5); right: var(--space-3); width: 9px; height: 13px; cursor: grab; touch-action: none;

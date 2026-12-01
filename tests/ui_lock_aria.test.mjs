@@ -146,7 +146,7 @@ test('unlock removes the control\'s reason node: no orphan from it stays in the 
   b.remove();
 });
 
-test('a control removed while locked loses its reason node on the next lock or unlock of any control', () => {
+test('a control removed while locked loses its reason node on the next new reason of any control', () => {
   const gone = button('Gone', () => {});
   document.body.append(gone);
   lockNode(gone, 'busy');
@@ -155,7 +155,7 @@ test('a control removed while locked loses its reason node on the next lock or u
   gone.remove();
   const other = button('Other', () => {});
   lockNode(other, 'waiting');
-  assert.equal(document.getElementById(id), null, 'the detached control\'s node is dropped by a later lock');
+  assert.ok(!document.getElementById(id), 'the detached control\'s node is dropped by a later new reason');
   document.body.append(gone);
   lockNode(gone, 'busy again');
   assert.equal(reasonOf(gone)?.textContent, 'busy again', 'a control put back gets its node on its next paint');
@@ -191,4 +191,33 @@ test('a locked seg option does not fire, refire or not: the lock is checked befo
   s.button('a').click();
   s.button('b').click();
   assert.deepEqual(picked, []);
+});
+
+test('a control locked while detached and appended later keeps its reason: another control gets a new reason first', () => {
+  const late = button('Late', () => {});
+  lockNode(late, 'not yet');
+  const id = late.getAttribute('aria-describedby') ?? '';
+  const other = button('Other', () => {});
+  document.body.append(other);
+  lockNode(other, 'busy'); // a new reason node: the sweep runs, late was never connected, so its node stays
+  document.body.append(late);
+  assert.equal(reasonOf(late)?.textContent, 'not yet', 'the describedby resolves once the control is in the page');
+  assert.equal(document.getElementById(id)?.textContent, 'not yet');
+  late.remove();
+  other.remove();
+});
+
+test('a lock on a control that is already locked creates no reason node, so it sweeps nothing', () => {
+  const b = button('Again', () => {});
+  document.body.append(b);
+  lockNode(b, 'first');
+  const gone = button('Gone2', () => {});
+  document.body.append(gone);
+  lockNode(gone, 'soon gone');
+  const goneId = gone.getAttribute('aria-describedby') ?? '';
+  gone.remove();
+  lockNode(b, 'second'); // the same control again: its node is reused, no sweep
+  assert.ok(document.getElementById(goneId), 'no sweep on a repeat lock');
+  lockNode(b, false);
+  b.remove();
 });

@@ -1,7 +1,8 @@
 // The DOM plumbing every page shares (hwc/web/ui/dom.js). Two parts are not DOM: store (a JSON store in localStorage) and fetchJSON
 // (a GET with fetch). The DOM part holds the builders el (an element) and svg (an SVG element), one attribute rule for both (a
 // null, undefined or false value is left off; an on<letter> key is a listener, a function or null, anything else throws),
-// checkAttrs (the attrs a control takes), isPlain and isNode (the checks the kit shares), and put (a text write that skips no-op churn).
+// checkAttrs (the attrs a control takes), ownAttrs (a control's own keys win over the page's attrs), isPlain and isNode (the checks the
+// kit shares), and put (a text write that skips no-op churn). svgFrom(markup) is the one path from an icon's markup to an SVG node.
 import { describe, fail } from './errors.js';
 
 /** @typedef {Record<string, any>} Attrs */
@@ -73,6 +74,39 @@ export function el(tag, attrs = {}, ...children) {
 /** @param {Node} node @param {string} text */
 export const put = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 
+// the attrs of a control whose own keys win: a key the kit sets (own) replaces the page's attrs of the same name; a null, undefined
+// or false own value leaves the page's attrs as they are. The page's class is not merged here (a builder appends it itself).
+/** @param {Attrs | null | undefined} attrs @param {Attrs} own @returns {Attrs} */
+export function ownAttrs(attrs, own) {
+  const kept = Object.entries(own).filter(([, v]) => v != null && v !== false);
+  return { ...attrs, ...Object.fromEntries(kept) };
+}
+
+// The SVG namespace, once. svgFrom(markup): an icon's markup (a string) as an SVG node of this document. Parsed as XML
+// (DOMParser, image/svg+xml); an svg root with no xmlns gets the namespace. A parse error, a root that is not <svg>, or a markup that
+// is not a string fails through fail(); the node is imported, so it is this document's.
+const SVG_NS = 'http://www.w3.org/2000/svg';
+/** @param {string} markup @returns {SVGSVGElement} */
+export function svgFrom(markup) {
+  const who = 'svgFrom()';
+  const eg = 'e.g. svgFrom(\'<svg viewBox="0 0 2 2"><rect width="1" height="1"/></svg>\')';
+  if (typeof markup !== 'string') throw fail(who, `markup must be a string, got ${describe(markup)}`, eg);
+  const parse = (/** @type {string} */ s) => new DOMParser().parseFromString(s, 'image/svg+xml');
+  let doc = parse(markup);
+  if (doc.documentElement?.localName === 'svg' && !doc.documentElement.hasAttribute('xmlns')) {
+    doc = parse(markup.replace(/<svg(?=[\s/>])/, `<svg xmlns="${SVG_NS}"`));
+  }
+  const root = doc.documentElement;
+  const broken = doc.getElementsByTagName('parsererror')[0] ?? (root?.localName === 'parsererror' ? root : null);
+  if (broken || !root) {
+    throw fail(who, `markup must be well-formed SVG (${(broken?.textContent ?? 'no root element').trim().split('\n')[0]})`, eg);
+  }
+  if (root.localName !== 'svg' || root.namespaceURI !== SVG_NS) {
+    throw fail(who, `root must be <svg>, got <${root.localName}>`, eg);
+  }
+  return /** @type {SVGSVGElement} */ (/** @type {unknown} */ (document.importNode(root, true)));
+}
+
 // an SVG element with attributes (the SVG namespace, set once here; the same attribute rule as el)
 const SVG = 'http://www.w3.org/2000/svg';
 /** @param {string} tag @param {Attrs | null} [attrs] @returns {SVGElement} */
@@ -92,7 +126,12 @@ const removeKey = (key) => { try { localStorage.removeItem(key); } catch { /* a 
 // the JSON of a value to store, or a throw naming the key and what it was given
 /** @param {string} key @param {unknown} value @returns {string} */
 const jsonOf = (key, value) => {
-  const json = typeof value === 'function' || typeof value === 'symbol' || typeof value === 'bigint' ? undefined : JSON.stringify(value);
+  let json; // a cycle or a BigInt inside makes JSON.stringify throw: that is the same refusal, named
+  try {
+    json = typeof value === 'function' || typeof value === 'symbol' || typeof value === 'bigint' ? undefined : JSON.stringify(value);
+  } catch {
+    json = undefined;
+  }
   if (json === undefined) {
     throw fail(`store.set(${JSON.stringify(key)})`, `value must be JSON (a plain object, array, string, number, boolean or null), got ${describe(value)}`,
       `store plain data, e.g. store.set(${JSON.stringify(key)}, { run: 'a' })`);

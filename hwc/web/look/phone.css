@@ -47,7 +47,8 @@ body.phone .desk > .win { position: relative; left: auto !important; top: auto !
 body.phone .desk > .win.away { display: none; }
 body.phone .win > .grip, body.phone .win .lights { display: none; }
 body.phone .win > .head { height: 24px; padding-right: 0; }
-body.phone .win .btn, body.phone .win button:not(.min):not(.max), body.phone .win select { min-height: 40px; }
+/* a window's buttons are sized, except the lights (any class: a light is a button in .lights, whatever it is called) */
+body.phone .win :is(.btn, button):not(.lights *), body.phone .win select { min-height: 40px; }
 body.phone .win .seg.dark button { min-height: 30px; }
 
 /* the view cube: smaller, top right under the bar; the paused badge under the bar too */

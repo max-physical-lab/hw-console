@@ -10,7 +10,7 @@
 // - A grid coarser than the range's positions (a log scale, step 1 over 1..1000): a key press moves the value one grid step in its
 //   direction when the position quantizes to the value in effect (slider_step.js). A pointer drag (pointerdown to release) takes
 //   the grid point nearest the pointer's value at each position: the positions of one grid point (its plateau) hold it, with no
-//   step. The thumb shows get()'s position again on change, blur and the release of a drag.
+//   step. The thumb shows get()'s position again on change, blur and the release of a drag (a drag also ends on blur or a cancel).
 // - The text a value shows (slider_text.js) is computed before the value commits. A text function that throws, or returns no
 //   string, throws naming it. A drag or a typed value then leaves the slider on its last good value, text and state (onInput is not
 //   called) and the error reaches the listener's caller (the browser reports it). The constructor checks the initial text; set() and
@@ -31,8 +31,15 @@
 // - While the user drags the range, the thumb stays where the user put it: paint does not rewrite range.value. A drag that limit
 //   refused rewrites it (the wall shows). The range is rewritten on set, span, relimit (when the value moved), change, blur of the
 //   range, the release of a drag (on the window), a typed box value, and after a refused value.
-// - The label is the range's name: its <label for> points at the range's id (a unique id per slider), and the range takes no
-//   aria-label. aria-valuetext on the range is the shown text of get(), trimmed: format() for readout 'output', valuetext(x) for
+// - precision: d (an integer 0..20, default none): the value is rounded to d decimals after the grid (round, format.js), at absolute
+//   decimals, not anchored at min. Drag, key press, typed value, set, limit's result and the constructor all take it. It never moves
+//   a value past an end: where the rounding would cross min or the grid's end under max (or the track end, with overflow: no clamp),
+//   that end is kept. Rounding after the grid means a step finer than 10^-d is shown at d decimals.
+// - attrs: the range's own attributes (class, id, aria-*, data-*; the kit's own keys win; no on* listeners). The box and the output
+//   take none. A drag ends on its release, a pointercancel, a blur or a lost capture: a key press after it steps as on a fresh slider.
+// - The label is the range's name: its <label for> points at the range's id (a unique id per slider, or attrs.id), and the range takes
+//   no aria-label. A label { text, hidden: true } leaves no <label> (an empty aria-hidden cell keeps the row's columns) and names the
+//   range with aria-label = text instead. aria-valuetext on the range is the shown text of get(), trimmed: format() for readout 'output', valuetext(x) for
 //   readout 'none' when given, else the number and its unit ("3 s"). It follows every change of the value. The <output> is aria-live off.
 // - readout 'number' (the default): a number box shows get() at once, except while the user types in it: the typed text stays
 //   through input, set() and span(), until the entry settles (change or blur); then the box is rewritten to get().
@@ -48,13 +55,16 @@
 // - log -> linear (or back) without rebuilding: the scale reads a host state; change it and call span(lo, hi) (the ends stay).
 // - retitle(title): the own title of the range and of the box (lock.js); the box's unit title is replaced by it. The output's
 //   title (readout 'output') is set to it too.
-import { el, put } from './dom.js';
+import { el, ownAttrs, put } from './dom.js';
 import { describe, fail } from './errors.js';
 import { checkTitle, lockArg, lockNode, retitleNode } from './lock.js';
 import { mapOf } from './scale.js';
 import { stepOrHold } from './slider_step.js';
 import { textOf } from './slider_text.js';
 import { checkEnds, checkFn, checkNumber, checkStep, clampTo, fitTo, gridEnd, quantize, roundFrom } from './value.js';
+import { labelOf } from './fields.js';
+import { round } from './format.js';
+import { checkSliderShape } from './slider_check.js';
 
 export { logScale } from './scale.js';
 
@@ -69,7 +79,7 @@ const mapFor = (who, scale, lo, hi) => {
 
 /**
  * @typedef {object} SliderOpts
- * @property {string} label
+ * @property {string | { text: string, hidden: boolean }} label a string (visible), or { text, hidden: true } (no visible label)
  * @property {string} [unit] shown after the value by readout 'output' (and in the valuetext of readout 'number')
  * @property {number} min
  * @property {number} max
@@ -83,6 +93,8 @@ const mapFor = (who, scale, lo, hi) => {
  * @property {((x: number) => string) | null} [format] readout 'output' only: the text of x, the unit added after it; null: String
  * @property {((x: number) => string) | null} [valuetext] readout 'none' only: the text a screen reader reads for x
  * @property {boolean} [overflow] keep a value beyond the track (see the header)
+ * @property {number} [precision] an integer from 0 to 20: the value rounded to that many decimals (see the header)
+ * @property {Record<string, any>} [attrs] the range's attrs (class, id, aria-*, data-*; no on* listeners)
  */
 /**
  * @param {SliderOpts} o
@@ -90,26 +102,12 @@ const mapFor = (who, scale, lo, hi) => {
  *   get: () => number, span: (lo: number, hi: number) => void, relimit: () => void, lock: (...args: any[]) => void, retitle: (title: string) => void }}
  */
 export function slider({ label, unit = '', min, max, step, value = 0, onInput = null, onChange = null, limit = null, scale = null,
-  readout = 'number', format = null, valuetext = null, overflow = false }) {
-  const who = `slider("${label}")`;
+  readout = 'number', format = null, valuetext = null, overflow = false, precision = null, attrs = null }) {
+  const lab = labelOf('slider()', label);
+  const who = `slider("${lab.text}")`;
   checkEnds(who, min, max, ['min', 'max'], 'e.g. min: 0, max: 100', true);
   checkStep(who, step);
-  if (readout !== 'number' && readout !== 'output' && readout !== 'none') {
-    throw fail(who, `readout must be 'number', 'output' or 'none', got ${describe(readout)}`, "e.g. readout: 'output'");
-  }
-  if (format != null && readout !== 'output') {
-    throw fail(who, `format is shown by readout 'output' only, got readout '${readout}'`, "readout: 'output', or leave format out");
-  }
-  if (format != null && typeof format !== 'function') {
-    throw fail(who, `format must be a function or null, got ${describe(format)}`, 'e.g. format: (x) => x.toFixed(2)');
-  }
-  if (valuetext != null && readout !== 'none') {
-    throw fail(who, `valuetext is shown by readout 'none' only, got readout '${readout}'`, "readout: 'none', or leave valuetext out");
-  }
-  if (valuetext != null && typeof valuetext !== 'function') {
-    throw fail(who, `valuetext must be a function or null, got ${describe(valuetext)}`, 'e.g. valuetext: (x) => `${x} of ten`');
-  }
-  if (typeof overflow !== 'boolean') throw fail(who, `overflow must be true or false, got ${describe(overflow)}`, 'e.g. overflow: true');
+  checkSliderShape(who, { readout, format, valuetext, overflow, precision, attrs });
   checkFn(who, 'onInput', onInput, 'e.g. slider({ label: "x", min: 0, max: 1, onInput: (x) => preview(x) })');
   checkFn(who, 'onChange', onChange, 'e.g. slider({ label: "x", min: 0, max: 1, onChange: (x) => save(x) })');
   checkFn(who, 'limit', limit, 'e.g. limit: (x) => Math.min(x, 10)');
@@ -118,7 +116,13 @@ export function slider({ label, unit = '', min, max, step, value = 0, onInput = 
   let lo = min, hi = max;
   let map = mapFor(who, scale, lo, hi);
   // a value on the grid, and on the track unless overflow: the one path of a host's value and of a user's
-  const fit = (/** @type {number} */ x, a = lo, b = hi) => (overflow ? quantize(x, a, step) : fitTo(x, a, b, step));
+  // precision: the value rounded to precision decimals, after the grid, never past the track's ends (or the grid's end)
+  const precise = (/** @type {number} */ v, /** @type {number} */ a, /** @type {number} */ b) => {
+    if (precision == null || !Number.isFinite(v)) return v;
+    const r = round(v, precision);
+    return overflow ? r : clampTo(r, a, step == null ? b : gridEnd(a, b, step));
+  };
+  const fit = (/** @type {number} */ x, a = lo, b = hi) => precise(overflow ? quantize(x, a, step) : fitTo(x, a, b, step), a, b);
   // a host's value (set, the constructor) must have a finite grid point: a value past the float range is refused, naming the field
   const fitOrThrow = (/** @type {string} */ w, /** @type {string} */ what, /** @type {number} */ x, a = lo, b = hi) => {
     const v = fit(x, a, b);
@@ -145,6 +149,7 @@ export function slider({ label, unit = '', min, max, step, value = 0, onInput = 
     const inTrack = overflow ? z : clampTo(z, lo, hi);
     let v = step == null ? inTrack : roundFrom(inTrack, y, lo, step);
     if (!overflow) v = clampTo(v, lo, gridEnd(lo, hi, step));
+    v = precise(v, lo, hi);
     return /** @type {const} */ ([v, v !== y]);
   };
   // the range's position: 0..1000 through the scale; else x clamped to the track (the thumb sits at the nearer end)
@@ -153,17 +158,18 @@ export function slider({ label, unit = '', min, max, step, value = 0, onInput = 
     const p = map.to(x);
     return String(Number.isNaN(p) ? 0 : clampTo(Math.round(p * 1000), 0, 1000));
   };
-  const id = `hwc-slider-${++sliderSeq}`;
-  const range = el('input', map
-    ? { id, type: 'range', min: 0, max: 1000, step: 1, value: pos(cur), 'aria-valuetext': text.trim() }
-    : { id, type: 'range', min, max, step: step ?? 'any', value: pos(cur), 'aria-valuetext': text.trim() });
+  const id = attrs?.id || `hwc-slider-${++sliderSeq}`; // the page's id (attrs) names the range; the visible label points at it
+  const hide = lab.hidden ? lab.text : null; // a hidden label names the range (aria-label) instead
+  const range = el('input', ownAttrs(attrs, map
+    ? { id, type: 'range', min: 0, max: 1000, step: 1, value: pos(cur), 'aria-valuetext': text.trim(), 'aria-label': hide }
+    : { id, type: 'range', min, max, step: step ?? 'any', value: pos(cur), 'aria-valuetext': text.trim(), 'aria-label': hide }));
   let seen = +range.value; // the position at the last input (or the last paint): the direction of the next move
   let dragging = false; // a pointer drag is under way (pointerdown to release): its positions take the nearest grid point, no step
   const box = readout === 'number'
-    ? el('input', { type: 'number', min, max, step: step ?? 'any', value: String(cur), title: unit || null, 'aria-label': label ? `${label} value` : null })
+    ? el('input', { type: 'number', min, max, step: step ?? 'any', value: String(cur), title: unit || null, 'aria-label': lab.text ? `${lab.text} value` : null })
     : null;
   const out = readout === 'output'
-    ? el('output', { class: 'line', title: unit || null, 'aria-label': label ? `${label} value` : null, 'aria-live': 'off' }, text)
+    ? el('output', { class: 'line', title: unit || null, 'aria-label': lab.text ? `${lab.text} value` : null, 'aria-live': 'off' }, text)
     : null;
   const num = box ?? out;
   let typing = false; // the box holds text the user is typing: a repaint leaves it until the entry settles
@@ -205,7 +211,8 @@ export function slider({ label, unit = '', min, max, step, value = 0, onInput = 
     window.addEventListener('pointerup', endDrag);
     window.addEventListener('pointercancel', endDrag);
   });
-  for (const type of ['pointerup', 'pointercancel', 'blur']) range.addEventListener(type, paintRange);
+  // a drag ends on its release, a cancel, a blur or a lost capture: the flag resets, so the keys after it step
+  for (const type of ['pointerup', 'pointercancel', 'blur', 'lostpointercapture']) range.addEventListener(type, endDrag);
   if (box) {
     const settleBox = () => { typing = false; showNum(); };
     box.addEventListener('input', () => {
@@ -224,7 +231,7 @@ export function slider({ label, unit = '', min, max, step, value = 0, onInput = 
   }
   return {
     root: el('div', { class: readout === 'none' ? 'row no-readout' : 'row' },
-      el('label', { title: unit || null, for: label ? id : null }, label), range, num),
+      lab.hidden ? el('span', { 'aria-hidden': 'true' }) : el('label', { title: unit || null, for: lab.text ? id : null }, lab.text), range, num),
     range,
     num,
     /** @param {number} x */

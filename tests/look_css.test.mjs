@@ -37,8 +37,8 @@ test('accent-color: the checkbox takes the accent; the range does not (its thumb
 });
 
 test('a pressed pill (.opt[aria-pressed="true"]) is styled in the same rule as .opt.on, and never hovered like an off one', () => {
-  assert.match(components, /\.opt\[aria-pressed="true"\],\s*\.opt\.on\s*\{/);
-  assert.match(components, /\.opt:hover:not\(:disabled, \[aria-disabled="true"\]\):not\(\.on\):not\(\[aria-pressed="true"\]\)/);
+  assert.match(components, /\.opt\[aria-pressed="true"\],\s*\.opt\[aria-checked="true"\],\s*\.opt\[aria-expanded="true"\],\s*\.opt\.on\s*\{/);
+  assert.match(components, /\.opt:hover:not\(:disabled, \[aria-disabled="true"\]\):not\(\.on\):not\(\[aria-pressed="true"\]\):not\(\[aria-checked="true"\]\):not\(\[aria-expanded="true"\]\)/);
 });
 
 test('the grouped choice label is .segs .cap: no bare .cap rule that another surface could collide with', () => {

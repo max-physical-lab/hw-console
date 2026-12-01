@@ -105,3 +105,13 @@ test('el and card: a child is a node, a string, a number, null, undefined or fal
   assert.throws(() => card('T', /** @type {any} */ (['x'])), /^Error: card\("T"\): child 0 must be .*got \["x"\]; fix: .*\.\.\.nodes/);
   assert.equal(card('T', 'x').querySelector('h2')?.textContent, 'T');
 });
+
+test('store.set: a circular value throws a kit error naming the key, not a raw TypeError (coordinator item 14)', async () => {
+  const { store } = await import('../hwc/web/ui/dom.js');
+  globalThis.localStorage = win.localStorage;
+  /** @type {any} */
+  const c = { name: 'loop' };
+  c.self = c;
+  assert.throws(() => store.set('run.cfg', c), /store\.set\("run\.cfg"\): value must be JSON .*got .*; fix: /);
+  assert.throws(() => store.set('run.big', { n: 1n }), /store\.set\("run\.big"\): value must be JSON/);
+});

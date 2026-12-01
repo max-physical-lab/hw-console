@@ -14,7 +14,9 @@
 // Ids are unique across the groups; a value or set(id) that is no option throws (null = none chosen), and so does retitle(id, title)
 // for an id that is no option, or a title that is not a string. lock(fn) checks each reason fn returns before any option is locked,
 // naming seg("…").lock(). A lock blocks the user's press only: set(id) from code still paints a locked option on, and fires nothing.
-// onChange may be null or absent (no listener); anything else that is not a function throws. Locks and retitles: lock.js.
+// attrs: the root (a page class like "tiles" is appended to the kit class; data-*, aria-*; no on* listeners). An option's label is a
+// string, or a Node label (an icon and its text). onChange may be null or absent (no listener); anything else that is not a function throws.
+// Locks and retitles: lock.js.
 import { el, checkAttrs, isNode, isPlain } from './dom.js';
 import { describe, fail } from './errors.js';
 import { checkReason, clickGuard, lockArg, lockNode, retitleNode } from './lock.js';
@@ -59,15 +61,21 @@ function checkGroups(who, groups) {
   });
 }
 
+// the root's attrs: the page's, with the kit's classes first and the page's class appended; the kit's role and label win over attrs
+// of the same name (an empty label leaves the page's aria-label as it is)
+/** @param {Record<string, any> | null} attrs @param {string} cls @param {string} label */
+const rootAttrs = (attrs, cls, label) => ({ ...attrs, class: [cls, attrs?.class].filter(Boolean).join(' '), role: 'group', ...(label ? { 'aria-label': label } : {}) });
+
 /**
  * @param {{ options?: SegOption[], groups?: SegGroup[], value?: string | null, onChange?: ((id: string) => void) | null, look?: 'light' | 'dark' | 'tabs',
- *   size?: '' | 'sm', label?: string }} o
+ *   size?: '' | 'sm', label?: string, attrs?: Record<string, any> | null }} o
  * @returns {{ root: HTMLDivElement, get: () => string | null, set: (id: string | null) => void,
  *   lock: (...args: any[]) => void, retitle: (id: string, title: string) => void, button: (id: string) => HTMLButtonElement }}
  */
-export function seg({ options, groups, value = null, onChange = null, look = 'light', size = '', label = '' }) {
+export function seg({ options, groups, value = null, onChange = null, look = 'light', size = '', label = '', attrs = null }) {
   const who = label ? `seg("${label}")` : 'seg';
   checkFn(who, 'onChange', onChange, 'e.g. seg({ options: [{ id: "a", label: "A" }], onChange: (id) => choose(id) })');
+  checkAttrs(who, attrs, 'onChange', 'attrs');
   if ((options == null) === (groups == null)) {
     throw fail(who, `pass options or groups, got ${options && groups ? 'both' : 'neither'}`,
       'options: [{ id: "a", label: "A" }], or groups: [{ caption: "Speed", options: [{ id: "slow", label: "Slow" }] }]');
@@ -119,10 +127,10 @@ export function seg({ options, groups, value = null, onChange = null, look = 'li
     const grp = (/** @type {SegGroup} */ g) => el('div', { class: 'grp', style: `flex-grow: ${g.options.length}` },
       el('span', { class: 'cap' }, g.caption),
       el('div', { class: ['seg', dark, size].filter(Boolean).join(' '), role: 'group', 'aria-label': g.caption }, ...buttonsOf(g.options)));
-    root = el('div', { class: ['segs', dark, size].filter(Boolean).join(' '), role: 'group', 'aria-label': label || null }, ...groups.map(grp));
+    root = el('div', rootAttrs(attrs, ['segs', dark, size].filter(Boolean).join(' '), label), ...groups.map(grp));
   } else {
     const cls = [tabs ? 'segbar' : 'seg', dark, size].filter(Boolean).join(' ');
-    root = el('div', { class: cls, role: 'group', 'aria-label': label || null }, ...buttonsOf(all));
+    root = el('div', rootAttrs(attrs, cls, label), ...buttonsOf(all));
   }
   paint();
   return {

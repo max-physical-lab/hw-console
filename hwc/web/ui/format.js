@@ -2,7 +2,8 @@
 // one length whatever it is (fixed decimals, "-0.00" printed as 0.00, an unknown value as a dash), padded on the left to w
 // characters. In the page's monospace font (shown with white-space: pre) nothing beside it moves. Pure: no DOM. The layout's
 // half is in look/components.css (stable readouts).
-// Rounding is one rule everywhere: toFixed. An exact half rounds away from zero; a binary tie (2.675, which is 2.67499…) is decided
+// Rounding is one rule everywhere: toFixed; round(v, d) gives it as a number and sig(v, n) as n significant digits (both at the end of
+// this file). An exact half rounds away from zero; a binary tie (2.675, which is 2.67499…) is decided
 // by its exact value, as toFixed decides it. A value that rounds to zero carries no sign.
 // Signs: num keeps the ASCII hyphen-minus (fixed-width readouts; existing consumers rely on it); signed, int and length use the
 // true minus (U+2212). A value is a number or null/undefined (the dash); anything else throws, naming the function, the field and
@@ -88,4 +89,30 @@ export function show(x, digits) {
   if (digits == null) return `${x}`;
   if (typeof x !== 'number') throw fail('show()', `x must be a number when digits are given, got ${describe(x)}`, 'show(Number(s), 2)');
   return fixed(x, digits);
+}
+
+// round(v, d): v rounded to d decimals as a NUMBER, Number(v.toFixed(d)) (the rounding is toFixed's, as above). v must be a number
+// (anything else throws, naming the function); a non-finite v is returned as it is (NaN stays NaN, Infinity stays Infinity). d is an
+// integer from 0 to 20. The value a slider's precision gives (slider.js).
+/** @param {number} v @param {number} d @returns {number} */
+export function round(v, d) {
+  if (typeof v !== 'number') throw fail('round()', `v must be a number, got ${describe(v)}`, 'round(Number(s), 2)');
+  checkDigits('round()', 'd', d, 'round(v, 2)');
+  if (!Number.isFinite(v)) return v;
+  return Number(v.toFixed(d));
+}
+
+// sig(v, n): v to n significant digits (an integer from 1 to 100), as a STRING with the kit's rules: the true minus; the dash (UNKNOWN)
+// for a non-finite value and for 1e21 and up (as num). From 1e-6 up there is no exponent: a value of 10^n and up is written in full
+// (sig(12345, 3) is '12300'). Below 1e-6 it keeps toPrecision's exponent form (sig(1.5e-7, 2) is '1.5e-7'), a value that small having
+// no fixed-width reading. v is a number or null/undefined (the dash); anything else throws.
+/** @param {number | null | undefined} v @param {number} n @returns {string} */
+export function sig(v, n) {
+  checkV('sig()', 'v', v, 'sig(Number(s), 3)');
+  if (!Number.isInteger(n) || n < 1 || n > 100) throw fail('sig()', `n must be an integer from 1 to 100, got ${describe(n)}`, 'sig(v, 3)');
+  if (unknown(v)) return UNKNOWN;
+  const p = /** @type {number} */ (v).toPrecision(n);
+  if (!p.includes('e')) return trueminus(p);
+  const x = Number(p); // an exponent from toPrecision: large values (|v| >= 10^n) are written in full, tiny ones keep the form
+  return Math.abs(x) >= 1e-6 ? trueminus(x.toFixed(0)) : trueminus(p);
 }

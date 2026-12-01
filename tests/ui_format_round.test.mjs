@@ -1,0 +1,47 @@
+// round(v, d) and sig(v, n) (hwc/web/ui/format.js). round: a NUMBER, Number(v.toFixed(d)); a non-finite v returns v unchanged.
+// sig: a STRING with the kit's rules: the true minus, UNKNOWN for a non-finite or 1e21-and-up value, no exponent from 1e-6 up
+// (a larger magnitude rounds to n significant digits, written in full); below 1e-6 toPrecision's exponent form.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { round, sig, UNKNOWN } from '../hwc/web/ui/index.js';
+
+test('round returns a number rounded as Number(v.toFixed(d))', () => {
+  assert.equal(round(2.671, 2), 2.67);
+  assert.equal(round(1.005, 2), 1, 'the binary value of 1.005 is under the half');
+  assert.equal(round(-1.5, 0), -2, 'an exact half rounds away from zero');
+  assert.equal(typeof round(3.14159, 3), 'number');
+  assert.equal(round(0.1 + 0.2, 10), 0.3);
+});
+
+test('round passes a non-finite value through unchanged (NaN stays NaN, Infinity stays Infinity)', () => {
+  assert.ok(Number.isNaN(round(NaN, 2)));
+  assert.equal(round(Infinity, 3), Infinity);
+  assert.equal(round(-Infinity, 0), -Infinity);
+});
+
+test('round refuses a non-number and a digits count out of 0..20, naming the function', () => {
+  assert.throws(() => round(/** @type {any} */ ('1.5'), 1), /round\(\): v must be a number, got "1\.5"; fix: /);
+  assert.throws(() => round(1.5, 21), /round\(\): d must be an integer from 0 to 20, got 21; fix: /);
+  assert.throws(() => round(1.5, /** @type {any} */ (1.5)), /round\(\): d must be an integer from 0 to 20/);
+});
+
+test('sig: n significant digits as a string, the true minus, fixed notation in range', () => {
+  assert.equal(sig(0.012345, 3), '0.0123');
+  assert.equal(sig(-0.5, 2), '−0.50');
+  assert.equal(sig(12345, 3), '12300', 'a large value is written in full, not with an exponent');
+  assert.equal(sig(-12345, 3), '−12300');
+  assert.equal(sig(0, 2), '0.0');
+});
+
+test('sig: a non-finite value or one of 1e21 and up is UNKNOWN; below 1e-6 keeps the exponent form', () => {
+  assert.equal(sig(NaN, 2), UNKNOWN);
+  assert.equal(sig(Infinity, 2), UNKNOWN);
+  assert.equal(sig(null, 2), UNKNOWN);
+  assert.equal(sig(1e21, 2), UNKNOWN);
+  assert.equal(sig(1.5e-7, 2), '1.5e-7');
+});
+
+test('sig refuses a non-number value or a precision out of 1..100, naming the function', () => {
+  assert.throws(() => sig(/** @type {any} */ ('5'), 2), /sig\(\): v must be a number or null, got "5"; fix: /);
+  assert.throws(() => sig(5, 0), /sig\(\): n must be an integer from 1 to 100, got 0; fix: /);
+});

@@ -99,7 +99,7 @@
 :where(.btn, .seg button, .seg-b, .opt, input[type=range]):enabled:not([aria-disabled="true"]) { cursor: pointer; }
 /* disabled: one rule for every kit control. Zero specificity, so a control's state rules (.on, .primary, .danger)
    still win; opacity is no color, so no color rule can undo it */
-:where(.btn, .seg button, .seg-b, .opt, input[type=number], input[type=range], select, input[type=checkbox]):disabled,
+:where(.btn, .seg button, .seg-b, .opt, input[type=number], input[type=range], select, input[type=checkbox], .field > input[type=text], .field > input[type=search]):disabled,
 :where(.btn, .seg button, .seg-b, .opt)[aria-disabled="true"] {
   opacity: var(--disabled-opacity); cursor: default; }
 .btn.sm, .seg.sm, .segbar.sm, .win { --btn-h: 28px; --btn-fs: var(--text-ui-s); --btn-pad: 0 var(--space-4); }
@@ -108,12 +108,13 @@
 .cells.three > button { white-space: nowrap; min-width: 0; }
 .win[data-size="s"] .cells.three > button { padding-inline: var(--space-1); }
 .btn.field { --btn-bg: var(--field); --btn-line: transparent; }
-.btn:not(.primary, .danger, [aria-pressed="true"]):hover:not(:disabled, [aria-disabled="true"]),
+.btn:not(.primary, .danger, [aria-pressed="true"], [aria-checked="true"], [aria-expanded="true"], .lights > *):hover:not(:disabled, [aria-disabled="true"]),
 .seg button:not(.on):hover:not(:disabled, [aria-disabled="true"]), .seg-b:not(.on):hover { background: var(--hover); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .btn.danger { background: var(--danger); border-color: var(--danger); color: var(--danger-ink); font-weight: var(--weight-strong); }
 /* the on state: one rule for a state (a choice, a pressed toggle; the kit sets both .on and aria-pressed), the pill fill */
-.seg button.on, .seg-b.on, .btn[aria-pressed="true"], .seg button[aria-pressed="true"], .seg-b[aria-pressed="true"] {
+.seg button.on, .seg-b.on, .btn[aria-pressed="true"], .seg button[aria-pressed="true"], .seg-b[aria-pressed="true"],
+.btn[aria-checked="true"], .btn[aria-expanded="true"] {
   background: var(--pill-on); border-color: var(--pill-on); color: var(--pill-on-ink); }
 .buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0 2px; }
 
@@ -121,8 +122,8 @@
    The container's own tweaks (.topbar .opt, phone.css) stay with the container. */
 .opt { font: var(--weight-strong) var(--text-ui-s) var(--font-mono); color: var(--ink); background: none; border: 0;
   border-radius: var(--radius-control); padding: var(--space-1) var(--space-3); transition: background 120ms, color 120ms; }
-.opt:hover:not(:disabled, [aria-disabled="true"]):not(.on):not([aria-pressed="true"]) { background: var(--hover); }
-.opt[aria-pressed="true"], .opt.on { background: var(--pill-on); color: var(--pill-on-ink); }
+.opt:hover:not(:disabled, [aria-disabled="true"]):not(.on):not([aria-pressed="true"]):not([aria-checked="true"]):not([aria-expanded="true"]) { background: var(--hover); }
+.opt[aria-pressed="true"], .opt[aria-checked="true"], .opt[aria-expanded="true"], .opt.on { background: var(--pill-on); color: var(--pill-on-ink); }
 .opt.na { opacity: var(--disabled-opacity); }
 .opt:disabled { cursor: default; } /* the pill's own disabled cursor (the opacity: the disabled rule above) */
 .opt[aria-disabled="true"] { cursor: default; }
@@ -161,7 +162,7 @@
 /* a slider with readout none: its range spans the value column too (the row keeps its three columns for the others) */
 .row.no-readout > input[type=range] { grid-column: 2 / -1; }
 /* a slider's output (readout 'output'): one line, clipped, so the row keeps its height as the value changes */
-input[type=number], select { font: var(--text-data) var(--font-mono); color: var(--ink); background: var(--field);
+input[type=number], .field > input[type=text], .field > input[type=search], select { font: var(--text-data) var(--font-mono); color: var(--ink); background: var(--field);
   border: 1px solid var(--field-line); border-radius: var(--radius-field); padding: var(--space-1); width: 100%; box-sizing: border-box; }
 select { font: var(--text-ui-s) var(--font-ui); width: auto; }
 .field { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin: var(--space-2) 0; }
