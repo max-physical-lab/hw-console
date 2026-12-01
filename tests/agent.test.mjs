@@ -6,7 +6,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { baseFromParam, qFromParam } from '../hwc/web/agent.js';
+import { baseFromParam, numsFromParam, qFromParam } from '../hwc/web/agent.js';
+
+test('numsFromParam: every field a number; an empty or non-numeric field throws, never 0 or NaN', () => {
+  assert.deepEqual(numsFromParam('1,2,3'), [1, 2, 3]);
+  assert.deepEqual(numsFromParam(' 1 , -2.5 '), [1, -2.5]);
+  assert.throws(() => numsFromParam('1,,2', 'pose'), /pose must be numbers, got 1,,2/);
+  assert.throws(() => numsFromParam(''), /value must be numbers, got /);
+  assert.throws(() => numsFromParam('1,Infinity'), /value must be numbers/);
+});
 
 test('?base= by kind: free (3 or 7 numbers), euler6 (6), fixed takes none', () => {
   assert.deepEqual(baseFromParam('free', '10,20,300'), { p: [10, 20, 300], quat: [1, 0, 0, 0] });

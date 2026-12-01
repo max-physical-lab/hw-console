@@ -11,19 +11,22 @@
 // iso/view/eye are applied. window.twin.ready turns true when the URL's view is set up.
 import { boot } from './shared/boot.js';
 
-const nums = (s) => s.split(',').map((x) => (x.trim() === '' ? NaN : Number(x))); // '' is a typo, not 0
+// A URL parameter as comma-separated numbers, for this page and a consumer's own page. An empty or non-numeric field
+// is a typo, so it throws: read as 0 or NaN it would move the picture to another pose.
+export function numsFromParam(text, name = 'value') {
+  const v = text.split(',').map((x) => (x.trim() === '' ? NaN : Number(x)));
+  if (!v.every(Number.isFinite)) throw new Error(`${name} must be numbers, got ${text}`);
+  return v;
+}
 
 // ?q= as the joint vector (rad / mm, joints order): numbers only
 export function qFromParam(text) {
-  const v = nums(text);
-  if (!v.every(Number.isFinite)) throw new Error(`q must be numbers, got ${text}`);
-  return v;
+  return numsFromParam(text, 'q');
 }
 
 // ?base= as the base value fk.js takes, for the robot's base kind
 export function baseFromParam(kind, text) {
-  const v = nums(text);
-  if (!v.every(Number.isFinite)) throw new Error(`base must be numbers, got ${text}`);
+  const v = numsFromParam(text, 'base');
   if (kind === 'euler6') {
     if (v.length !== 6) throw new Error(`euler6 base is 6 numbers [x,y,z mm, roll,pitch,yaw deg], got ${v.length}`);
     return { pose: v };
@@ -66,8 +69,10 @@ export async function startAgent({ status = document.getElementById('status'), h
   } catch (e) { failed(e); }
   if (params.get('iso')) parts.isolate(params.get('iso'));
   if (params.get('view')) {
-    const [az, el, dist, ...at] = nums(params.get('view'));
-    v.view(az, el, dist, at.length === 3 ? at : null);
+    try {
+      const [az, el, dist, ...at] = numsFromParam(params.get('view'), 'view');
+      v.view(az, el, dist, at.length === 3 ? at : null);
+    } catch (e) { failed(e); }
   }
   if (params.has('eye')) { try { eye(); } catch (e) { failed(e); } }
   /** @type {any} */ (window).twin.ready = true; // the URL's view is set up
