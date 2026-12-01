@@ -1,6 +1,6 @@
-// The stylesheets (fix round 9): the range takes its colour from --thumb-fill, not accent-color (3); the docs name shape 'pill' (10);
-// --heat-line is read by a consumer (kept, a consumer reads it); the two dark palettes declare the same tokens; .row output merges into .line
-// and the label column's trade-off is written down; a locked button looks as a disabled one (6); .sr-only exists (6).
+// The stylesheets: the range takes its colour from --thumb-fill, not accent-color; the docs name shape 'pill'; --heat-line is read by a
+// consumer (kept); the two dark palettes declare the same tokens; .row output merges into .line; the label column's trade-off is
+// written down; a locked button looks as a disabled one; .sr-only exists.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';

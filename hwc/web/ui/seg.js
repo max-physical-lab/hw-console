@@ -6,17 +6,18 @@
 // across the groups), a label that is a string or a node, and refire true or false when given; the first bad one is named, as
 // options[j] or groups[i].options[j], with an example. A group is { caption: string, options: a non-empty array }. Plain buttons
 // in a role=group (with the optional label): no roving tabindex, no arrow keys, so no tab or radio roles. A press on the chosen
-// option or on a locked one does nothing, except an option with refire: true, which fires onChange again ("ask again").
+// option or on a locked one does nothing, except an option with refire: true, which fires onChange again ("ask again"); a locked
+// option is refused by the same click guard as a button (lock.js clickGuard), before refire is looked at.
 // set(id) paints without firing onChange. An option's title is o.title, else its attrs.title. An option's attrs (a plain object;
 // a listener is refused: the press goes to onChange) go to its button (aria-label, data-*; class appended). lock(why): one
 // argument: a reason (true, false, null, a non-empty string), or a function of the id (each option locked for its own reason).
 // Ids are unique across the groups; a value or set(id) that is no option throws (null = none chosen), and so does retitle(id, title)
 // for an id that is no option, or a title that is not a string. lock(fn) checks each reason fn returns before any option is locked,
-// naming seg("…").lock(). onChange may be null or absent (no listener); anything else that is not a function throws.
-// Locks and retitles: lock.js.
+// naming seg("…").lock(). A lock blocks the user's press only: set(id) from code still paints a locked option on, and fires nothing.
+// onChange may be null or absent (no listener); anything else that is not a function throws. Locks and retitles: lock.js.
 import { el, checkAttrs, isNode, isPlain } from './dom.js';
 import { describe, fail } from './errors.js';
-import { checkReason, isLocked, lockArg, lockNode, retitleNode } from './lock.js';
+import { checkReason, clickGuard, lockArg, lockNode, retitleNode } from './lock.js';
 import { checkFn } from './value.js';
 
 /** @typedef {{ id: string, label: string | Node, title?: string, attrs?: Record<string, any>, refire?: boolean }} SegOption */
@@ -94,14 +95,15 @@ export function seg({ options, groups, value = null, onChange = null, look = 'li
   const btns = new Map();
   for (const o of all) {
     const press = () => {
-      const b = btns.get(o.id);
-      if (!b || isLocked(b) || (o.id === cur && !o.refire)) return;
+      if (o.id === cur && !o.refire) return;
       cur = o.id;
       paint();
       onChange?.(o.id);
     };
     const cls = [tabs ? 'seg-b' : '', o.attrs?.class].filter(Boolean).join(' ') || null;
-    btns.set(o.id, el('button', { ...o.attrs, type: 'button', class: cls, title: o.title ?? o.attrs?.title ?? null, onclick: press }, o.label));
+    const b = el('button', { ...o.attrs, type: 'button', class: cls, title: o.title ?? o.attrs?.title ?? null }, o.label);
+    b.addEventListener('click', clickGuard(b, press)); // the same guard as button(): a locked option's press does nothing
+    btns.set(o.id, b);
   }
   const paint = () => {
     for (const [id, b] of btns) {

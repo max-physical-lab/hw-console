@@ -1,5 +1,5 @@
-// The lock's a11y for buttons and seg options (fix round 9, item 6): a locked button is aria-disabled, stays focusable, swallows
-// its click, and names its reason through aria-describedby to a visually hidden node it owns. Inputs keep the native disabled.
+// The lock's a11y for buttons and seg options: a locked button is aria-disabled, stays focusable, swallows its click, and names its
+// reason through aria-describedby to a node in the hidden container outside it. Inputs keep the native disabled.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Window } from 'happy-dom';
@@ -9,9 +9,10 @@ Object.assign(globalThis, { window: win, document: win.document });
 const { lockNode, retitleNode } = await import('../hwc/web/ui/lock.js');
 const { button, select, checkbox, numberField } = await import('../hwc/web/ui/controls.js');
 const { seg } = await import('../hwc/web/ui/seg.js');
+const { put } = await import('../hwc/web/ui/dom.js');
 
-/** the hidden reason node the button owns, found by its id from aria-describedby */
-const hintOf = (/** @type {HTMLElement} */ b) => b.querySelector(`[id="${b.getAttribute('aria-describedby')}"]`);
+/** the reason node a button's aria-describedby names (it lives in the hidden container, outside the button) */
+const hintOf = (/** @type {HTMLElement} */ b) => document.getElementById(b.getAttribute('aria-describedby') ?? '');
 
 test('a locked button is aria-disabled, not disabled, and stays focusable', () => {
   const b = button('Go', () => {});
@@ -35,16 +36,17 @@ test('a click on a locked button does not reach onClick (its keyboard activation
   assert.equal(fired, 1, 'unlocked, the click fires');
 });
 
-test('aria-describedby names the reason through a visually hidden node the button owns; the title keeps the reason too', () => {
+test('aria-describedby names the reason in the hidden container, outside the button; the title keeps the reason too', () => {
   const b = button('Go', () => {});
+  document.body.append(b);
   lockNode(b, 'busy: a run is loading');
   const hint = hintOf(b);
-  assert.ok(hint, 'the describedby id resolves inside the button');
+  assert.ok(hint, 'the describedby id resolves in the document');
   assert.equal(hint?.textContent, 'busy: a run is loading');
-  assert.equal(hint?.className, 'sr-only');
+  assert.equal(hint?.parentElement?.getAttribute('data-kit'), 'reasons');
   assert.equal(b.getAttribute('title'), 'busy: a run is loading');
-  assert.equal(b.textContent, 'Go' + 'busy: a run is loading', 'the hint is in the content, hidden from the name by aria-hidden');
-  assert.equal(hint?.getAttribute('aria-hidden'), 'true');
+  assert.equal(b.textContent, 'Go', 'the reason is not in the content');
+  b.remove();
 });
 
 test('unlock restores everything: aria-disabled, aria-describedby, the hidden node and the own title', () => {
@@ -98,4 +100,95 @@ test('inputs keep the native disabled and their title: select, checkbox and numb
   assert.equal(num.input.disabled, true);
   assert.equal(num.input.hasAttribute('aria-disabled'), false);
   assert.equal(num.input.hasAttribute('aria-describedby'), false);
+});
+
+// the reason node lives outside the control, in one hidden container on the body
+const reasonsBox = () => document.querySelector('[data-kit="reasons"]');
+const reasonOf = (/** @type {HTMLElement} */ b) => document.getElementById(b.getAttribute('aria-describedby') ?? '');
+
+test('a locked button\'s text is its label: the reason is not in its content', () => {
+  const b = button('Go', () => {});
+  lockNode(b, 'busy');
+  assert.equal(b.textContent, 'Go');
+});
+
+test('the reason node lives in one hidden container on the body, outside the control', () => {
+  const b = button('Go', () => {});
+  document.body.append(b);
+  lockNode(b, 'busy');
+  const box = reasonsBox();
+  assert.ok(box, 'a [data-kit="reasons"] container exists after a lock');
+  assert.equal(box?.parentNode, document.body);
+  assert.equal(box?.getAttribute('aria-hidden'), 'true');
+  assert.equal(b.contains(reasonOf(b)), false, 'the reason is not a child of the button');
+  assert.equal(reasonOf(b)?.parentNode, box);
+  b.remove();
+});
+
+test('put() on a locked button keeps the describedby target alive', () => {
+  const b = button('Go', () => {});
+  document.body.append(b);
+  lockNode(b, 'busy');
+  put(b, 'Stop');
+  assert.equal(reasonOf(b)?.textContent, 'busy');
+  b.remove();
+});
+
+test('unlock removes the control\'s reason node: no orphan from it stays in the container', () => {
+  const b = button('Go', () => {});
+  document.body.append(b);
+  lockNode(b, 'busy');
+  const id = b.getAttribute('aria-describedby');
+  const before = reasonsBox()?.children.length ?? 0;
+  lockNode(b, false);
+  assert.equal(id && document.getElementById(id), null);
+  assert.ok((reasonsBox()?.children.length ?? 0) < before, 'one child fewer after the unlock');
+  b.remove();
+});
+
+test('a control removed while locked loses its reason node on the next lock or unlock of any control', () => {
+  const gone = button('Gone', () => {});
+  document.body.append(gone);
+  lockNode(gone, 'busy');
+  const id = gone.getAttribute('aria-describedby') ?? '';
+  assert.ok(reasonsBox()?.contains(document.getElementById(id)), 'the reason node is in the container while the control is connected');
+  gone.remove();
+  const other = button('Other', () => {});
+  lockNode(other, 'waiting');
+  assert.equal(document.getElementById(id), null, 'the detached control\'s node is dropped by a later lock');
+  document.body.append(gone);
+  lockNode(gone, 'busy again');
+  assert.equal(reasonOf(gone)?.textContent, 'busy again', 'a control put back gets its node on its next paint');
+  gone.remove();
+  other.remove();
+});
+
+test('a page that changes its aria-describedby while locked keeps the new value after unlock', () => {
+  const b = button('Go', () => {});
+  b.setAttribute('aria-describedby', 'page-note');
+  lockNode(b, 'busy');
+  b.setAttribute('aria-describedby', 'page-other');
+  lockNode(b, false);
+  assert.equal(b.getAttribute('aria-describedby'), 'page-other');
+});
+
+test('set(id) from code may choose a locked seg option: it is painted on and no onChange fires', () => {
+  /** @type {string[]} */
+  const picked = [];
+  const s = seg({ options: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], value: 'a', onChange: (id) => picked.push(id) });
+  s.lock('busy');
+  s.set('b');
+  assert.equal(s.get(), 'b');
+  assert.equal(s.button('b').getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(picked, [], 'a lock blocks user input only');
+});
+
+test('a locked seg option does not fire, refire or not: the lock is checked before the ask-again', () => {
+  /** @type {string[]} */
+  const picked = [];
+  const s = seg({ options: [{ id: 'a', label: 'A', refire: true }, { id: 'b', label: 'B' }], value: 'a', onChange: (id) => picked.push(id) });
+  s.lock('busy');
+  s.button('a').click();
+  s.button('b').click();
+  assert.deepEqual(picked, []);
 });

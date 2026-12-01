@@ -6,30 +6,64 @@
 // retitle (retitleNode, exported as retitle): never write .title directly on a lockable control, the lock would not know. The state
 // sits per node (a WeakMap).
 //
-// Two ways to lock, split by control (the a11y decision of round 9):
+// A lock blocks user input only: set(id) or a value written from code still paints a locked control (seg.js, slider.js), and fires
+// no onChange.
+//
+// Two ways to lock, split by control (the a11y decision):
 // - a button (.btn, .opt, a seg option, a toggle) is aria-disabled="true", not disabled: it stays focusable, its click is swallowed
-//   (controls.js checks isLocked in its one click listener, so a keyboard press, which is a click, does nothing either), and the
-//   reason is aria-describedby, naming a visually hidden node (.sr-only, aria-hidden) that the button owns. Unlock removes the node;
-//   a page's own aria-describedby stays first in the list and comes back on unlock.
+//   (clickGuard: the one guard of button(), seg options and toggles, so a keyboard press, which is a click, does nothing either).
+//   Its reason is aria-describedby, naming a node in one hidden container (<div class="sr-only" data-kit="reasons">, on the body,
+//   made at the first reason). The reason is outside the control, so the control's text is its label and put() or textContent never
+//   removes the reason. The page's own aria-describedby ids stay first in the list: every paint re-reads them from the attribute, so
+//   a value the page sets while locked is kept on unlock. Unlock removes the control's node. Every lock or unlock of any control
+//   first drops the nodes of controls no longer connected (a control removed while locked), so nothing stays for good; a control put
+//   back gets its node again on its next paint.
 // - an input, select or checkbox is native disabled (the browser's own locked state, out of the tab order). Its reason is its
 //   title only: a disabled control is not reachable by keyboard, so a reason the user must read is a visible line (the page's job).
 import { el } from './dom.js';
 import { describe, fail } from './errors.js';
 
 /** @typedef {HTMLButtonElement | HTMLInputElement | HTMLSelectElement} Lockable */
-/** @typedef {{ own: string | null, describedby: string | null, locked: boolean, why: string | null, hint: HTMLElement | null }} LockState */
+/** @typedef {{ own: string | null, locked: boolean, why: string | null, hint: HTMLElement | null }} LockState */
 /** @type {WeakMap<Lockable, LockState>} */
 const states = new WeakMap();
-let hintSeq = 0; // the ids of the hidden reason nodes
+/** @type {WeakMap<HTMLElement, Lockable>} the control each reason node belongs to */
+const owners = new WeakMap();
+let hintSeq = 0; // the ids of the reason nodes
+/** @type {HTMLElement | null} */
+let box = null; // the hidden container of the reason nodes
+
+/** the container, made at the first reason and again when the body took it out */
+function reasonBox() {
+  if (!box || !box.isConnected) {
+    box = el('div', { class: 'sr-only', 'aria-hidden': 'true', 'data-kit': 'reasons' });
+    document.body.append(box);
+  }
+  return box;
+}
+
+/** drops the reason nodes of controls that are no longer connected; a control put back gets its node on its next paint */
+function sweep() {
+  if (!box) return;
+  for (const n of [...box.children]) {
+    if (!owners.get(/** @type {HTMLElement} */ (n))?.isConnected) n.remove();
+  }
+}
 
 /** @param {Lockable} node @returns {LockState} */
 function stateOf(node) {
   let s = states.get(node);
   if (!s) {
-    s = { own: node.getAttribute('title'), describedby: node.getAttribute('aria-describedby'), locked: false, why: null, hint: null };
+    s = { own: node.getAttribute('title'), locked: false, why: null, hint: null };
     states.set(node, s);
   }
   return s;
+}
+
+/** the page's own aria-describedby ids: the attribute as it is now, without the reason id this control put in it */
+/** @param {Lockable} node @param {LockState} s */
+function pageDescribedby(node, s) {
+  return (node.getAttribute('aria-describedby') ?? '').split(/\s+/).filter((t) => t !== '' && t !== s.hint?.id).join(' ');
 }
 
 /** @param {Lockable} node @param {LockState} s */
@@ -40,20 +74,33 @@ function paint(node, s) {
   if (node.tagName !== 'BUTTON') { node.disabled = s.locked; return; }
   if (s.locked) node.setAttribute('aria-disabled', 'true');
   else node.removeAttribute('aria-disabled');
+  const page = pageDescribedby(node, s);
+  let reasonId = '';
   if (s.locked && s.why != null) {
-    if (!s.hint) s.hint = el('span', { class: 'sr-only', 'aria-hidden': 'true', id: `hwc-why-${++hintSeq}` });
+    if (!s.hint) {
+      s.hint = el('span', { id: `hwc-why-${++hintSeq}` });
+      owners.set(s.hint, node);
+    }
     s.hint.textContent = s.why;
-    if (s.hint.parentNode !== node) node.append(s.hint);
-    node.setAttribute('aria-describedby', [s.describedby, s.hint.id].filter(Boolean).join(' '));
+    const b = reasonBox();
+    if (s.hint.parentNode !== b) b.append(s.hint);
+    reasonId = s.hint.id;
   } else {
     s.hint?.remove();
-    if (s.describedby == null) node.removeAttribute('aria-describedby');
-    else node.setAttribute('aria-describedby', s.describedby);
   }
+  const ids = [page, reasonId].filter((t) => t !== '').join(' ');
+  if (ids === '') node.removeAttribute('aria-describedby');
+  else node.setAttribute('aria-describedby', ids);
 }
 
-/** true while the control is locked (a button's click listener asks this) @param {Element} node */
+/** true while the control is locked (a button's click guard asks this) @param {Element} node */
 export function isLocked(node) { return states.get(/** @type {Lockable} */ (node))?.locked === true; }
+
+/** the one click guard of a button: fn runs on a click unless the node is locked (a locked button's keyboard press is a click too)
+ *  @param {Element} node @param {(ev: Event) => void} fn */
+export function clickGuard(node, fn) {
+  return (/** @type {Event} */ ev) => { if (!isLocked(node)) fn(ev); };
+}
 
 // a lock reason, or a throw naming who: true, false, null, undefined, or a non-empty string
 /** @param {string} who @param {unknown} why */
@@ -82,6 +129,7 @@ export function checkTitle(who, title) {
 /** @param {Lockable} node @param {boolean | string | null | undefined} why @param {string} [who] the builder, for a throw */
 export function lockNode(node, why, who = 'lockNode()') {
   checkReason(who, why);
+  sweep();
   const s = stateOf(node);
   s.why = typeof why === 'string' && why !== '' ? why : null;
   s.locked = why === true || s.why != null;

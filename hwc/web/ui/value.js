@@ -1,11 +1,11 @@
 // The one value path of the number controls (slider.js, number.js) and the checks their arguments share. A value the user
 // or a host gives is quantized to the step grid anchored at min (lo + k·step, to the decimals of step and lo), then clamped
-// to [lo, top]: top is the largest grid point at or under hi (hi itself when there is no step or hi is infinite), so a value
-// is always on the grid and never above hi (a hi within float error of a grid point is that point). Without a step the value
-// is only clamped to [lo, hi]. Grid rounding of an exact half is away from zero (a binary tie, like 2.675, is decided by its exact
+// to [lo, top]: top is the largest grid point at or under hi, within the float tolerance (hi itself when there is no step or hi is
+// infinite), so a value is always on the grid and never above hi by more than that tolerance: gridEnd(0, 999.999999999999, 0.0001)
+// is 1000, a hair above hi. Without a step the value is only clamped to [lo, hi]. Grid rounding of an exact half is away from zero (a binary tie, like 2.675, is decided by its exact
 // value, as toFixed decides it). A slider with overflow keeps a value beyond the track: quantize alone (the grid still applies).
 // Errors name the field, the value and a fix (errors.js).
-// Limits (round 9): the grid is built with toFixed, which keeps 100 decimals, so a step below 1e-100 cannot be represented; and a
+// Limits: the grid is built with toFixed, which keeps 100 decimals, so a step below 1e-100 cannot be represented; and a
 // step under about 8·EPS of the values' magnitude is below their own float grid (grid points round to the same float). Values from
 // 1e21 up are not printed (format.js).
 import { describe, fail } from './errors.js';

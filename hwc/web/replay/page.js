@@ -15,7 +15,8 @@
 //   setup(ctx)        before the transport card (build the consumer's own panels; ctx.player exists)
 //   controls(ctx) -> [nodes]  appended to the transport card        ready(ctx)   after the layout, before the first run
 //   onLoad(run, ctx) -> string?  runs BEFORE the run is accepted: the player then draws its first frame, so what onLoad sets is
-//                     there for onFrame. A throw rejects the run, and what onLoad did is NOT undone: keep it per run.
+//                     there for onFrame. A throw rejects the run; then onLoad(the run still playing) puts the consumer's state back,
+//                     a partial load included (no run before it: nothing is put back).
 //   onFrame(state, run, ctx)     after q/base are drawn at every change (player.js: t, i, q, base, extra, ended)
 // The transport (Play, Restart, the time, the speed) is locked 'No run is loaded' until a run is accepted. A failed open with no
 // run before it leaves none loaded (the pick shows none). A run whose robot_hash is not the build's plays with a warning.
@@ -175,8 +176,8 @@ export async function startReplay({ boot: bootWith = hwcBoot, ui = defaultUi, ru
     let loaded = false, accepted = false, loadRan = false;
     try {
       const next = got.run;
+      loadRan = true; // set before onLoad runs: a partial onLoad is put back by the rollback too
       const more = onLoad(next, ctx); // before the run is accepted (see the header)
-      loadRan = true;
       time.span(...spanOf(next));
       run = next;
       shown = name;
@@ -195,7 +196,9 @@ export async function startReplay({ boot: bootWith = hwcBoot, ui = defaultUi, ru
       fail(`${name}: ${/** @type {Error} */ (e).message}`);
       bad(`${name} cannot be opened: ${/** @type {Error} */ (e).message}`);
       if (prev.run) {
-        if (loadRan) onLoad(prev.run, ctx); // the consumer's state matches the run still playing
+        if (loadRan) { // the consumer's state matches the run still playing; a restore that throws is reported, the rest still follows
+          try { onLoad(prev.run, ctx); } catch (e2) { fail(`${prev.name}: restoring its state failed: ${/** @type {Error} */ (e2).message}`); }
+        }
         time.span(...spanOf(prev.run));
         if (loaded) { player.load(prev.run); player.seek(prev.at); if (prev.wasPlaying) player.play(); }
         pick.set(prev.name);

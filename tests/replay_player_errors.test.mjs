@@ -1,5 +1,5 @@
-// The player's failure path (hwc/web/replay/player.js, fix round 9 item 2): a frame that throws during a seek, a play or the tick
-// reaches onError (one owner) and stops playback; with no onError the throw goes out. load() keeps its throw for the caller.
+// The player's failure path (hwc/web/replay/player.js): a frame that throws during a seek, a play or the tick reaches onError (one
+// owner) and stops playback; with no onError the throw goes out. load() keeps its throw for the caller.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 

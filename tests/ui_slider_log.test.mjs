@@ -1,6 +1,6 @@
-// The slider's fix round 9 behaviour (hwc/web/ui/slider.js): a log scale with a step coarser than a range position (items 4), an
-// overflow slider's typed value that quantizes past the float range (5), the output's unit (9), the label-to-range association and
-// the trimmed valuetext (19), and set() inside onInput consuming the gesture's onChange (20).
+// The slider on a log scale and its step: a grid coarser than the range's positions (keys move one grid step, a drag takes the
+// nearest grid point), an overflow slider's typed value that quantizes past the float range, the output's unit, the label-to-range
+// association and the trimmed valuetext, and set() inside onInput consuming the gesture's onChange.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Window } from 'happy-dom';
@@ -23,18 +23,6 @@ test('a log slider with step 1 moves on every key press: one grid step per press
   for (let k = 0; k < 5; k++) { press(s, 1); seen.push(s.get()); }
   assert.deepEqual(seen, [1, 2, 3, 4, 5, 6]);
   assert.equal(+s.range.value, Math.round(Math.log10(6) / 3 * 1000), 'the thumb sits at the position of 6');
-});
-
-test('a log slider drag across the first 70 positions does not stick and never goes back: the value is monotone and moves off 1', () => {
-  const s = slider({ label: 'f', min: 1, max: 1000, step: 1, value: 1, scale: logScale });
-  const values = [];
-  for (let p = 1; p <= 70; p++) {
-    s.range.value = String(p);
-    fire(s.range, 'input');
-    values.push(s.get());
-  }
-  for (let k = 1; k < values.length; k++) assert.ok(values[k] >= values[k - 1], `value fell at position ${k + 1}: ${values.join(', ')}`);
-  assert.ok(values[values.length - 1] > 1, `the drag moved the value: ${values[values.length - 1]}`);
 });
 
 test('a typed value that quantizes past the float range is invalid: the box reverts, nothing fires, the value stays', () => {
@@ -64,7 +52,7 @@ test('readout output with a unit shows the unit after the value: format(v) + " "
   assert.equal(t.num.textContent, '2.0 Hz');
 });
 
-test('the readout number keeps its box text and the unit only in the valuetext (item 9 does not change it)', () => {
+test('the readout number keeps its box text, and the unit only in the valuetext', () => {
   const s = slider({ label: 'f', unit: 'Hz', min: 1, max: 10, step: 1, value: 2 });
   assert.equal(/** @type {HTMLInputElement} */ (s.num).value, '2');
   assert.equal(s.range.getAttribute('aria-valuetext'), '2 Hz');
@@ -94,4 +82,16 @@ test('set() inside onInput consumes the gesture\'s onChange: the change finds no
   fire(s.range, 'change');
   assert.deepEqual(changes, [], 'the set() made the value committed, so no onChange');
   assert.equal(s.get(), 7);
+});
+
+test('a pointer drag takes the grid point nearest the pointer at each position: a plateau holds, a step does not', () => {
+  const s = slider({ label: 'f', min: 1, max: 1000, step: 1, value: 1, scale: logScale });
+  const map = logScale(1, 1000);
+  fire(s.range, 'pointerdown');
+  for (let p = 1; p <= 70; p++) {
+    s.range.value = String(p);
+    fire(s.range, 'input');
+    assert.equal(s.get(), Math.min(1000, Math.max(1, Math.round(map.from(p / 1000)))), `at position ${p}`);
+  }
+  window.dispatchEvent(/** @type {any} */ (new win.Event('pointerup')));
 });

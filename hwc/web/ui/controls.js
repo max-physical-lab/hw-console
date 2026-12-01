@@ -3,13 +3,13 @@
 // The API shape (index.js): a simple builder is positional, label first (button, select, checkbox); button's third argument is its
 // options object; toggle takes one options object. Each control takes lock(why) (lock.js, exactly one argument) and retitle(title)
 // (a string): lock true = locked with its own title kept, a string = locked with that reason (its title, and for a button the
-// hidden reason node aria-describedby names), false/null = unlocked. A button returns the bare node (no lock or retitle method): lock
+// reason aria-describedby names, a node outside the control: lock.js), false/null = unlocked. A button returns the bare node (no lock or retitle method): lock
 // it with lockNode(node, why) and retitle it with retitle(node, title), which the kit exports. A button locked is aria-disabled and
 // still focusable; its click is swallowed (lock.js). A listener (onClick, onChange) may be null or absent (no listener); anything else
 // must be a function.
 import { el, isNode, isPlain, checkAttrs } from './dom.js';
 import { describe, fail } from './errors.js';
-import { checkTitle, isLocked, lockArg, lockNode, retitleNode } from './lock.js';
+import { checkTitle, clickGuard, lockArg, lockNode, retitleNode } from './lock.js';
 import { checkFn } from './value.js';
 
 export { numberField } from './number.js';
@@ -56,7 +56,7 @@ export function button(label, onClick, opts) {
   const cls = [own, attrs?.class].filter(Boolean).join(' ');
   const node = el('button', { ...attrs, type: 'button', class: cls, title: title || attrs?.title || null }, label);
   // the one click path: a locked button (aria-disabled) swallows its click, which is also what a keyboard press makes
-  if (onClick) node.addEventListener('click', (ev) => { if (!isLocked(node)) onClick(ev); });
+  if (onClick) node.addEventListener('click', clickGuard(node, onClick));
   return node;
 }
 

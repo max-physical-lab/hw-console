@@ -7,9 +7,10 @@
 // raised it, the nearest point when it kept it; one call, no search), then clamped under the grid's end. A wall is never crossed.
 // - limit runs on user values only. relimit() is the only non-input path that runs it: it re-applies limit to get() when a
 //   consumer's wall moved, repaints only when the value moved, and fires nothing. committed (below) is not touched by it.
-// - A grid coarser than the range's positions (a log scale, step 1 over 1..1000): a key press or a drag moves the value one grid
-//   step in its direction when the position quantizes to the value in effect, and a drag's later positions hold the value on its
-//   plateau (slider_step.js). The thumb shows get()'s position again on change, blur and the release of a drag.
+// - A grid coarser than the range's positions (a log scale, step 1 over 1..1000): a key press moves the value one grid step in its
+//   direction when the position quantizes to the value in effect (slider_step.js). A pointer drag (pointerdown to release) takes
+//   the grid point nearest the pointer's value at each position: the positions of one grid point (its plateau) hold it, with no
+//   step. The thumb shows get()'s position again on change, blur and the release of a drag.
 // - The text a value shows (slider_text.js) is computed before the value commits. A text function that throws, or returns no
 //   string, throws naming it. A drag or a typed value then leaves the slider on its last good value, text and state (onInput is not
 //   called) and the error reaches the listener's caller (the browser reports it). The constructor checks the initial text; set() and
@@ -130,8 +131,8 @@ export function slider({ label, unit = '', min, max, step, value = 0, onInput = 
   let committed = cur; // the value the host last heard as settled: the constructor's, set()'s, span()'s, or onChange's
   /** the value in effect, with its text: both are made first, so a text that throws leaves the slider as it was */
   const apply = (/** @type {number} */ v) => { const t = textFor(v); cur = v; text = t; };
-  /** the one path for a user's value: the grid (and the track, unless overflow), the step a position adds (dir: the sign of its move,
-   *  0 for a typed value), then limit. [value, refused]: refused when limit moved the value. Nothing is committed here. */
+  /** the one path for a user's value: the grid (and the track, unless overflow), the step a key press adds (dir: the sign of its move,
+   *  0 for a typed value and for a drag), then limit. [value, refused]: refused when limit moved the value. Nothing is committed here. */
   const settle = (/** @type {number} */ x, /** @type {number} */ dir = 0) => {
     let y = fit(x);
     if (dir && step != null) { const h = stepOrHold(cur, y, dir, step); if (h !== y) y = fit(h); }
@@ -157,6 +158,7 @@ export function slider({ label, unit = '', min, max, step, value = 0, onInput = 
     ? { id, type: 'range', min: 0, max: 1000, step: 1, value: pos(cur), 'aria-valuetext': text.trim() }
     : { id, type: 'range', min, max, step: step ?? 'any', value: pos(cur), 'aria-valuetext': text.trim() });
   let seen = +range.value; // the position at the last input (or the last paint): the direction of the next move
+  let dragging = false; // a pointer drag is under way (pointerdown to release): its positions take the nearest grid point, no step
   const box = readout === 'number'
     ? el('input', { type: 'number', min, max, step: step ?? 'any', value: String(cur), title: unit || null, 'aria-label': label ? `${label} value` : null })
     : null;
@@ -176,7 +178,7 @@ export function slider({ label, unit = '', min, max, step, value = 0, onInput = 
   const commitChange = () => { if (cur !== committed) { committed = cur; onChange?.(cur); } };
   range.addEventListener('input', () => {
     typing = false;
-    const p = +range.value, dir = Math.sign(p - seen);
+    const p = +range.value, dir = dragging ? 0 : Math.sign(p - seen);
     seen = p;
     let settled = false;
     try {
@@ -193,11 +195,16 @@ export function slider({ label, unit = '', min, max, step, value = 0, onInput = 
   // a drag ends with its release, which may be outside the range: the window hears it (the listeners go after it), and the thumb
   // goes to get(). Pointerdown adds them; the same function is added once.
   const endDrag = () => {
+    dragging = false;
     window.removeEventListener('pointerup', endDrag);
     window.removeEventListener('pointercancel', endDrag);
     paintRange();
   };
-  range.addEventListener('pointerdown', () => { window.addEventListener('pointerup', endDrag); window.addEventListener('pointercancel', endDrag); });
+  range.addEventListener('pointerdown', () => {
+    dragging = true;
+    window.addEventListener('pointerup', endDrag);
+    window.addEventListener('pointercancel', endDrag);
+  });
   for (const type of ['pointerup', 'pointercancel', 'blur']) range.addEventListener(type, paintRange);
   if (box) {
     const settleBox = () => { typing = false; showNum(); };

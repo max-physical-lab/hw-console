@@ -11,7 +11,7 @@
 // is not a number (a string, a boolean, an object) steps: there is nothing between "a" and "b" to blend.
 // The clock moves at most MAX_GAP ms of wall time per frame: a hidden tab, or a page the browser held, does not jump the playhead.
 // A pause, a play and a visibility change start the clock again.
-// Failures (round 9, one owner): every frame that seek, play or the clock draws goes through one guard. A frame that throws stops
+// Failures, one owner: every frame that seek, play or the clock draws goes through one guard. A frame that throws stops
 // playing, and the error goes to onError (or throws out, when there is none). seek(s) reports whether it drew; play() does not
 // start while the last frame failed to draw (seek or load draws again). load(run) draws unguarded: the throw goes to its caller
 // (a page's open rolls back on it). unload() leaves no run.

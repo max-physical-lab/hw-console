@@ -1,4 +1,4 @@
-// gridEnd (hwc/web/ui/value.js): the largest grid point at or under hi, and never above hi (fix round 9, item 1).
+// gridEnd (hwc/web/ui/value.js): the largest grid point at or under hi, within the float tolerance.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -32,4 +32,10 @@ test('the grid\'s smallest usable step is written down: 100 decimals (toFixed) a
   const head = readFileSync(new URL('../hwc/web/ui/value.js', import.meta.url), 'utf8').split('\n').slice(0, 12).join('\n');
   assert.match(head, /1e-100/);
   assert.match(head, /8·EPS/);
+});
+
+test('gridEnd may exceed hi by the float tolerance: hi a hair under 1000 on a 0.0001 grid gives 1000', () => {
+  const hi = 999.999999999999;
+  assert.equal(gridEnd(0, hi, 0.0001), 1000);
+  assert.ok(1000 - hi <= 8 * Number.EPSILON * 1000);
 });

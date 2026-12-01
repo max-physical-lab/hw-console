@@ -1,5 +1,5 @@
-// toggle (hwc/web/ui/controls.js, fix round 9 item 8): a button with aria-pressed; a click flips it and fires onChange; set() paints
-// without firing; the lock is the button's (aria-disabled, no click); exported from the kit's index.
+// toggle (hwc/web/ui/controls.js): a button with aria-pressed; a click flips it and fires onChange; set() paints without firing; the
+// lock is the button's (aria-disabled, no click); exported from the kit's index.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Window } from 'happy-dom';

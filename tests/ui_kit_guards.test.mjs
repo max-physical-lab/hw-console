@@ -1,5 +1,5 @@
-// The kit's guards (fix round 9 nits): select with no options (11), format's magnitude (12), table's column labels, row heads and ids
-// (15), store.set's quota only (16), card's title (17), seg's labels and unknown ids (18), and the dom listener rule's reason (21).
+// The kit's guards: select with no options, format's magnitude, table's column labels, row heads and ids, store.set's quota and its
+// JSON refusals, card's title, seg's labels and unknown ids, and the dom listener rule's reason.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -67,9 +67,16 @@ test('store.set: a quota or a security error is dropped; any other error is thro
 });
 
 test('store.set(key, undefined) removes the key', () => {
-  store.set('fix9-key', 'x');
-  store.set('fix9-key', undefined);
-  assert.equal(localStorage.getItem('fix9-key'), null);
+  store.set('probe-key', 'x');
+  store.set('probe-key', undefined);
+  assert.equal(localStorage.getItem('probe-key'), null);
+});
+
+test('store.set refuses a value JSON cannot represent, naming the key (a function, a symbol, a bigint)', () => {
+  for (const bad of [() => 1, Symbol('s'), BigInt(10)]) {
+    assert.throws(() => store.set('probe-key', bad), /store\.set\("probe-key"\): value must be JSON .*got .*; fix: /);
+  }
+  assert.equal(localStorage.getItem('probe-key'), null, 'nothing was written');
 });
 
 test('card: the title must be a non-empty string or a node; anything else names card', () => {

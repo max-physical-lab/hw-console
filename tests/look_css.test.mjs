@@ -29,7 +29,7 @@ const over = (/** @type {string} */ name, /** @type {number[]} */ backdrop) => {
   return [1, 2, 3].map((k, i) => Math.round(a * Number(m[k]) + (1 - a) * backdrop[i]));
 };
 
-test('accent-color: the checkbox takes the accent; the range does not (its thumb is --thumb-fill, see ui_css_fix9)', () => {
+test('accent-color: the checkbox takes the accent; the range does not (its thumb is --thumb-fill, see ui_css_stylesheets)', () => {
   const rules = components.split('\n').filter((l) => l.includes('accent-color'));
   assert.ok(rules.length >= 2, 'the checkbox and progress rules');
   assert.ok(rules.some((r) => /input\[type=checkbox\] \{ accent-color/.test(r)), 'the checkbox has the accent');

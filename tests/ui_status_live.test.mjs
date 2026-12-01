@@ -1,5 +1,5 @@
-// status.js (fix round 9): the note and the progress row carry role=status only when a page opts in (item 7); a note keeps its
-// lines at every tone, the error too (item 14); progressRow's value must be a number or null, undefined throws (item 13).
+// status.js: the note and the progress row carry role=status only when a page opts in; a note keeps its lines at every tone, the
+// error too; progressRow's value must be a number or null, undefined throws.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Window } from 'happy-dom';

@@ -1,6 +1,6 @@
-// The replay page's fix round 9 behaviour (hwc/web/replay/page.js): a throwing frame on Restart and on the time slider reaches
-// #sys-status (item 2); a failed open that followed onLoad for the refused run puts the consumer's state back to the run still
-// playing (26); a ?run= start that cannot open keeps the notice as the prefix of its failure (27).
+// The replay page's failure paths (hwc/web/replay/page.js): a throwing frame on Restart and on the time slider reaches #sys-status; a
+// failed open after onLoad ran for the refused run puts the consumer's state back to the run still playing (a partial load and a
+// restore that throws included); a ?run= start that cannot open keeps the notice as the prefix of its failure status.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Window } from 'happy-dom';
@@ -97,4 +97,50 @@ test('a ?run= start that cannot open keeps the notice as the prefix of its failu
   } finally {
     globalThis.location = realLocation;
   }
+});
+
+test('a partial onLoad for the refused run is rolled back too: the consumer state is the run still playing', async () => {
+  page();
+  files.set('./runs/index.json', [{ name: 'a', label: 'A' }, { name: 'bad', label: 'B' }]);
+  files.set('./runs/a.json', RUN({ marker: 'a' }));
+  files.set('./runs/bad.json', RUN({ marker: 'bad' }));
+  const st = { loaded: /** @type {string | null} */ (null) };
+  const ctx = await start({
+    onLoad: (/** @type {any} */ run) => { st.loaded = run.marker; if (run.marker === 'bad') throw new Error('half loaded'); },
+  });
+  assert.equal(st.loaded, 'a');
+  await ctx.open('bad');
+  assert.equal(st.loaded, 'a', 'the state the half load wrote is put back');
+  assert.match(statusText(), /bad cannot be opened: half loaded/);
+});
+
+test('a rollback that throws is reported in #sys-status, and the time span and the pick still follow the run still playing', async () => {
+  page();
+  files.set('./runs/index.json', [{ name: 'a', label: 'A' }, { name: 'bad', label: 'B' }]);
+  files.set('./runs/a.json', RUN({ marker: 'a' }));
+  files.set('./runs/bad.json', RUN({ t: [0, 5], marker: 'bad' }));
+  let restoring = false;
+  const ctx = await start({
+    onLoad: (/** @type {any} */ run) => {
+      if (restoring && run.marker === 'a') throw new Error('restore broke');
+      if (run.marker === 'bad') throw new Error('half loaded');
+    },
+  });
+  restoring = true;
+  await ctx.open('bad');
+  assert.match(sysText(), /restore broke/);
+  assert.equal(document.querySelector('input[type=range]')?.getAttribute('max'), '1', 'the time span is the run still playing');
+  assert.equal(/** @type {HTMLSelectElement} */ (document.querySelector('select')).value, 'a', 'the pick shows the run still playing');
+  assert.match(statusText(), /bad cannot be opened: half loaded/);
+});
+
+test('a refused first run leaves the transport locked with its reason, after the Play label is repainted', async () => {
+  page();
+  files.set('./runs/index.json', [{ name: 'a', label: 'A' }]);
+  files.set('./runs/a.json', { schema: 'nope' });
+  await start();
+  const play = button('Play');
+  assert.equal(play.getAttribute('aria-disabled'), 'true');
+  const reason = document.getElementById(play.getAttribute('aria-describedby') ?? '');
+  assert.equal(reason?.textContent, 'No run is loaded');
 });
