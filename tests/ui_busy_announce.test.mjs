@@ -149,3 +149,79 @@ test('markup in a name or a text stays text: no element in the region, no elemen
   await until(() => region().textContent === '<b>Go</b> done', 'the end');
   unmount(b);
 });
+
+test('a control removed from the page is not said: no start, no end, and its pending message is dropped', async () => {
+  await drain();
+  const [keep] = mount(button('Keep', () => {}));
+  const [gone] = mount(button('Gone', () => {}));
+  const o = observe();
+  busyAnnounce(gone, 'p', 'Gone');
+  unmount(gone);
+  busyAnnounce(gone, null, 'Gone');
+  busyAnnounce(keep, 'q', 'Keep');
+  await until(() => region().textContent === 'Keep: q', 'the kept control start');
+  o.stop();
+  assert.ok(!o.seen.some((t) => t.includes('Gone')), `the removed control is never said: ${JSON.stringify(o.seen)}`);
+  busyAnnounce(keep, null, 'Keep');
+  await until(() => region().textContent === 'Keep done', 'the kept control end');
+  unmount(keep);
+});
+
+test('one node, many updates in one tick: its latest state is what is said (the start is replaced, not queued behind)', async () => {
+  await drain();
+  const [b] = mount(button('Run', () => {}));
+  const o = observe();
+  busyAnnounce(b, 'p1', 'Run');
+  busyAnnounce(b, 'p2', 'Run');
+  busyAnnounce(b, null, 'Run', 'refused');
+  await until(() => region().textContent === 'Run refused', 'the latest end');
+  o.stop();
+  assert.ok(!o.seen.some((t) => t.startsWith('Run:')), `the start was replaced by the latest state: ${JSON.stringify(o.seen)}`);
+  unmount(b);
+});
+
+test('100 starts in one tick: at most MAX_STARTS starts wait (the newest are said), and the last message comes within about 1 s', async () => {
+  await drain();
+  const bs = mount(...Array.from({ length: 100 }, (_, i) => button(`B${i}`, () => {})));
+  const t0 = Date.now();
+  const o = observe();
+  bs.forEach((b, i) => busyAnnounce(/** @type {any} */ (b), `t${i}`, `N${i}`));
+  await until(() => region().textContent === 'N99: t99', 'the newest start', 1000);
+  await wait(GAP_MS * 4);
+  o.stop();
+  const said = [...new Set(o.seen.filter((t) => t !== ''))];
+  assert.ok(said.length <= 3, `at most 3 starts are said: ${JSON.stringify(said)}`);
+  assert.ok(said.every((t) => /^N(97|98|99): /.test(t)), `the oldest starts are dropped: ${JSON.stringify(said)}`);
+  assert.ok(Date.now() - t0 < 1000, 'the last message is within about 1 s');
+  bs.forEach((b, i) => busyAnnounce(/** @type {any} */ (b), null, `N${i}`));
+  await wait(GAP_MS * 4);
+  unmount(...bs);
+});
+
+test('ends are never dropped: five controls end in one tick, all five are said', async () => {
+  await drain();
+  const bs = mount(...Array.from({ length: 5 }, (_, i) => button(`E${i}`, () => {})));
+  bs.forEach((b, i) => busyAnnounce(/** @type {any} */ (b), `x${i}`, `E${i}`));
+  const o = observe();
+  bs.forEach((b, i) => busyAnnounce(/** @type {any} */ (b), null, `E${i}`));
+  for (let i = 0; i < 5; i++) await until(() => o.seen.includes(`E${i} done`), `the end of E${i}`, 2000);
+  o.stop();
+  unmount(...bs);
+});
+
+test('a removed control does not take a start slot: three live starts are all said even after a removed control started', async () => {
+  await drain();
+  const live = mount(...Array.from({ length: 3 }, (_, i) => button(`L${i}`, () => {})));
+  const gone = mount(button('Gone', () => {}))[0];
+  const o = observe();
+  live.forEach((b, i) => busyAnnounce(/** @type {any} */ (b), `l${i}`, `L${i}`));
+  unmount(gone);
+  busyAnnounce(/** @type {any} */ (gone), 'g', 'Gone'); // the newest start, of a control that is no longer on the page
+  await until(() => region().textContent === 'L2: l2', 'the last live start');
+  await wait(GAP_MS * 3);
+  o.stop();
+  for (let i = 0; i < 3; i++) assert.ok(o.seen.includes(`L${i}: l${i}`), `L${i} start is said: ${JSON.stringify(o.seen)}`);
+  live.forEach((b, i) => busyAnnounce(/** @type {any} */ (b), null, `L${i}`));
+  await wait(GAP_MS * 4);
+  unmount(...live);
+});

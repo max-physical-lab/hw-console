@@ -1,12 +1,15 @@
 // The page's announcement of a busy control: busyAnnounce(node, text, name, outcome) is busy(node, text) (or the release) and says the
-// start and the end, once each. The start says "<name>: <text>" (the first text only: a text update is not said); the end says
-// "<name> <outcome>": outcome is 'done' (the default: the host showed the command), 'refused', or 'timed out' (the consumer reads the
-// answer from its in-flight store). A control that was not busy says nothing; a release of a control that was busy says its end.
+// start and the end. The start says "<name>: <text>" (the first text only: a text update is not said); the end says "<name> <outcome>":
+// outcome is 'done' (the default: the host showed the command), 'refused', or 'timed out' (the consumer reads the answer from its
+// in-flight store). A control that was not busy says nothing; a release of a control that was busy says its end.
 //
 // The messages go through one visually hidden role=status region, made on the first call, before any text: a live region must exist
 // when its text changes, so the text is written in a later task (never in the call that made the region). The region is cleared, then
-// written, each message in its own task: an identical message after an identical one is a change a screen reader announces. The queue
-// is FIFO, one message per GAP_MS, so two controls busy in one tick are both said, in order. busy() itself writes no aria-live.
+// written, each message in its own task: an identical message after an identical one is a change a screen reader announces. One message
+// is written per GAP_MS, FIFO, with three bounds that keep the reader current: a node's pending message is replaced by its newer one (the
+// latest state of a control is what is said); at most MAX_STARTS starts wait (the oldest start is dropped, an end is never dropped); and
+// a control removed from the page is not said at all (its pending messages are dropped, its end is not queued).
+// busy() itself writes no aria-live. The region is per document (module state): a page with several documents has one per document.
 //
 // Message text is text: a label or a name with markup stays text (put's textContent, never innerHTML).
 import { el } from './dom.js';
@@ -14,11 +17,12 @@ import { describe, fail } from './errors.js';
 import { busy, isBusy } from './busy.js';
 
 export const GAP_MS = 50; // between two messages: the reader has the first before the next replaces it
+export const MAX_STARTS = 3; // starts that may wait at once; an older start beyond this is dropped
 export const OUTCOMES = Object.freeze(['done', 'refused', 'timed out']);
 
 /** @type {HTMLElement | null} */
 let region = null;
-/** @type {string[]} */
+/** @type {{ node: Element, msg: string, start: boolean }[]} */
 const queue = [];
 let pumping = false;
 
@@ -31,21 +35,29 @@ function regionNode() {
   return region;
 }
 
-/** one message: clear the region now, write the message in a later task, then the next message after GAP_MS */
+/** one message: clear the region now, write the message in a later task, then the next message after GAP_MS; a control removed
+ * from the page since its message was queued is skipped */
 function pump() {
-  const msg = queue.shift();
-  if (msg === undefined) { pumping = false; return; }
+  let item = queue.shift();
+  while (item !== undefined && !item.node.isConnected) item = queue.shift();
+  if (item === undefined) { pumping = false; return; }
   const r = regionNode();
   r.textContent = '';
+  const { msg } = item;
   setTimeout(() => {
     r.textContent = msg;
     setTimeout(pump, GAP_MS);
   }, 0);
 }
 
-/** @param {string} msg */
-function say(msg) {
-  queue.push(msg);
+/** queue a message for a node: the node's older pending message is replaced, and starts beyond MAX_STARTS drop the oldest start
+ * @param {Element} node @param {string} msg @param {boolean} start */
+function say(node, msg, start) {
+  const old = queue.findIndex((q) => q.node === node);
+  if (old >= 0) queue.splice(old, 1);
+  queue.push({ node, msg, start });
+  const starts = queue.filter((q) => q.start);
+  if (starts.length > MAX_STARTS) queue.splice(queue.indexOf(starts[0]), 1);
   if (!pumping) { pumping = true; setTimeout(pump, 0); }
 }
 
@@ -60,6 +72,10 @@ export function busyAnnounce(node, text, name, outcome = 'done') {
   const was = isBusy(node);
   regionNode(); // the region exists before any text is written into it
   busy(node, text);
-  if (!was && isBusy(node)) say(`${name}: ${/** @type {string} */ (text)}`);
-  else if (was && !isBusy(node)) say(`${name} ${outcome}`);
+  if (!node.isConnected) { // a removed control is not said: its pending messages go, and no end is queued
+    for (let i = queue.length - 1; i >= 0; i--) if (queue[i].node === node) queue.splice(i, 1);
+    return;
+  }
+  if (!was && isBusy(node)) say(node, `${name}: ${/** @type {string} */ (text)}`, true);
+  else if (was && !isBusy(node)) say(node, `${name} ${outcome}`, false);
 }

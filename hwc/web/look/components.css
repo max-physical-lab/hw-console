@@ -112,8 +112,9 @@
 :where(.btn, .seg button, .seg-b, .opt)[aria-busy="true"] { box-shadow: inset 0 -2px 0 currentColor; text-decoration: underline; }
 .seg.dark button:not(.on)[aria-busy="true"] { box-shadow: inset 0 -2px 0 var(--panel-ink); }
 :where(.seg button, .seg-b)[aria-busy="true"] { white-space: nowrap; }
-/* forced colours drop box-shadow (the bar above): the busy cue there is a thicker foot border in the system colour, and the underline stays */
-@media (forced-colors: active) { :where(.btn, .seg button, .seg-b, .opt)[aria-busy="true"] { border-bottom-width: 3px; } }
+/* forced colours drop box-shadow (the bar above): the busy cue there is a 3px foot border in CanvasText (its style set: .seg.dark, .segbar and .opt have border 0), and the underline stays */
+@media (forced-colors: active) { .btn[aria-busy="true"], .seg button[aria-busy="true"], .seg-b[aria-busy="true"], .opt[aria-busy="true"],
+  .seg.dark button[aria-busy="true"], .segbar .seg-b[aria-busy="true"] { border-bottom: 3px solid CanvasText; } } /* explicit, not :where(): the reset rules (.seg.dark button, .segbar .seg-b, .opt) are (0,2,1)-(0,3,0) and must lose */
 .btn.sm, .seg.sm, .segbar.sm, .win { --btn-h: 28px; --btn-fs: var(--text-ui-s); --btn-pad: 0 var(--space-4); }
 .btn.quiet { --btn-line: transparent; }
 /* .cells is the kit's generic grid helper (desk.css: a grid, its children min-width 0); its buttons never wrap, whatever the count
@@ -151,7 +152,8 @@
 .seg, .segbar { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 .seg.dark { gap: 0; border: 1px solid var(--panel-line); border-radius: var(--radius-field); overflow: hidden; flex-wrap: nowrap; }
 .seg.dark button { border: 0; border-radius: 0; background: none; color: var(--panel-muted); letter-spacing: 0.1em;
-  --btn-h: 20px; --btn-fs: var(--text-ui-s); --btn-pad: 0 var(--space-3); font-weight: var(--weight-strong); }
+  --btn-h: 20px; --btn-fs: var(--text-ui-s); --btn-pad: 0 var(--space-3); font-weight: var(--weight-strong);
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* a busy tab's text is nowrap: the strip's tabs shrink and clip, never push a later tab out of a 400 px view */
 .seg.dark button.on, .seg.dark button[aria-pressed="true"] { background: var(--panel-ink); color: var(--panel); }
 .seg.dark button:not(.on):hover:not(:disabled, [aria-disabled="true"]) { background: var(--hover); }
 

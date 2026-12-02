@@ -89,9 +89,25 @@ test('the busy rule is motionless and token-only: no raw colour, no transition o
   for (const r of rulesWith(/aria-busy/)) assert.doesNotMatch(r.body, /#|rgb|hsl|animation|transition/, r.sel);
 });
 
-test('forced colours (box-shadow dropped) keep a visible busy cue: a thicker foot border, in the system colour', () => {
-  const r = rulesWith(/aria-busy="true"\]$/, /border-bottom-width:\s*3px/);
-  assert.equal(r.length, 1, 'one busy rule sets the foot border');
+test('forced colours (box-shadow dropped) keep a visible busy cue: a 3px foot border with its style and a system colour', () => {
+  const r = rulesWith(/aria-busy="true"\]$/, /border-bottom:\s*3px solid CanvasText/);
+  assert.ok(r.length >= 1, 'a forced-colours rule sets the 3px foot border with a style and a system colour');
   assert.doesNotMatch(r[0].body, /#|rgb|hsl/, 'no colour of its own (the system colour in forced colours)');
   assert.match(css, /@media \(forced-colors: active\) \{[^}]*aria-busy/, 'the rule sits in the forced-colours media query');
+});
+
+test('the forced-colours cue beats the border resets of the dark seg, the segbar tab and the pill (specificity, not source order)', () => {
+  const cover = rulesWith(/aria-busy="true"\]$/, /border-bottom:\s*3px solid CanvasText/).map((x) => x.sel);
+  const pairs = [['.seg.dark button', '.seg.dark button[aria-busy="true"]'], ['.segbar .seg-b', '.segbar .seg-b[aria-busy="true"]'], ['.opt', '.opt[aria-busy="true"]']];
+  for (const [reset, want] of pairs) {
+    assert.ok(cover.includes(want), `${want} sets the foot border`);
+    assert.ok(cmp(spec(want), spec(reset)) > 0, `${want} ${JSON.stringify(spec(want))} beats ${reset} ${JSON.stringify(spec(reset))}`);
+  }
+});
+
+test('a dark seg tab may shrink and clip: min-width 0 and an ellipsis, so a busy tab never pushes a later tab out at 400 px', () => {
+  const r = rulesWith(/^\.seg\.dark button$/, /min-width:\s*0/);
+  assert.equal(r.length, 1, 'the dark seg tab rule sets min-width 0');
+  assert.match(r[0].body, /text-overflow:\s*ellipsis/);
+  assert.match(r[0].body, /overflow:\s*hidden/);
 });

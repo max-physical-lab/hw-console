@@ -176,22 +176,23 @@ test('owner writes, then busy again with new text, then release: the owner\'s la
   assert.equal(b.textContent, 'Stop');
 });
 
-test('an in-place edit of the text node by the owner (nodeValue) while busy is kept at release', () => {
+test('an in-place edit of busy\'s text node (nodeValue) by the owner does not survive: busy text wins, release restores the label', () => {
   const b = button('Run', () => {});
   busy(b, 'p');
   /** @type {any} */ (b.firstChild).nodeValue = 'Mine';
   busy(b, null);
-  assert.equal(b.textContent, 'Mine');
+  assert.equal(b.textContent, 'Run', 'busy\'s text node is gone; the label is back');
   assert.equal(b.hasAttribute('aria-busy'), false);
 });
 
-test('an in-place edit by the owner is kept even when busy writes again, with the same text', () => {
+test('an owner nodeValue edit is overwritten by the next busy call with the same text (busy text wins)', () => {
   const b = button('Run', () => {});
   busy(b, 'p');
   /** @type {any} */ (b.firstChild).nodeValue = 'Mine';
   busy(b, 'p');
+  assert.equal(b.textContent, 'p');
   busy(b, null);
-  assert.equal(b.textContent, 'Mine');
+  assert.equal(b.textContent, 'Run');
 });
 
 test('a busy call with the same text writes no node: the text node is kept (a per-frame call costs nothing)', () => {
@@ -216,15 +217,16 @@ test('a busy control inside a busy container still fires: the guard reads the co
   box.remove();
 });
 
-test('the owner appends a child while busy: release takes busy\'s text out and keeps the appended child (no stale busy text)', () => {
+test('the owner appends a child while busy: the child stays in place and release restores the label before it', () => {
   const b = button('Run', () => {});
   busy(b, 'planning… 40 %');
   const extra = /** @type {any} */ (win.document.createElement('i'));
   extra.textContent = 'ok';
   b.append(extra);
+  assert.equal(b.lastChild, extra, 'busy leaves the owner\'s child where it was');
   busy(b, null);
-  assert.equal(b.textContent, 'ok', 'the busy text is gone; the owner\'s child stays');
-  assert.ok(/** @type {any} */ (b.firstChild) === extra);
+  assert.equal(b.textContent, 'Runok', 'the label is back, busy\'s text is gone, the owner\'s child stays');
+  assert.equal(b.lastChild, extra);
   assert.equal(b.hasAttribute('aria-busy'), false);
 });
 
@@ -235,8 +237,9 @@ test('the owner appends, busy writes again, release: the appended child is kept 
   extra.textContent = 'x';
   b.append(extra);
   busy(b, 'p2');
+  assert.equal(b.textContent, 'p2x');
   busy(b, null);
-  assert.equal(b.textContent, 'x');
+  assert.equal(b.textContent, 'Runx');
 });
 
 test('busy text is text: markup in the text is not parsed (no element, the text read back as written)', () => {
