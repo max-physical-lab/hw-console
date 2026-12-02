@@ -165,3 +165,15 @@ test('bad arguments throw, naming busy() and the fix', () => {
   assert.throws(() => busy(b, /** @type {any} */ ('')), /busy\(\): text must be a non-empty string, got ""; fix:/);
   assert.throws(() => busy(b, /** @type {any} */ (3)), /busy\(\): text must be a non-empty string, got 3/);
 });
+
+test('the shipped look shows a busy control: aria-busy rule beside the aria-disabled rule, token-only colour (currentColor), no motion', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../hwc/web/look/components.css', import.meta.url), 'utf8');
+  const i = css.indexOf(':where(.btn, .seg button, .seg-b, .opt)[aria-busy="true"]');
+  assert.ok(i > 0, 'an [aria-busy="true"] rule exists in components.css');
+  assert.ok(css.indexOf('[aria-disabled="true"] {') < i && i - css.indexOf('[aria-disabled="true"] {') < 400, 'it sits next to the aria-disabled rule');
+  const rule = css.slice(i, css.indexOf('}', i) + 1);
+  assert.match(rule, /cursor: progress/);
+  assert.match(rule, /currentColor/);
+  assert.doesNotMatch(rule, /#|rgb|hsl|animation|transition/, 'no raw colour, no motion');
+});

@@ -102,6 +102,9 @@
 :where(.btn, .seg button, .seg-b, .opt, input[type=number], input[type=range], select, input[type=checkbox], .field > input[type=text], .field > input[type=search]):disabled,
 :where(.btn, .seg button, .seg-b, .opt)[aria-disabled="true"] {
   opacity: var(--disabled-opacity); cursor: default; }
+/* busy (ui/busy.js): a command in flight. The pointer says "wait" and a 2px bar in the text's own colour runs along the foot: currentColor
+   follows the label on every fill (light, dark, primary, danger), so no colour is defined here. Static: no motion to reduce. */
+:where(.btn, .seg button, .seg-b, .opt)[aria-busy="true"] { cursor: progress; box-shadow: inset 0 -2px 0 currentColor; }
 .btn.sm, .seg.sm, .segbar.sm, .win { --btn-h: 28px; --btn-fs: var(--text-ui-s); --btn-pad: 0 var(--space-4); }
 .btn.quiet { --btn-line: transparent; }
 /* .cells is the kit's generic grid helper (desk.css: a grid, its children min-width 0); its buttons never wrap, whatever the count

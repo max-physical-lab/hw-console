@@ -7,6 +7,8 @@
 // Helpers, not builders: logScale(lo, hi) (the scale a log slider takes) and arming() (the two presses a destructive command waits
 // for) return plain objects with no root; ARM_MS is the arming window in ms. round(v, d), sig(v, n) (format.js) and svgFrom(markup)
 // (dom.js) return a number, a string or a node, not a builder.
+// busy(node, text) and isBusy(node) (busy.js): a button in flight (aria-busy, a progress label, its clicks swallowed until release).
+// The page announces the start and the end through a live region (progressRow or note with { live: true }), not per update.
 // Returns: every builder except button, buttons and card returns { root, … } (its element and its methods); button returns the
 // bare element, buttons a div, card the section.
 // Every error the kit throws reads "<who>: <what>; fix: <example>", where what is "<field> <problem>, got <value>" (errors.js).
