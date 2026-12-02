@@ -28,12 +28,12 @@ test('busy sets aria-busy and replaces the label; the text updates on a second c
 });
 
 test('a label that is a node comes back as the same node at release', () => {
-  const icon = win.document.createElement('i');
-  const b = button(/** @type {any} */ (icon), () => {});
+  const icon = /** @type {any} */ (win.document.createElement('i'));
+  const b = button(icon, () => {});
   busy(b, 'wait');
-  assert.equal(b.contains(/** @type {any} */ (icon)), false);
+  assert.equal(b.contains(icon), false);
   busy(b, false);
-  assert.ok(b.firstChild === icon, 'the node label comes back as the same node');
+  assert.ok(/** @type {any} */ (b.firstChild) === icon, 'the node label comes back as the same node');
 });
 
 test('release on a node that is not busy is a no-op', () => {
@@ -124,12 +124,12 @@ test('the owner writes the label while busy (put()): release keeps the owner con
 });
 
 test('the owner writes a node label while busy: release keeps the owner node, not the saved one', () => {
-  const icon = win.document.createElement('i');
+  const icon = /** @type {any} */ (win.document.createElement('i'));
   const b = button('Run', () => {});
   busy(b, 'p');
   b.replaceChildren(icon);
   busy(b, null);
-  assert.ok(b.firstChild === icon, 'the owner node stays');
+  assert.ok(/** @type {any} */ (b.firstChild) === icon, 'the owner node stays');
   assert.equal(b.childNodes.length, 1);
 });
 
