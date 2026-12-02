@@ -2,21 +2,21 @@
 // and replaces its label with text (a progress line such as "planning… 40 %"); busy(node, text) again only changes the text; busy(node,
 // null) or busy(node, false) restores the label the node had, and removes aria-busy. The node is any kit button: a button(), a
 // toggle's root, a seg option (seg(...).button(id)). text is a non-empty string (whitespace-only counts as empty); a node that is not
-// an element throws, naming busy(). The text is written as one text node (replaceChildren); a call with the text already shown writes
-// nothing, so a per-frame call costs no DOM write.
+// an element throws, naming busy(). The text is written as one text node (replaceChildren, never markup); a call with the text already
+// shown writes nothing, so a per-frame call costs no DOM write.
 //
 // A busy control swallows its clicks: the kit's click guard (lock.js clickGuard) skips while aria-busy="true", as it skips a locked
 // control, so a second click or an Enter press cannot re-fire an in-flight command. busy does not lock: it never touches aria-disabled
 // or title. A locked-and-busy control therefore stays locked after release while its lock still holds (lock.js owns that state).
 //
-// Release restores what the node had before the first busy, unless the owner wrote while busy: then the owner's content is kept. The
-// owner's last write is kept, also a write that busy wrote over (busy keeps it when it writes again), and an in-place edit of busy's
-// text node (nodeValue) counts as the owner's. A busy text that is still the one busy wrote is busy's, and release drops it.
+// Release restores what the node had before the first busy, unless the owner wrote while busy: then the owner's content is kept, and
+// busy's own text node is taken out in every case. The owner's last write is kept, also a write that busy wrote over (busy keeps it when
+// it writes again, and an owner's child appended while busy is kept too). An in-place edit of busy's text node (nodeValue) counts as the
+// owner's. A busy text that is still the one busy wrote is busy's, and release drops it.
 //
-// Announcing: busy writes no aria-live. busyAnnounce(node, text, name) is busy with the page's announcement: the start is said once
-// ("Run: planning… 0 %") and the end once ("Run done"), through one visually hidden role=status region; a text update is not said.
+// Consumers release before they remove a busy control from the page: a removed control's release still works (state is per node), but
+// busyAnnounce (busy_announce.js) says the end only for a control it sees busy, so a control removed mid-ask is never announced as done.
 // State per node (a WeakMap); no timers, no observers.
-import { el, put } from './dom.js';
 import { describe, fail } from './errors.js';
 
 /** @typedef {{ label: Node[], owner: Node[] | null, mine: Text | null, text: string }} BusyState
@@ -26,7 +26,9 @@ import { describe, fail } from './errors.js';
 const states = new WeakMap();
 
 /** true while the node still shows exactly the text busy wrote: its own text node, unedited @param {Element} node @param {BusyState} s */
-const ours = (node, s) => s.mine !== null && node.childNodes.length === 1 && node.firstChild === s.mine && s.mine.nodeValue === s.text;
+const ours = (node, s) => node.childNodes.length === 1 && isBusyText(s, node.firstChild);
+/** busy's text node, unedited: the one node busy means (an in-place edit of it is the owner's)  {BusyState} s  {ChildNode | null} n */
+const isBusyText = (s, n) => n !== null && n === s.mine && s.mine.nodeValue === s.text;
 
 /**
  * @param {Element} node a kit control (or any element the page owns as one)
@@ -40,7 +42,7 @@ export function busy(node, text) {
   }
   let s = states.get(node);
   if (!s) { s = { label: [...node.childNodes], owner: null, mine: null, text: '' }; states.set(node, s); } // the first busy keeps the label
-  else if (!ours(node, s)) s.owner = [...node.childNodes]; // the owner wrote while busy: its content is kept at release
+  else if (!ours(node, s)) s.owner = [...node.childNodes].filter((n) => !isBusyText(s, n)); // the owner wrote while busy: its content is kept at release
   if (!ours(node, s) || s.text !== text) node.replaceChildren(text);
   s.mine = /** @type {Text} */ (node.firstChild);
   s.text = text;
@@ -53,32 +55,12 @@ function release(node) {
   const s = states.get(node);
   if (s === undefined) return; // not busy: nothing to restore
   states.delete(node);
-  if (ours(node, s)) node.replaceChildren(...(s.owner ?? s.label)); // the owner's content (if it wrote) stays as it is
+  if (ours(node, s)) {
+    node.replaceChildren(...(s.owner ?? s.label)); // the owner's content (if it wrote) stays as it is
+  } else {
+    for (const n of [...node.childNodes]) if (isBusyText(s, n)) n.remove(); // busy's text goes; the owner's nodes (an edit, an appended child) stay
+  }
 }
 
 /** true while the node is busy @param {Element} node */
 export function isBusy(node) { return states.has(node); }
-
-/** the one visually hidden status region of the page: made lazily on document.body, replaced if the body dropped it @type {HTMLElement | null} */
-let region = null;
-/** @param {string} text */
-function say(text) {
-  if (!region?.isConnected) {
-    region = el('div', { class: 'sr-only', role: 'status' });
-    document.body.append(region);
-  }
-  put(region, text);
-}
-
-/**
- * busy(node, text) (or the release) and the page's one announcement of it: the start, with its first text, and the end, once each.
- * name: what the control is called ("Run", "Take control"), said with the start and the end. Text updates are not said.
- * @param {Element} node @param {string | null | false} text @param {string} name
- */
-export function busyAnnounce(node, text, name) {
-  if (typeof name !== 'string' || name.trim() === '') throw fail('busyAnnounce()', `name must be a non-empty string, got ${describe(name)}`, 'busyAnnounce(run, "planning… 0 %", "Run")');
-  const was = isBusy(node);
-  busy(node, text);
-  if (!was && isBusy(node)) say(`${name}: ${/** @type {string} */ (text)}`);
-  else if (was && !isBusy(node)) say(`${name} done`);
-}

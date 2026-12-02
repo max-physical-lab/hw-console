@@ -88,3 +88,10 @@ test('the dark seg bar uses the ink token, and the dark focus ring is an outline
 test('the busy rule is motionless and token-only: no raw colour, no transition or animation', () => {
   for (const r of rulesWith(/aria-busy/)) assert.doesNotMatch(r.body, /#|rgb|hsl|animation|transition/, r.sel);
 });
+
+test('forced colours (box-shadow dropped) keep a visible busy cue: a thicker foot border, in the system colour', () => {
+  const r = rulesWith(/aria-busy="true"\]$/, /border-bottom-width:\s*3px/);
+  assert.equal(r.length, 1, 'one busy rule sets the foot border');
+  assert.doesNotMatch(r[0].body, /#|rgb|hsl/, 'no colour of its own (the system colour in forced colours)');
+  assert.match(css, /@media \(forced-colors: active\) \{[^}]*aria-busy/, 'the rule sits in the forced-colours media query');
+});

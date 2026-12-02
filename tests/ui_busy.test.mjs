@@ -215,3 +215,35 @@ test('a busy control inside a busy container still fires: the guard reads the co
   assert.equal(n, 1, 'a child of a busy container fires');
   box.remove();
 });
+
+test('the owner appends a child while busy: release takes busy\'s text out and keeps the appended child (no stale busy text)', () => {
+  const b = button('Run', () => {});
+  busy(b, 'planning… 40 %');
+  const extra = /** @type {any} */ (win.document.createElement('i'));
+  extra.textContent = 'ok';
+  b.append(extra);
+  busy(b, null);
+  assert.equal(b.textContent, 'ok', 'the busy text is gone; the owner\'s child stays');
+  assert.ok(/** @type {any} */ (b.firstChild) === extra);
+  assert.equal(b.hasAttribute('aria-busy'), false);
+});
+
+test('the owner appends, busy writes again, release: the appended child is kept and busy\'s text is not', () => {
+  const b = button('Run', () => {});
+  busy(b, 'p1');
+  const extra = /** @type {any} */ (win.document.createElement('i'));
+  extra.textContent = 'x';
+  b.append(extra);
+  busy(b, 'p2');
+  busy(b, null);
+  assert.equal(b.textContent, 'x');
+});
+
+test('busy text is text: markup in the text is not parsed (no element, the text read back as written)', () => {
+  const b = button('Go', () => {});
+  busy(b, '<img src=x onerror="window.hit=1">');
+  assert.equal(b.children.length, 0, 'no element is made from the text');
+  assert.equal(b.textContent, '<img src=x onerror="window.hit=1">');
+  busy(b, null);
+  assert.equal(b.textContent, 'Go');
+});
