@@ -8,7 +8,9 @@
 // written, each message in its own task: an identical message after an identical one is a change a screen reader announces. One message
 // is written per GAP_MS, FIFO, with three bounds that keep the reader current: a node's pending message is replaced by its newer one (the
 // latest state of a control is what is said); at most MAX_STARTS starts wait (the oldest start is dropped, an end is never dropped); and
-// a control removed from the page is not said at all (its pending messages are dropped, its end is not queued).
+// a control removed from the page is not started at all: its pending start is dropped, and no end is queued for it once it is gone. An
+// end queued while the control was on the page is still said, even if the page takes the control down before the message is written
+// (a control that finished and was rebuilt away is the common case): the end was true when it happened.
 // busy() itself writes no aria-live. The region is per document (module state): a page with several documents has one per document.
 //
 // Message text is text: a label or a name with markup stays text (put's textContent, never innerHTML).
@@ -35,11 +37,11 @@ function regionNode() {
   return region;
 }
 
-/** one message: clear the region now, write the message in a later task, then the next message after GAP_MS; a control removed
- * from the page since its message was queued is skipped */
+/** one message: clear the region now, write the message in a later task, then the next message after GAP_MS; a start whose control
+ * was removed from the page since it was queued is skipped */
 function pump() {
   let item = queue.shift();
-  while (item !== undefined && !item.node.isConnected) item = queue.shift();
+  while (item !== undefined && item.start && !item.node.isConnected) item = queue.shift();
   if (item === undefined) { pumping = false; return; }
   const r = regionNode();
   r.textContent = '';
@@ -72,8 +74,8 @@ export function busyAnnounce(node, text, name, outcome = 'done') {
   const was = isBusy(node);
   regionNode(); // the region exists before any text is written into it
   busy(node, text);
-  if (!node.isConnected) { // a removed control is not said: its pending messages go, and no end is queued
-    for (let i = queue.length - 1; i >= 0; i--) if (queue[i].node === node) queue.splice(i, 1);
+  if (!node.isConnected) { // a removed control is not started: its pending start goes, and no end is queued for it
+    for (let i = queue.length - 1; i >= 0; i--) if (queue[i].node === node && queue[i].start) queue.splice(i, 1);
     return;
   }
   if (!was && isBusy(node)) say(node, `${name}: ${/** @type {string} */ (text)}`, true);

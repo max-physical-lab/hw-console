@@ -150,7 +150,7 @@ test('markup in a name or a text stays text: no element in the region, no elemen
   unmount(b);
 });
 
-test('a control removed from the page is not said: no start, no end, and its pending message is dropped', async () => {
+test('a control removed from the page is not started: its pending start is dropped, and its end is not queued once it is gone', async () => {
   await drain();
   const [keep] = mount(button('Keep', () => {}));
   const [gone] = mount(button('Gone', () => {}));
@@ -193,9 +193,8 @@ test('100 starts in one tick: at most MAX_STARTS starts wait (the newest are sai
   assert.ok(said.length <= 3, `at most 3 starts are said: ${JSON.stringify(said)}`);
   assert.ok(said.every((t) => /^N(97|98|99): /.test(t)), `the oldest starts are dropped: ${JSON.stringify(said)}`);
   assert.ok(Date.now() - t0 < 1000, 'the last message is within about 1 s');
-  bs.forEach((b, i) => busyAnnounce(/** @type {any} */ (b), null, `N${i}`));
+  unmount(...bs); // the page takes the 100 down: no end is queued for them (their ends would be 100 messages, a few seconds of reading)
   await wait(GAP_MS * 4);
-  unmount(...bs);
 });
 
 test('ends are never dropped: five controls end in one tick, all five are said', async () => {
@@ -224,4 +223,25 @@ test('a removed control does not take a start slot: three live starts are all sa
   live.forEach((b, i) => busyAnnounce(/** @type {any} */ (b), null, `L${i}`));
   await wait(GAP_MS * 4);
   unmount(...live);
+});
+
+test('an end queued while the control was on the page is said even if the page rebuilds the control before the message is written', async () => {
+  await drain();
+  const [b] = mount(button('Leg', () => {}));
+  busyAnnounce(b, 'x', 'Leg');
+  await until(() => region().textContent === 'Leg: x', 'the start');
+  busyAnnounce(b, null, 'Leg');
+  unmount(b); // the page takes the control down (a rebuilt leg button) before the end is written
+  await until(() => region().textContent === 'Leg done', 'the end, said though the control is gone');
+});
+
+test('a start queued on the page is not written once its control is removed before the message is (the pump skips it)', async () => {
+  await drain();
+  const [b] = mount(button('Gone2', () => {}));
+  const o = observe();
+  busyAnnounce(b, 'soon', 'Gone2');
+  unmount(b); // removed in the same tick: the start has not been written yet
+  await wait(GAP_MS * 4);
+  o.stop();
+  assert.ok(!o.seen.some((t) => t.includes('Gone2')), `a removed control is not started: ${JSON.stringify(o.seen)}`);
 });
