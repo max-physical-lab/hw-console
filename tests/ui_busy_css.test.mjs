@@ -111,3 +111,9 @@ test('a dark seg tab may shrink and clip: min-width 0 and an ellipsis, so a busy
   assert.match(r[0].body, /text-overflow:\s*ellipsis/);
   assert.match(r[0].body, /overflow:\s*hidden/);
 });
+
+test('a long busy text takes at most half the strip (max-width 50%): its neighbours keep their words at 375 px', () => {
+  const r = rulesWith(/aria-busy="true"\]$/, /max-width:\s*50%/);
+  assert.ok(r.length >= 1, 'the busy seg tab has a max width');
+  assert.match(r[0].body, /text-overflow:\s*ellipsis/);
+});

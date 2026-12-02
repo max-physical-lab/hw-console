@@ -27,6 +27,8 @@ let region = null;
 /** @type {{ node: Element, msg: string, start: boolean }[]} */
 const queue = [];
 let pumping = false;
+/** nodes whose start was actually written: their end is said only then (a start dropped, replaced or removed says no end) */
+const spoken = new WeakSet();
 
 /** the region, made if the page does not have it (on document.body), with no text in it @returns {HTMLElement} */
 function regionNode() {
@@ -48,6 +50,7 @@ function pump() {
   const { msg } = item;
   setTimeout(() => {
     r.textContent = msg;
+    if (item.start) spoken.add(item.node);
     setTimeout(pump, GAP_MS);
   }, 0);
 }
@@ -74,10 +77,16 @@ export function busyAnnounce(node, text, name, outcome = 'done') {
   const was = isBusy(node);
   regionNode(); // the region exists before any text is written into it
   busy(node, text);
-  if (!node.isConnected) { // a removed control is not started: its pending start goes, and no end is queued for it
+  if (!node.isConnected) { // a removed control is not started: its pending start goes, and no end is said for it (even once it is back)
     for (let i = queue.length - 1; i >= 0; i--) if (queue[i].node === node && queue[i].start) queue.splice(i, 1);
+    spoken.delete(node);
     return;
   }
   if (!was && isBusy(node)) say(node, `${name}: ${/** @type {string} */ (text)}`, true);
-  else if (was && !isBusy(node)) say(node, `${name} ${outcome}`, false);
+  else if (was && !isBusy(node)) {
+    // the end is said when its start was said, or is still waiting (it replaces that pending start: the latest state is what is said);
+    // a start that was dropped by the cap was never going to be said: no end for it
+    const pending = queue.some((q) => q.node === node && q.start);
+    if (spoken.has(node) || pending) { spoken.delete(node); say(node, `${name} ${outcome}`, false); }
+  }
 }

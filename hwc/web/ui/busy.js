@@ -27,8 +27,12 @@ const states = new WeakMap();
  * @param {Element} node a kit control (or any element the page owns as one)
  * @param {string | null | false} text the busy text, or null / false to release
  */
+// the elements that hold no children: busy has no text node to put in them (an <input type=button> shows its value, not a label)
+const VOID = new Set(['AREA', 'BASE', 'BR', 'COL', 'EMBED', 'HR', 'IMG', 'INPUT', 'LINK', 'META', 'PARAM', 'SOURCE', 'TRACK', 'WBR']);
+
 export function busy(node, text) {
   if (node == null || node.nodeType !== 1) throw fail('busy()', `node must be an element, got ${describe(node)}`, 'busy(button("Run", go), "planning… 40 %")');
+  if (VOID.has(node.tagName)) throw fail('busy()', `node is a void element <${node.tagName.toLowerCase()}>: it holds no label to hide or text to show`, 'busy(button("Run", go), "planning… 40 %"): a kit button, not an input'); 
   if (text === null || text === false) return release(node);
   if (typeof text !== 'string' || text.trim() === '') {
     throw fail('busy()', `text must be a non-empty string, got ${describe(text)}`, 'busy(run, "planning… 40 %"), and busy(run, null) to release');

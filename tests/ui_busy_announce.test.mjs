@@ -197,15 +197,45 @@ test('100 starts in one tick: at most MAX_STARTS starts wait (the newest are sai
   await wait(GAP_MS * 4);
 });
 
-test('ends are never dropped: five controls end in one tick, all five are said', async () => {
+test('ends are never dropped: three controls whose starts were said end in one tick, all three are said', async () => {
   await drain();
-  const bs = mount(...Array.from({ length: 5 }, (_, i) => button(`E${i}`, () => {})));
+  const bs = mount(...Array.from({ length: 3 }, (_, i) => button(`E${i}`, () => {})));
   bs.forEach((b, i) => busyAnnounce(/** @type {any} */ (b), `x${i}`, `E${i}`));
+  await until(() => region().textContent === 'E2: x2', 'the three starts are said', 2000);
   const o = observe();
   bs.forEach((b, i) => busyAnnounce(/** @type {any} */ (b), null, `E${i}`));
-  for (let i = 0; i < 5; i++) await until(() => o.seen.includes(`E${i} done`), `the end of E${i}`, 2000);
+  for (let i = 0; i < 3; i++) await until(() => o.seen.includes(`E${i} done`), `the end of E${i}`, 2000);
   o.stop();
   unmount(...bs);
+});
+
+test('an end whose start was dropped by the cap is not said; a waiting start ends with its state (its end replaces it)', async () => {
+  await drain();
+  const bs = mount(...Array.from({ length: 5 }, (_, i) => button(`D${i}`, () => {})));
+  bs.forEach((b, i) => busyAnnounce(/** @type {any} */ (b), `y${i}`, `D${i}`));
+  const o = observe();
+  bs.forEach((b, i) => busyAnnounce(/** @type {any} */ (b), null, `D${i}`));
+  await wait(GAP_MS * 12);
+  o.stop();
+  assert.ok(!o.seen.some((t) => /^D[01] /.test(t)), `the two starts the cap dropped have no end: ${JSON.stringify(o.seen)}`);
+  assert.ok(o.seen.some((t) => t === 'D4 done'), 'the waiting starts end with their state');
+  unmount(...bs);
+});
+
+test('a control removed mid-ask: its end, called while it is off the page, is not said, not even once it is back', async () => {
+  await drain();
+  const [b] = mount(button('Back', () => {}));
+  busyAnnounce(b, 'z', 'Back');
+  await until(() => region().textContent === 'Back: z', 'the start is said');
+  unmount(b);
+  busyAnnounce(b, null, 'Back'); // the end, while it is off the page: released, not said
+  mount(b);
+  const o = observe();
+  await wait(GAP_MS * 6);
+  o.stop();
+  assert.ok(!o.seen.some((t) => t.includes('Back done')), `no end once it is back: ${JSON.stringify(o.seen)}`);
+  assert.equal(b.getAttribute('aria-busy'), null, 'it is released');
+  unmount(b);
 });
 
 test('a removed control does not take a start slot: three live starts are all said even after a removed control started', async () => {

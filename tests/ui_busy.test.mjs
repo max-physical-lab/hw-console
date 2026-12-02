@@ -250,3 +250,9 @@ test('busy text is text: markup in the text is not parsed (no element, the text 
   busy(b, null);
   assert.equal(b.textContent, 'Go');
 });
+
+test('busy on a void element (an input) throws, naming busy() and the fix: it holds no label', () => {
+  const input = win.document.createElement('input');
+  assert.throws(() => busy(/** @type {any} */ (input), 'planning… 40 %'), /void element <input>.*busy\(\)|busy\(\).*void element <input>/s);
+  assert.equal(isBusy(/** @type {any} */ (input)), false, 'nothing was marked');
+});

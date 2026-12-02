@@ -111,7 +111,7 @@
 :where(.btn, .seg button, .seg-b, .opt):enabled:not([aria-disabled="true"])[aria-busy="true"] { cursor: progress; }
 :where(.btn, .seg button, .seg-b, .opt)[aria-busy="true"] { box-shadow: inset 0 -2px 0 currentColor; text-decoration: underline; }
 .seg.dark button:not(.on)[aria-busy="true"] { box-shadow: inset 0 -2px 0 var(--panel-ink); }
-:where(.seg button, .seg-b)[aria-busy="true"] { white-space: nowrap; }
+:where(.seg button, .seg-b)[aria-busy="true"] { white-space: nowrap; max-width: 50%; min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* a long busy text takes at most half the strip: its neighbours keep their words at 375 px */
 /* forced colours drop box-shadow (the bar above): the busy cue there is a 3px foot border in CanvasText (its style set: .seg.dark, .segbar and .opt have border 0), and the underline stays */
 @media (forced-colors: active) { .btn[aria-busy="true"], .seg button[aria-busy="true"], .seg-b[aria-busy="true"], .opt[aria-busy="true"],
   .seg.dark button[aria-busy="true"], .segbar .seg-b[aria-busy="true"] { border-bottom: 3px solid CanvasText; } } /* explicit, not :where(): the reset rules (.seg.dark button, .segbar .seg-b, .opt) are (0,2,1)-(0,3,0) and must lose */
