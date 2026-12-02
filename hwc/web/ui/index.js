@@ -19,3 +19,4 @@ export { UNKNOWN, num, signed, int, length, show, round, sig } from './format.js
 export { table } from './table.js';
 export { card } from './card.js';
 export { lockNode, retitleNode as retitle } from './lock.js';
+export { busy, isBusy } from './busy.js';
