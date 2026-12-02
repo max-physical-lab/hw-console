@@ -8,9 +8,10 @@
 /* the hidden attribute wins over any component's display */
 [hidden] { display: none !important; }
 
-/* one focus ring for every control, pointer or keyboard alike; .seg.dark clips its outline (overflow: hidden), so its ring is inside */
+/* one focus ring for every control, pointer or keyboard alike; .seg.dark clips its outline (overflow: hidden), so its ring is drawn inside
+   the tab (a negative offset): an outline, not a box-shadow, so forced colours keep it and a busy bar (a box-shadow) is never hidden by it */
 :where(button, select, input, summary, [tabindex]):focus-visible { outline: 1.5px solid var(--accent); outline-offset: 1px; }
-.seg.dark button:focus-visible { outline: 0; box-shadow: inset 0 0 0 1.5px var(--accent); }
+.seg.dark button:focus-visible { outline: 1.5px solid var(--accent); outline-offset: -2px; }
 /* reduced motion: no animation or transition anywhere (the gestures' too: gestui.css) */
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
@@ -102,9 +103,15 @@
 :where(.btn, .seg button, .seg-b, .opt, input[type=number], input[type=range], select, input[type=checkbox], .field > input[type=text], .field > input[type=search]):disabled,
 :where(.btn, .seg button, .seg-b, .opt)[aria-disabled="true"] {
   opacity: var(--disabled-opacity); cursor: default; }
-/* busy (ui/busy.js): a command in flight. The pointer says "wait" and a 2px bar in the text's own colour runs along the foot: currentColor
-   follows the label on every fill (light, dark, primary, danger), so no colour is defined here. Static: no motion to reduce. */
-:where(.btn, .seg button, .seg-b, .opt)[aria-busy="true"] { cursor: progress; box-shadow: inset 0 -2px 0 currentColor; }
+/* busy (ui/busy.js): a command in flight. The pointer says "wait" on an enabled control only (a locked one keeps its default cursor; the
+   :enabled:not([aria-disabled]) makes this rule (0,3,0), past the pointer rule (0,2,0)). The cue: a 2px bar in the text's own colour along
+   the foot (currentColor follows the label on every fill, so no colour is defined here) and an underline on the label, which forced colours
+   keep. A dark seg's bar takes the ink token (its currentColor is the muted ink). A seg tab never wraps while busy (the height holds).
+   Static: no motion to reduce. */
+:where(.btn, .seg button, .seg-b, .opt):enabled:not([aria-disabled="true"])[aria-busy="true"] { cursor: progress; }
+:where(.btn, .seg button, .seg-b, .opt)[aria-busy="true"] { box-shadow: inset 0 -2px 0 currentColor; text-decoration: underline; }
+.seg.dark button:not(.on)[aria-busy="true"] { box-shadow: inset 0 -2px 0 var(--panel-ink); }
+:where(.seg button, .seg-b)[aria-busy="true"] { white-space: nowrap; }
 .btn.sm, .seg.sm, .segbar.sm, .win { --btn-h: 28px; --btn-fs: var(--text-ui-s); --btn-pad: 0 var(--space-4); }
 .btn.quiet { --btn-line: transparent; }
 /* .cells is the kit's generic grid helper (desk.css: a grid, its children min-width 0); its buttons never wrap, whatever the count

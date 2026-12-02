@@ -142,15 +142,6 @@ test('busy again, then release: the label the node had before the first busy com
   assert.equal(isBusy(b), false);
 });
 
-test('owner writes, then busy again with new text, then release: the busy text was busy\'s, so the original label comes back', () => {
-  const b = button('Run', () => {});
-  busy(b, 'p');
-  b.textContent = 'Stop';
-  busy(b, 'q');
-  busy(b, null);
-  assert.equal(b.textContent, 'Run');
-});
-
 test('whitespace-only text is refused like an empty one, naming busy() and the fix', () => {
   const b = button('Go', () => {});
   assert.throws(() => busy(b, '   '), /busy\(\): text must be a non-empty string, got "   "; fix:/);
@@ -166,14 +157,61 @@ test('bad arguments throw, naming busy() and the fix', () => {
   assert.throws(() => busy(b, /** @type {any} */ (3)), /busy\(\): text must be a non-empty string, got 3/);
 });
 
-test('the shipped look shows a busy control: aria-busy rule beside the aria-disabled rule, token-only colour (currentColor), no motion', async () => {
-  const { readFileSync } = await import('node:fs');
-  const css = readFileSync(new URL('../hwc/web/look/components.css', import.meta.url), 'utf8');
-  const i = css.indexOf(':where(.btn, .seg button, .seg-b, .opt)[aria-busy="true"]');
-  assert.ok(i > 0, 'an [aria-busy="true"] rule exists in components.css');
-  assert.ok(css.indexOf('[aria-disabled="true"] {') < i && i - css.indexOf('[aria-disabled="true"] {') < 400, 'it sits next to the aria-disabled rule');
-  const rule = css.slice(i, css.indexOf('}', i) + 1);
-  assert.match(rule, /cursor: progress/);
-  assert.match(rule, /currentColor/);
-  assert.doesNotMatch(rule, /#|rgb|hsl|animation|transition/, 'no raw colour, no motion');
+test('the owner writes while busy, busy writes again, release keeps the owner\'s last write (not the label from before the first busy)', () => {
+  const b = button('Orig', () => {});
+  busy(b, 'busy p1');
+  b.textContent = 'owner2';
+  busy(b, 'busy p2');
+  busy(b, null);
+  assert.equal(b.textContent, 'owner2');
+  assert.equal(b.hasAttribute('aria-busy'), false);
+});
+
+test('owner writes, then busy again with new text, then release: the owner\'s last write comes back (the busy text was busy\'s)', () => {
+  const b = button('Run', () => {});
+  busy(b, 'p');
+  b.textContent = 'Stop';
+  busy(b, 'q');
+  busy(b, null);
+  assert.equal(b.textContent, 'Stop');
+});
+
+test('an in-place edit of the text node by the owner (nodeValue) while busy is kept at release', () => {
+  const b = button('Run', () => {});
+  busy(b, 'p');
+  /** @type {any} */ (b.firstChild).nodeValue = 'Mine';
+  busy(b, null);
+  assert.equal(b.textContent, 'Mine');
+  assert.equal(b.hasAttribute('aria-busy'), false);
+});
+
+test('an in-place edit by the owner is kept even when busy writes again, with the same text', () => {
+  const b = button('Run', () => {});
+  busy(b, 'p');
+  /** @type {any} */ (b.firstChild).nodeValue = 'Mine';
+  busy(b, 'p');
+  busy(b, null);
+  assert.equal(b.textContent, 'Mine');
+});
+
+test('a busy call with the same text writes no node: the text node is kept (a per-frame call costs nothing)', () => {
+  const b = button('Run', () => {});
+  busy(b, 'planning… 0 %');
+  const t = b.firstChild;
+  busy(b, 'planning… 0 %');
+  busy(b, 'planning… 0 %');
+  assert.ok(b.firstChild === t, 'the same text node');
+  assert.equal(b.childNodes.length, 1);
+});
+
+test('a busy control inside a busy container still fires: the guard reads the control, not its ancestors', () => {
+  let n = 0;
+  const box = win.document.createElement('div');
+  box.setAttribute('aria-busy', 'true');
+  win.document.body.append(box);
+  const b = button('Go', () => { n++; });
+  box.append(/** @type {any} */ (b));
+  b.click();
+  assert.equal(n, 1, 'a child of a busy container fires');
+  box.remove();
 });

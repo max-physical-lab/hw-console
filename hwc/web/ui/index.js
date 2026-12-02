@@ -10,7 +10,8 @@
 // Returns: every builder except button, buttons and card returns { root, … } (its element and its methods); button returns the
 // bare element, buttons a div, card the section.
 // Every error the kit throws reads "<who>: <what>; fix: <example>", where what is "<field> <problem>, got <value>" (errors.js).
-// busy(node, text) and isBusy(node) (busy.js): a button in flight (aria-busy, a progress label, its clicks swallowed until release).
+// busy(node, text), isBusy(node) and busyAnnounce(node, text, name) (busy.js): a button in flight (aria-busy, a progress label, its clicks
+// swallowed until release). busy writes no live region: busyAnnounce says the start and the end, once each, through the page's one status region.
 // The page announces the start and the end through a live region (progressRow or note with { live: true }), not per update.
 export { el, put, svg, svgFrom, store, fetchJSON } from './dom.js';
 export { button, buttons, toggle, select, checkbox, textField, numberField, slider, logScale } from './controls.js';
@@ -21,4 +22,4 @@ export { UNKNOWN, num, signed, int, length, show, round, sig } from './format.js
 export { table } from './table.js';
 export { card } from './card.js';
 export { lockNode, retitleNode as retitle } from './lock.js';
-export { busy, isBusy } from './busy.js';
+export { busy, isBusy, busyAnnounce } from './busy.js';

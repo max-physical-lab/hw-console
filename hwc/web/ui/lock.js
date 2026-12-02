@@ -11,7 +11,7 @@
 //
 // Two ways to lock, split by control (the a11y decision):
 // - a button (.btn, .opt, a seg option, a toggle) is aria-disabled="true", not disabled: it stays focusable, its click is swallowed
-//   (clickGuard: the one guard of button(), seg options and toggles, so a keyboard press, which is a click, does nothing either).
+//   (clickGuard: the one guard of button(), seg options and toggles, so a keyboard press, a click, does nothing; a busy one, busy.js, too).
 //   Its reason is aria-describedby, naming a node in one hidden container (<div class="sr-only" data-kit="reasons">, made lazily at the
 //   first reason on document.body, or on the root element before there is a body; with neither, the reason waits for one). The reason
 //   is outside the control, so the control's text is its label and put() or textContent never removes the reason. The page's own

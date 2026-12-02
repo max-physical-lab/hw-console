@@ -2,25 +2,31 @@
 // and replaces its label with text (a progress line such as "planning… 40 %"); busy(node, text) again only changes the text; busy(node,
 // null) or busy(node, false) restores the label the node had, and removes aria-busy. The node is any kit button: a button(), a
 // toggle's root, a seg option (seg(...).button(id)). text is a non-empty string (whitespace-only counts as empty); a node that is not
-// an element throws, naming busy(). The text is written by put() (dom.js).
+// an element throws, naming busy(). The text is written as one text node (replaceChildren); a call with the text already shown writes
+// nothing, so a per-frame call costs no DOM write.
 //
 // A busy control swallows its clicks: the kit's click guard (lock.js clickGuard) skips while aria-busy="true", as it skips a locked
 // control, so a second click or an Enter press cannot re-fire an in-flight command. busy does not lock: it never touches aria-disabled
 // or title. A locked-and-busy control therefore stays locked after release while its lock still holds (lock.js owns that state).
 //
-// Release restores the saved label only if the node still shows the text busy wrote. A label the owner wrote while busy (textContent,
-// put(), replaceChildren) is the owner's: release keeps it and drops the saved label. Busy again only replaces the text; the saved label
-// stays the one the node had before the first busy.
+// Release restores what the node had before the first busy, unless the owner wrote while busy: then the owner's content is kept. The
+// owner's last write is kept, also a write that busy wrote over (busy keeps it when it writes again), and an in-place edit of busy's
+// text node (nodeValue) counts as the owner's. A busy text that is still the one busy wrote is busy's, and release drops it.
 //
-// Announcing: busy writes no aria-live. The page announces a busy start and its end through a live region it already has (progressRow
-// or note with { live: true }), once per start and once per end, not on each text update; a per-update announce would read every tick.
+// Announcing: busy writes no aria-live. busyAnnounce(node, text, name) is busy with the page's announcement: the start is said once
+// ("Run: planning… 0 %") and the end once ("Run done"), through one visually hidden role=status region; a text update is not said.
 // State per node (a WeakMap); no timers, no observers.
-import { put } from './dom.js';
+import { el, put } from './dom.js';
 import { describe, fail } from './errors.js';
 
-/** @typedef {{ label: Node[], mine: Node | null }} BusyState label: the nodes the node had at its first busy; mine: the node busy wrote */
+/** @typedef {{ label: Node[], owner: Node[] | null, mine: Text | null, text: string }} BusyState
+ * label: the nodes the node had at its first busy; owner: the owner's content the last busy wrote over; mine: the text node busy
+ * wrote; text: the text busy wrote */
 /** @type {WeakMap<Element, BusyState>} */
 const states = new WeakMap();
+
+/** true while the node still shows exactly the text busy wrote: its own text node, unedited @param {Element} node @param {BusyState} s */
+const ours = (node, s) => s.mine !== null && node.childNodes.length === 1 && node.firstChild === s.mine && s.mine.nodeValue === s.text;
 
 /**
  * @param {Element} node a kit control (or any element the page owns as one)
@@ -33,9 +39,11 @@ export function busy(node, text) {
     throw fail('busy()', `text must be a non-empty string, got ${describe(text)}`, 'busy(run, "planning… 40 %"), and busy(run, null) to release');
   }
   let s = states.get(node);
-  if (!s) { s = { label: [...node.childNodes], mine: null }; states.set(node, s); } // the first busy keeps the label the node had
-  put(node, text);
-  s.mine = node.firstChild;
+  if (!s) { s = { label: [...node.childNodes], owner: null, mine: null, text: '' }; states.set(node, s); } // the first busy keeps the label
+  else if (!ours(node, s)) s.owner = [...node.childNodes]; // the owner wrote while busy: its content is kept at release
+  if (!ours(node, s) || s.text !== text) node.replaceChildren(text);
+  s.mine = /** @type {Text} */ (node.firstChild);
+  s.text = text;
   node.setAttribute('aria-busy', 'true');
 }
 
@@ -45,9 +53,32 @@ function release(node) {
   const s = states.get(node);
   if (s === undefined) return; // not busy: nothing to restore
   states.delete(node);
-  const stillOurs = node.childNodes.length === 1 && node.firstChild === s.mine;
-  if (stillOurs) node.replaceChildren(...s.label); // the owner's content (if any) stays as it is
+  if (ours(node, s)) node.replaceChildren(...(s.owner ?? s.label)); // the owner's content (if it wrote) stays as it is
 }
 
 /** true while the node is busy @param {Element} node */
 export function isBusy(node) { return states.has(node); }
+
+/** the one visually hidden status region of the page: made lazily on document.body, replaced if the body dropped it @type {HTMLElement | null} */
+let region = null;
+/** @param {string} text */
+function say(text) {
+  if (!region?.isConnected) {
+    region = el('div', { class: 'sr-only', role: 'status' });
+    document.body.append(region);
+  }
+  put(region, text);
+}
+
+/**
+ * busy(node, text) (or the release) and the page's one announcement of it: the start, with its first text, and the end, once each.
+ * name: what the control is called ("Run", "Take control"), said with the start and the end. Text updates are not said.
+ * @param {Element} node @param {string | null | false} text @param {string} name
+ */
+export function busyAnnounce(node, text, name) {
+  if (typeof name !== 'string' || name.trim() === '') throw fail('busyAnnounce()', `name must be a non-empty string, got ${describe(name)}`, 'busyAnnounce(run, "planning… 0 %", "Run")');
+  const was = isBusy(node);
+  busy(node, text);
+  if (!was && isBusy(node)) say(`${name}: ${/** @type {string} */ (text)}`);
+  else if (was && !isBusy(node)) say(`${name} done`);
+}
