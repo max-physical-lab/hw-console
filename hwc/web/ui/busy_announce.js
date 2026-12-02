@@ -77,7 +77,8 @@ export function busyAnnounce(node, text, name, outcome = 'done') {
   const was = isBusy(node);
   regionNode(); // the region exists before any text is written into it
   busy(node, text);
-  if (!node.isConnected) { // a removed control is not started: its pending start goes, and no end is said for it (even once it is back)
+  if (!node.isConnected) { // a control off the page is not started and its end is not said: its pending start goes, and so does its spoken mark
+    // (a release made while it is off the page is an end nobody hears; once it is back, a later start is said afresh)
     for (let i = queue.length - 1; i >= 0; i--) if (queue[i].node === node && queue[i].start) queue.splice(i, 1);
     spoken.delete(node);
     return;
@@ -85,7 +86,8 @@ export function busyAnnounce(node, text, name, outcome = 'done') {
   if (!was && isBusy(node)) say(node, `${name}: ${/** @type {string} */ (text)}`, true);
   else if (was && !isBusy(node)) {
     // the end is said when its start was said, or is still waiting (it replaces that pending start: the latest state is what is said);
-    // a start that was dropped by the cap was never going to be said: no end for it
+    // a start that was dropped by the cap was never going to be said: no end for it. This holds for every release while the control is
+    // on the page; a control released off the page is the branch above (its end is not said, even once it is back)
     const pending = queue.some((q) => q.node === node && q.start);
     if (spoken.has(node) || pending) { spoken.delete(node); say(node, `${name} ${outcome}`, false); }
   }

@@ -251,6 +251,13 @@ test('busy text is text: markup in the text is not parsed (no element, the text 
   assert.equal(b.textContent, 'Go');
 });
 
+test('busy(node, null) on a void element is a no-op (the release path): only starting busy on one throws', () => {
+  const input = win.document.createElement('input');
+  assert.doesNotThrow(() => busy(/** @type {any} */ (input), null));
+  assert.doesNotThrow(() => busy(/** @type {any} */ (input), false));
+  assert.equal(input.hasAttribute('aria-busy'), false);
+});
+
 test('busy on a void element (an input) throws, naming busy() and the fix: it holds no label', () => {
   const input = win.document.createElement('input');
   assert.throws(() => busy(/** @type {any} */ (input), 'planning… 40 %'), /void element <input>.*busy\(\)|busy\(\).*void element <input>/s);
