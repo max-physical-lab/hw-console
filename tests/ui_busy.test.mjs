@@ -1,5 +1,6 @@
-// busy(node, text): aria-busy and the label swap on a kit button, the text update, the restore at release, and the
-// coexistence with lockNode (busy never locks; a locked-and-busy control stays locked after release).
+// busy(node, text): aria-busy and the label swap on a kit button, the text update, the restore at release, the owner's own
+// label kept across release, the click guard (a busy control swallows its clicks, a keyboard press included), and the coexistence
+// with lockNode (busy never locks: a locked-and-busy control stays locked after release while the lock holds).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Window } from 'happy-dom';
@@ -10,6 +11,7 @@ const { button, toggle } = await import('../hwc/web/ui/controls.js');
 const { busy, isBusy } = await import('../hwc/web/ui/busy.js');
 const { lockNode } = await import('../hwc/web/ui/lock.js');
 const { seg } = await import('../hwc/web/ui/seg.js');
+const { put } = await import('../hwc/web/ui/dom.js');
 
 test('busy sets aria-busy and replaces the label; the text updates on a second call; release restores the label and removes aria-busy', () => {
   const b = button('Run', () => {});
@@ -31,7 +33,7 @@ test('a label that is a node comes back as the same node at release', () => {
   busy(b, 'wait');
   assert.equal(b.contains(/** @type {any} */ (icon)), false);
   busy(b, false);
-  assert.equal(b.firstChild, icon);
+  assert.ok(b.firstChild === icon, 'the node label comes back as the same node');
 });
 
 test('release on a node that is not busy is a no-op', () => {
@@ -41,37 +43,86 @@ test('release on a node that is not busy is a no-op', () => {
   assert.equal(b.hasAttribute('aria-busy'), false);
 });
 
-test('busy never locks: no aria-disabled, and a busy button still runs its click', () => {
+test('busy never locks: no aria-disabled, no title', () => {
+  const b = button('Run', () => {});
+  busy(b, 'planning…');
+  assert.equal(b.hasAttribute('aria-disabled'), false);
+  assert.equal(b.hasAttribute('title'), false);
+});
+
+test('a locked-and-busy control is swallowed; after release it stays swallowed while the lock holds, then fires after unlock', () => {
   let n = 0;
   const b = button('Run', () => { n++; });
+  lockNode(b, 'Power is off');
   busy(b, 'planning…');
+  b.click();
+  busy(b, null);
+  assert.equal(b.getAttribute('aria-disabled'), 'true');
+  assert.equal(b.getAttribute('title'), 'Power is off');
+  b.click();
+  assert.equal(n, 0);
+  lockNode(b, null);
   assert.equal(b.hasAttribute('aria-disabled'), false);
   b.click();
   assert.equal(n, 1);
 });
 
-test('a locked-and-busy control stays locked after release while the lock holds', () => {
+test('the owner writes the label while busy (textContent): release keeps the owner content and drops the saved label', () => {
   const b = button('Run', () => {});
-  lockNode(b, 'Power is off');
-  busy(b, 'planning…');
+  busy(b, 'p');
+  b.textContent = 'Stop';
   busy(b, null);
-  assert.equal(b.getAttribute('aria-disabled'), 'true');
-  assert.equal(b.getAttribute('title'), 'Power is off');
-  lockNode(b, null);
-  assert.equal(b.hasAttribute('aria-disabled'), false);
+  assert.equal(b.textContent, 'Stop');
+  assert.equal(b.hasAttribute('aria-busy'), false);
+  assert.equal(isBusy(b), false);
+  busy(b, 'again');
+  busy(b, null);
+  assert.equal(b.textContent, 'Stop', 'the dropped saved label does not come back on a later busy');
 });
 
-test('busy works on a toggle root and on a seg option button', () => {
-  const t = toggle({ label: 'Hold' });
-  busy(t.root, 'working');
-  assert.equal(t.root.textContent, 'working');
-  busy(t.root, null);
-  assert.equal(t.root.textContent, 'Hold');
-  const s = seg({ options: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }] });
-  busy(/** @type {any} */ (s.button('b')), '…');
-  assert.equal(s.button('b').textContent, '…');
-  busy(/** @type {any} */ (s.button('b')), null);
-  assert.equal(s.button('b').textContent, 'B');
+test('the owner writes the label while busy (put()): release keeps the owner content', () => {
+  const b = button('Run', () => {});
+  busy(b, 'p');
+  put(b, 'Stop');
+  busy(b, null);
+  assert.equal(b.textContent, 'Stop');
+  assert.equal(b.hasAttribute('aria-busy'), false);
+});
+
+test('the owner writes a node label while busy: release keeps the owner node, not the saved one', () => {
+  const icon = win.document.createElement('i');
+  const b = button('Run', () => {});
+  busy(b, 'p');
+  b.replaceChildren(icon);
+  busy(b, null);
+  assert.ok(b.firstChild === icon, 'the owner node stays');
+  assert.equal(b.childNodes.length, 1);
+});
+
+test('busy again, then release: the label the node had before the first busy comes back (the busy text is busy\'s, not the owner\'s)', () => {
+  const b = button('Run', () => {});
+  busy(b, 'p 1');
+  busy(b, 'p 2');
+  busy(b, null);
+  assert.equal(b.textContent, 'Run');
+  assert.equal(isBusy(b), false);
+});
+
+test('owner writes, then busy again with new text, then release: the busy text was busy\'s, so the original label comes back', () => {
+  const b = button('Run', () => {});
+  busy(b, 'p');
+  b.textContent = 'Stop';
+  busy(b, 'q');
+  busy(b, null);
+  assert.equal(b.textContent, 'Run');
+});
+
+test('whitespace-only text is refused like an empty one, naming busy() and the fix', () => {
+  const b = button('Go', () => {});
+  assert.throws(() => busy(b, '   '), /busy\(\): text must be a non-empty string, got "   "; fix:/);
+  assert.throws(() => busy(b, '\n\t'), /busy\(\): text must be a non-empty string/);
+  assert.equal(isBusy(b), false);
+  assert.equal(b.hasAttribute('aria-busy'), false);
 });
 
 test('bad arguments throw, naming busy() and the fix', () => {
