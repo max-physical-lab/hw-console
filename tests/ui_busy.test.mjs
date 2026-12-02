@@ -50,6 +50,40 @@ test('busy never locks: no aria-disabled, no title', () => {
   assert.equal(b.hasAttribute('title'), false);
 });
 
+test('a busy button swallows its click; after release the click fires again', () => {
+  let n = 0;
+  const b = button('Run', () => { n++; });
+  busy(b, 'planning…');
+  b.click();
+  b.click();
+  assert.equal(n, 0, 'a busy control fires nothing');
+  busy(b, null);
+  b.click();
+  assert.equal(n, 1);
+});
+
+test('a busy seg option and a busy toggle root swallow their clicks, the keyboard press (a click) included', () => {
+  let picked = 0;
+  const s = seg({ options: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], onChange: () => { picked++; } });
+  const optB = /** @type {any} */ (s.button('b'));
+  busy(optB, '…');
+  optB.click();
+  assert.equal(picked, 0, 'a busy seg option does not choose');
+  busy(optB, null);
+  optB.click();
+  assert.equal(picked, 1);
+
+  let flips = 0;
+  const t = toggle({ label: 'Hold', onChange: () => { flips++; } });
+  busy(t.root, 'working');
+  t.root.click();
+  assert.equal(flips, 0, 'a busy toggle does not flip');
+  assert.equal(t.get(), false);
+  busy(t.root, null);
+  t.root.click();
+  assert.equal(flips, 1);
+});
+
 test('a locked-and-busy control is swallowed; after release it stays swallowed while the lock holds, then fires after unlock', () => {
   let n = 0;
   const b = button('Run', () => { n++; });

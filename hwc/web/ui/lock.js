@@ -123,10 +123,11 @@ export function lockStats() { return { reasons: entries.size, sweeps }; }
 /** true while the control is locked (a button's click guard asks this) @param {Element} node */
 export function isLocked(node) { return states.get(/** @type {Lockable} */ (node))?.locked === true; }
 
-/** the one click guard of a button: fn runs on a click unless the node is locked (a locked button's keyboard press is a click too)
+/** the one click guard of a button: fn runs on a click unless the node is locked or busy (aria-busy="true", busy.js: a command in
+ *  flight swallows its clicks). A keyboard press is a click too, so it is swallowed the same way.
  *  @param {Element} node @param {(ev: Event) => void} fn */
 export function clickGuard(node, fn) {
-  return (/** @type {Event} */ ev) => { if (!isLocked(node)) fn(ev); };
+  return (/** @type {Event} */ ev) => { if (!isLocked(node) && node.getAttribute('aria-busy') !== 'true') fn(ev); };
 }
 
 // a lock reason, or a throw naming who: true, false, null, undefined, or a non-empty string
