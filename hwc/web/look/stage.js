@@ -31,6 +31,34 @@ const GRID_CELL = 100, GROUND_R = 4000;
 const KEY_OFFSET = new THREE.Vector3(260, -320, 700); // key light, from the model center (mm)
 const SHADOW_MARGIN = 60; // mm around the model (what it reaches while it moves)
 
+// Reflections per material. Since r163 a MeshStandardMaterial with no envMap of its own reads
+// scene.environmentIntensity (one value for the whole scene) and ignores its envMapIntensity; the r163 notes
+// say envMapIntensity now attenuates only the material's own envMap. So every standard material gets the stage's
+// environment as its envMap, and its envMapIntensity is its reflection strength (materials.js, parts.js, ball.js).
+// Stage textures are tagged so a rebuilt environment takes over the materials that held the old one.
+const STAGE_ENV = 'stageEnvironment';
+export function reflectInto(scene) {
+  const env = scene.environment;
+  if (!env) return;
+  scene.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of [].concat(o.material)) {
+      if (!m?.isMeshStandardMaterial || m.envMap === env) continue;
+      if (m.envMap !== null && !m.envMap.userData[STAGE_ENV]) continue; // a material's own map stays
+      m.envMap = env;
+      m.needsUpdate = true; // envMap presence is a shader define
+    }
+  });
+}
+
+// Make `texture` the scene's environment (disposing the one it replaces) and point the materials at it.
+export function setEnvironment(scene, texture) {
+  texture.userData[STAGE_ENV] = true;
+  scene.environment?.dispose();
+  scene.environment = texture;
+  reflectInto(scene);
+}
+
 export function createStage(renderer, scene, tier = 'high') {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap; // reads shadow.radius (PCFSoft is a fixed kernel)
@@ -54,10 +82,9 @@ export function createStage(renderer, scene, tier = 'high') {
   }
   // reflections: a prefiltered RoomEnvironment (a lost context takes it along)
   function environment() {
-    const pmrem = new THREE.PMREMGenerator(renderer), room = new RoomEnvironment(renderer);
+    const pmrem = new THREE.PMREMGenerator(renderer), room = new RoomEnvironment();
     room.rotation.x = Math.PI / 2; // the room is Y-up; its ceiling light goes to +Z
-    scene.environment?.dispose();
-    scene.environment = pmrem.fromScene(room, 0.04).texture;
+    setEnvironment(scene, pmrem.fromScene(room, 0.04).texture);
     room.dispose();
     pmrem.dispose();
   }
@@ -218,5 +245,5 @@ export function createStage(renderer, scene, tier = 'high') {
     new MutationObserver(again).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   }
 
-  return { adopt, endless, track, centre: () => (home ?? new THREE.Vector3()).clone(), sync, watchTheme, moved, shadows, version: () => version, shadowStale: () => stale, key, ground };
+  return { adopt, endless, track, centre: () => (home ?? new THREE.Vector3()).clone(), sync, watchTheme, moved, shadows, reflect: () => reflectInto(scene), version: () => version, shadowStale: () => stale, key, ground };
 }

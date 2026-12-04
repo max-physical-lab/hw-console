@@ -64,6 +64,7 @@ export function createViewer(container, { coalesce = false } = {}) {
     frame = 0;
     const wait = stage.shadows(performance.now(), coalesce ? SHADOW_MS : 0);
     if (wait) later(wait);
+    stage.reflect(); // materials made since the last draw (parts, batches) take the environment
     for (const pass of passes) pass();
     look.draw(!!lens);
   };
