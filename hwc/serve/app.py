@@ -276,7 +276,7 @@ async def _prewarm(app: web.Application) -> None:
 def make_app(config: Config, *, allow: str | Allow | None = None, bind: str | None = None, prewarm: bool = False,
              prefix: str = "/hwc/") -> web.Application:
     """prewarm: build the session at startup (a server's; tests build it on their first page);
-    bind: the address it is served on, if not this computer's own (pages reaching it by it drive it too; with an Allow, the Allow's);
+    bind: the address it is served on, if not this computer's own (pages reaching it by it drive it too; an Allow carries its own: Allow.parse(spec, bind));
     allow: who else may reach it (hwc.serve.access: an Allow, or its spec; None: the environment's HWC_ALLOW; loopback always);
     prefix: where hwc's browser modules are mounted (the pages' importmap entry "hwc/").
     The consumer adds its own routes to the returned app, its catch-all static route last."""
