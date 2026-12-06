@@ -5,7 +5,8 @@
 // frames: frames and messages are then handled as they come, and the pacer is flushed when the tab hides.
 // The host's heartbeat finds a page that went away; this side finds a host that went silent (a laptop asleep, WiFi gone): SILENT_MS
 // without a message drops the line. That counts only from the hello on (a host may take seconds to build its session before it),
-// and only while frames are due (a paused host sends none: frame.paused).
+// and only while frames are due (a paused host sends none: frame.paused). retarget(url) moves the line to another host (a page that
+// switches machines without loading again): the old line is dropped, its messages with it, and the next is dialled at once.
 import { makePlayout } from './playout.js';
 
 const RETRY_MS = 1000;
@@ -27,11 +28,11 @@ export function blendedPacer(deliver) {
 
 const wsUrl = () => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
 
-export function makeLink({ url = wsUrl(), playout = blendedPacer, onHello = (..._a) => {}, onFrame = (..._a) => {}, onMessage = (..._a) => {},
+export function makeLink({ url: first = wsUrl(), playout = blendedPacer, onHello = (..._a) => {}, onFrame = (..._a) => {}, onMessage = (..._a) => {},
   onState = (..._a) => {}, now = () => performance.now(), open = (u) => new WebSocket(u), raf = (fn) => requestAnimationFrame(fn),
   retryMs = RETRY_MS, silentMs = SILENT_MS } = {}) {
   // ws: the current line; up: it is open; ever: a line has been up (a failed redial is not "no host"); due: frames are expected
-  let ws = null, up = false, ever = false, ticking = false, heard = 0, due = false;
+  let ws = null, up = false, ever = false, ticking = false, heard = 0, due = false, url = first, redial = null;
   const guard = (fn) => (m) => { try { fn(m); } catch (e) { console.error(e); } }; // a handler that throws costs its own message only
   const [hello, frame, other] = [onHello, onFrame, onMessage].map(guard);
   const pacer = playout(frame);
@@ -67,7 +68,7 @@ export function makeLink({ url = wsUrl(), playout = blendedPacer, onHello = (...
     if (s.readyState < 2) s.close(); // a silent line's close may never complete: it is not waited for
     pacer.flush();
     onState('down', ever);
-    setTimeout(connect, retryMs);
+    redial = setTimeout(connect, retryMs);
   }
   setInterval(() => { if (ws && up && due && now() - heard > silentMs) lost(); }, 1000);
   connect();
@@ -75,5 +76,15 @@ export function makeLink({ url = wsUrl(), playout = blendedPacer, onHello = (...
   return {
     up: () => up,
     send(msg) { if (!ws || !up) return false; ws.send(JSON.stringify(msg)); return true; },
+    url: () => url,
+    retarget(next) { // state 'moving' (not 'down': the page chose it); nothing of the old line is handed on after this
+      const s = ws;
+      url = next; ws = null; up = false; due = false;
+      clearTimeout(redial);
+      if (s) { s.onclose = s.onmessage = s.onopen = null; if (s.readyState < 2) s.close(); }
+      pacer.reset();
+      onState('moving', ever);
+      connect();
+    },
   };
 }

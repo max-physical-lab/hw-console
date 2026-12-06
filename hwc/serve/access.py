@@ -3,8 +3,10 @@ middleware).
 
 - Name (Host): this computer's own (LOCAL), the address the server is bound to (a deploy on a tailnet address) or a name the
   allow-list names (a `tailscale serve` name): a DNS-rebound page names a host of its own, never one of these.
-- Origin, when there is one (a browser sends it on /ws and on POST): the server's own, or a name the allow-list names:
-  another site's page must not drive the machine (cross-site WebSocket hijacking).
+- Origin, when there is one (a browser sends it on /ws and on POST): the server's own, a sibling's (the same host name on one of
+  `siblings`, the ports of the consumer's other servers: one page switches between them without loading again; a GET answer to
+  a sibling's page carries its Origin in Access-Control-Allow-Origin, `sibling_cors`), or a name the allow-list names: another
+  site's page must not drive the machine (cross-site WebSocket hijacking).
 - Peer: loopback is always let in (a page or a tool on this computer: the local preview, an ssh tunnel), and so is the bound
   address itself; any other address only if the allow-list lists it (an IP or a CIDR). Behind `tailscale serve` every
   request comes from loopback, forwarded: tailscaled sets Tailscale-User-Login (a client's own is overwritten) and appends
@@ -36,11 +38,12 @@ class Allow:
     logins: frozenset = frozenset()  # Tailscale-User-Login values let in through tailscale serve
     names: frozenset = frozenset()  # host names the server is reached by besides LOCAL and its address
     bound: str | None = None  # the address it is bound to, if not loopback
+    siblings: frozenset = frozenset()  # ports of the consumer's other servers on this host, whose pages are as this one's own
     hosts: frozenset = field(default=frozenset(), compare=False)
     hint: str = field(default=HINT, compare=False)
 
     @classmethod
-    def parse(cls, spec: str | None, bound: str | None = None, hint: str = HINT) -> Allow:
+    def parse(cls, spec: str | None, bound: str | None = None, hint: str = HINT, siblings=()) -> Allow:
         nets, logins, names = [], set(), set()
         for entry in (spec or "").replace(",", " ").split():
             if "@" in entry:
@@ -51,11 +54,22 @@ class Allow:
             except ValueError:
                 names.add(entry.lower())
         hosts = LOCAL | names | ({bound} if bound else set())
-        return cls(tuple(nets), frozenset(logins), frozenset(names), bound, frozenset(hosts), hint)
+        return cls(tuple(nets), frozenset(logins), frozenset(names), bound, frozenset(int(p) for p in siblings), frozenset(hosts), hint)
 
     def _listed(self, addr: str | None) -> bool:
         ip = _ip(addr)
         return ip is not None and any(ip in n for n in self.nets)
+
+    def own(self, request: web.Request) -> bool:
+        """The request's Origin is this server's own or a sibling's (the same host name, a sibling's port); False with none."""
+        origin = request.headers.get("Origin")
+        if origin is None:
+            return False
+        try:
+            o, here = urlsplit(origin), urlsplit(f"//{request.host}")
+            return o.netloc == request.host or (o.hostname == here.hostname and o.port in self.siblings)
+        except ValueError:
+            return False
 
     def why(self, request: web.Request) -> str | None:
         """Why `request` is refused, or None."""
@@ -66,7 +80,7 @@ class Allow:
         if host not in self.hosts:
             return f"host {request.host} is not this computer"
         origin = request.headers.get("Origin")
-        if origin is not None and urlsplit(origin).netloc != request.host and urlsplit(origin).hostname not in self.names:
+        if origin is not None and not self.own(request) and urlsplit(origin).hostname not in self.names:
             return f"origin {origin} is not this server's"
         peer = request.remote
         if _loopback(peer):
@@ -97,6 +111,14 @@ def _loopback(addr: str | None) -> bool:
 
 
 ALLOW = web.AppKey("allow", Allow)
+
+
+async def sibling_cors(request: web.Request, response: web.StreamResponse) -> None:
+    """(on_response_prepare: a streamed answer too) A sibling's page may read this server's GET answers."""
+    origin = request.headers.get("Origin")
+    if origin is not None and request.method == "GET" and urlsplit(origin).netloc != request.host and request.app[ALLOW].own(request):
+        response.headers["Access-Control-Allow-Origin"] = origin
+        response.headers["Vary"] = "Origin"
 
 
 @web.middleware

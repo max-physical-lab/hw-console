@@ -163,3 +163,31 @@ test('send is refused (false, nothing sent) while the line is down, and sends JS
     mock.timers.reset();
   }
 });
+
+test('retarget drops the old line (nothing of it is handed on), says moving, and dials the new host at once, once', () => {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  try {
+    sockets.length = 0;
+    const log = [], states = [], hellos = [];
+    const line = makeLink({ url: 'ws://h:1/ws', open, raf, playout: queuePacer(log), onHello: (m) => hellos.push(m.n), onState: (s) => states.push(s) });
+    sockets[0].open();
+    sockets[0].say({ type: 'hello', n: 1 });
+    sockets[0].onclose?.(); // the old host went down: a redial is pending
+    line.retarget('ws://h:2/ws');
+    assert.equal(line.url(), 'ws://h:2/ws');
+    assert.deepEqual(states, ['up', 'down', 'moving']);
+    assert.equal(sockets.length, 2);
+    assert.equal(sockets[1].url, 'ws://h:2/ws');
+    assert.ok(log.includes('reset'));
+    tick(5000); // the redial the drop scheduled does not dial a third line
+    assert.equal(sockets.length, 2);
+    sockets[1].open();
+    sockets[1].say({ type: 'hello', n: 2 });
+    assert.deepEqual(hellos, [1, 2]);
+    line.retarget('ws://h:1/ws'); // an up line: closed, its late messages ignored
+    assert.ok(sockets[1].closed);
+    sockets[1].say({ type: 'hello', n: 99 });
+    assert.deepEqual(hellos, [1, 2]);
+    assert.equal(sockets[2].url, 'ws://h:1/ws');
+  } finally { mock.timers.reset(); }
+});

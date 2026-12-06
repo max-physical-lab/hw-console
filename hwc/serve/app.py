@@ -31,7 +31,7 @@ from typing import Any, Protocol
 from aiohttp import WSCloseCode, WSMsgType, web
 
 from hwc import serve
-from hwc.serve.access import ALLOW, HINT, Allow, guard
+from hwc.serve.access import ALLOW, HINT, Allow, guard, sibling_cors
 from hwc.serve.gate import Gate
 from hwc.serve.inbox import refusal
 from hwc.serve.lease import Lease
@@ -273,16 +273,17 @@ async def _prewarm(app: web.Application) -> None:
     app[HUB]._spawn(app[HUB].prewarm())
 
 
-def make_app(config: Config, *, allow: str | None = None, bind: str | None = None, prewarm: bool = False,
+def make_app(config: Config, *, allow: str | Allow | None = None, bind: str | None = None, prewarm: bool = False,
              prefix: str = "/hwc/") -> web.Application:
     """prewarm: build the session at startup (a server's; tests build it on their first page);
     bind: the address it is served on, if not this computer's own (pages reaching it by it drive it too);
-    allow: who else may reach it (hwc.serve.access; None: the environment's HWC_ALLOW; loopback always);
+    allow: who else may reach it (hwc.serve.access: an Allow, or its spec; None: the environment's HWC_ALLOW; loopback always);
     prefix: where hwc's browser modules are mounted (the pages' importmap entry "hwc/").
     The consumer adds its own routes to the returned app, its catch-all static route last."""
     app = web.Application(middlewares=[guard, no_cache])
     app[HUB] = Hub(config)
-    app[ALLOW] = Allow.parse(os.environ.get(ALLOW_ENV) if allow is None else allow, bind, config.allow_hint)
+    app[ALLOW] = allow if isinstance(allow, Allow) else Allow.parse(os.environ.get(ALLOW_ENV) if allow is None else allow, bind, config.allow_hint)
+    app.on_response_prepare.append(sibling_cors)
     app.on_startup.extend([_prewarm] if prewarm else [])
     app.on_shutdown.append(lambda a: a[HUB].going())
     app.on_cleanup.append(lambda a: a[HUB].shutdown())
