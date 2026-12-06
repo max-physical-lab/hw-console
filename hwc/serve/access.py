@@ -56,6 +56,15 @@ class Allow:
         hosts = LOCAL | names | ({bound} if bound else set())
         return cls(tuple(nets), frozenset(logins), frozenset(names), bound, frozenset(int(p) for p in siblings), frozenset(hosts), hint)
 
+    @classmethod
+    def of(cls, allow: str | Allow | None, bind: str | None, env: str | None, hint: str = HINT) -> Allow:
+        """make_app's guard: an Allow as given (its bound address is its own: `bind` must be None), or one parsed from a spec (None: env)."""
+        if isinstance(allow, Allow):
+            if bind is not None:
+                raise ValueError("an Allow carries its bound address: pass Allow.parse(spec, bind), not bind")
+            return allow
+        return cls.parse(env if allow is None else allow, bind, hint)
+
     def _listed(self, addr: str | None) -> bool:
         ip = _ip(addr)
         return ip is not None and any(ip in n for n in self.nets)
@@ -67,7 +76,8 @@ class Allow:
             return False
         try:
             o, here = urlsplit(origin), urlsplit(f"//{request.host}")
-            return o.netloc == request.host or (o.hostname == here.hostname and o.port in self.siblings)
+            sibling = o.username is None and o.password is None and o.hostname == here.hostname and o.port in self.siblings
+            return o.netloc == request.host or sibling
         except ValueError:
             return False
 
@@ -80,7 +90,7 @@ class Allow:
         if host not in self.hosts:
             return f"host {request.host} is not this computer"
         origin = request.headers.get("Origin")
-        if origin is not None and not self.own(request) and urlsplit(origin).hostname not in self.names:
+        if origin is not None and not self.own(request) and _hostname(origin) not in self.names:
             return f"origin {origin} is not this server's"
         peer = request.remote
         if _loopback(peer):
@@ -94,6 +104,14 @@ class Allow:
         if ((b := _ip(self.bound)) is not None and _ip(peer) == b) or self._listed(peer):
             return None
         return f"{peer} is not on this host's allow-list ({self.hint})"
+
+
+def _hostname(url: str) -> str | None:
+    """A URL's host name; None for one that does not parse (a malformed Origin is refused, not a 500)."""
+    try:
+        return urlsplit(url).hostname
+    except ValueError:
+        return None
 
 
 def _ip(addr: str | None):
@@ -114,11 +132,13 @@ ALLOW = web.AppKey("allow", Allow)
 
 
 async def sibling_cors(request: web.Request, response: web.StreamResponse) -> None:
-    """(on_response_prepare: a streamed answer too) A sibling's page may read this server's GET answers."""
+    """(on_response_prepare: a streamed answer too) A sibling's page may read this server's GET answers; not a refusal (the guard's
+    403 says nothing to a page that is not let in), and the answer's own Vary (Accept-Encoding) is kept."""
     origin = request.headers.get("Origin")
-    if origin is not None and request.method == "GET" and urlsplit(origin).netloc != request.host and request.app[ALLOW].own(request):
-        response.headers["Access-Control-Allow-Origin"] = origin
-        response.headers["Vary"] = "Origin"
+    if origin is None or request.method != "GET" or response.status >= 400 or not request.app[ALLOW].own(request) or urlsplit(origin).netloc == request.host:
+        return
+    response.headers["Access-Control-Allow-Origin"] = origin
+    response.headers.add("Vary", "Origin")
 
 
 @web.middleware
