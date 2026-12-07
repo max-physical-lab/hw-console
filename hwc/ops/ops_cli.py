@@ -19,9 +19,10 @@ from hwc.project import ConfigError
 USAGE = "hwc ops check [FILE] [--json] | url SERVICE | port SERVICE | bind SERVICE | ssh HOST | state | table | gate SERVICE [--url U] [--force-human REASON]   (FILE: --file, $HWC_OPS_FILE, else deploy/ops.json upward)"
 
 
-def run(argv: list[str], ops: Mapping[str, Any], root: Path, prefix: str | None = None) -> int:
+def run(argv: list[str], ops: Mapping[str, Any], root: Path, prefix: str | None = None, usage: str = USAGE) -> int:
     """Answer one question over a loaded table: `url sim`, `port sim`, `bind sim`, `ssh felix`, `state`, `table`. The answer on stdout; a
-    missing name or a bad table on stderr with exit 2. A consumer's own entry point (a project's `python -m core.paths`) calls this."""
+    missing name or a bad table on stderr with exit 2. A consumer's own entry point (a project's `python -m core.paths`) calls this with
+    its own `usage` line; `state` reads the table for nothing but its `output_dir`, so an entry point may answer it with `{}`."""
     try:
         match argv:
             case ["url", s]:
@@ -36,10 +37,8 @@ def run(argv: list[str], ops: Mapping[str, Any], root: Path, prefix: str | None 
                 print(endpoints.state_dir(ops, root, prefix))
             case ["table"]:
                 print(endpoints.table(ops))
-            case ["gate", *rest]:
-                return deploygate.main(rest, ops)
             case _:
-                print(USAGE, file=sys.stderr)
+                print(usage, file=sys.stderr)
                 return 2
     except (KeyError, OSError, ValueError) as e:
         print(e.args[0] if isinstance(e, KeyError) else e, file=sys.stderr)
@@ -56,10 +55,9 @@ def cmd_ops(a: argparse.Namespace) -> int:
     except (ConfigError, FileNotFoundError) as e:
         print(e, file=sys.stderr)
         return 2
-    rest: list[str] = a.rest
-    if rest[:1] == ["gate"]:  # the gate's own options ride on the subcommand's parser
-        rest = rest + (["--url", a.url] if a.url else []) + (["--force-human", a.force_human] if a.force_human is not None else [])
-    return run(rest, ops, root)
+    if a.rest[:1] == ["gate"]:  # the deploy gate is this command's (a consumer's entry adds its own rules); its options ride on this parser
+        return deploygate.main(a.rest[1:] + (["--url", a.url] if a.url else []) + (["--force-human", a.force_human] if a.force_human is not None else []), ops)
+    return run(a.rest, ops, root)
 
 
 def check(rest: list[str], file: str | None, as_json: bool) -> int:

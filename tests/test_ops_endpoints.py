@@ -176,6 +176,10 @@ def test_run_answers_like_a_shell_tool_wants(tmp_path, capsys):
     assert ops_cli.run(["table"], OPS, tmp_path) == 0 and "cam" in capsys.readouterr().out
     assert ops_cli.run(["state"], OPS, tmp_path) == 0 and capsys.readouterr().out.strip() == str(tmp_path / "design" / "out")
     assert ops_cli.run(["bogus"], OPS, tmp_path) == 2 and "hwc ops" in capsys.readouterr().err
+    assert ops_cli.run(["bogus"], OPS, tmp_path, usage="python -m core.paths url sim | state") == 2 and "python -m core.paths" in capsys.readouterr().err  # the entry's own usage
+    assert ops_cli.run(["gate", "real"], OPS, tmp_path) == 2 and "hwc ops" in capsys.readouterr().err  # the gate is the hwc command's: an entry has no rules of its own here
+    monkey = {"ARM_STATE_DIR": "/elsewhere"}
+    assert endpoints.state_dir({}, tmp_path, "ARM", env=monkey) == Path("/elsewhere") and endpoints.state_dir({}, tmp_path, "ARM", env={}) == tmp_path / "design" / "out"  # `state` needs no table
 
 
 def test_hwc_ops_cli(tmp_path, capsys, monkeypatch):
