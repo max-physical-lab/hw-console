@@ -19,7 +19,7 @@ from typing import Any
 
 from aiohttp import web
 
-from hwc.ops.describe import git_describe, parse_describe  # the one parse of `git describe` (a consumer's /status reads it from there)
+from hwc.ops.describe import git_describe as git_describe, parse_describe as parse_describe  # (re-exports) the one parse of `git describe` (a consumer's /status reads it from there)
 
 SCHEMA = "hwc.deploy/1"
 SERVICE_ENV = "HWC_SERVICE"  # the supervisor's unit sets it (sim | real | ...); a hand-started server is `dev`
