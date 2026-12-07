@@ -181,16 +181,6 @@ def load_ops(path: Path | str | None = None, *, accept: Sequence[str] = ()) -> d
     return doc
 
 
-def hwc_env(ops: Mapping[str, Any], key: str, default: str | None = None, env: Mapping[str, str] | None = None) -> str | None:
-    """HWC_<key>, else <PREFIX>_<key> (the project's own, its env_prefix), else `default`: an old project keeps its variables and a new one
-    needs none. Empty counts as unset."""
-    env = os.environ if env is None else env
-    names = [f"HWC_{key}"]
-    if prefix := env_prefix(ops):
-        names.append(f"{prefix}_{key}")
-    return next((env[n] for n in names if env.get(n)), default)
-
-
 def env_prefix(ops: Mapping[str, Any]) -> str:
     """The project's environment prefix: env_prefix, else the slug upper-cased ('' when the table has neither)."""
     return str(ops.get("env_prefix") or str(ops.get("slug", "")).upper().replace("-", "_"))

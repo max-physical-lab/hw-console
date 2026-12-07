@@ -12,7 +12,7 @@ from typing import Any
 from hwc import parity, schemas, serve, wire
 from hwc import run as runfile
 from hwc.check import Report, assets_state, check_project, spec_placeholders
-from hwc.ops import SH, ops_cli
+from hwc.ops import ops_cli
 from hwc.project import ConfigError, load_project
 from hwc.robot import robot_hash
 from hwc.schemas import Problem
@@ -159,10 +159,7 @@ def cmd_schema(a: argparse.Namespace) -> int:
 
 def cmd_path(a: argparse.Namespace) -> int:
     web = Path(serve.WEB)
-    if a.what == "ops" and not SH.is_dir():
-        print(f"error: {SH} is not shipped in this hwc", file=sys.stderr)
-        return 1
-    print({"web": web, "resolver": web / "node-resolve.mjs", "ops": SH}[a.what])
+    print({"web": web, "resolver": web / "node-resolve.mjs"}[a.what])
     return 0
 
 
@@ -216,7 +213,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("kind", choices=schemas.KINDS)
     p.set_defaults(fn=cmd_schema)
     p = sub.add_parser("path", help="print where hwc's browser modules are (for tsc's paths, `node --import`)")
-    p.add_argument("what", choices=["web", "resolver", "ops"], help="web: the directory importmap \"hwc/\" points at; resolver: the node resolver hook file; ops: the shell tools of hwc.ops")
+    p.add_argument("what", choices=["web", "resolver"], help="web: the directory importmap \"hwc/\" points at; resolver: the node resolver hook file")
     p.set_defaults(fn=cmd_path)
     p = sub.add_parser("parity", help="record per-key hashes of the consumer's parity.traj, or diff two records")
     ps = p.add_subparsers(dest="action", required=True)

@@ -159,22 +159,15 @@ def test_state_dir_is_the_variable_else_the_output_dir_under_the_root(tmp_path):
     env["ARM_STATE_DIR"] = "~/arm-state"  # the project's own prefix (the slug upper-cased)
     assert endpoints.state_dir(OPS, tmp_path, env=env) == Path.home() / "arm-state"
     env["HWC_STATE_DIR"] = str(tmp_path / "x")
-    assert endpoints.state_dir(OPS, tmp_path, env=env) == tmp_path / "x"  # HWC_ first
-    env["HWC_STATE_DIR"] = "rel/state"
-    with pytest.raises(ValueError, match="HWC_STATE_DIR='rel/state' is not an absolute path"):
+    assert endpoints.state_dir(OPS, tmp_path, env=env) == Path.home() / "arm-state"  # the project's variable only: the shell tools read the same one
+    env["ARM_STATE_DIR"] = "rel/state"
+    with pytest.raises(ValueError, match="ARM_STATE_DIR='rel/state' is not an absolute path"):
         endpoints.state_dir(OPS, tmp_path, env=env)
 
 
 def test_the_prefix_is_a_parameter_for_a_table_that_has_none(tmp_path):
     assert endpoints.state_dir(LEGACY, tmp_path, "SP2", env={"SP2_STATE_DIR": str(tmp_path / "s")}) == tmp_path / "s"
     assert endpoints.state_dir(LEGACY, tmp_path, env={"SP2_STATE_DIR": "/elsewhere"}) == tmp_path / "design" / "out"  # no prefix: no such variable
-
-
-def test_hwc_env_reads_hwc_then_the_prefix_then_the_default():
-    assert config.hwc_env(OPS, "WORKERS", "4", env={}) == "4"
-    assert config.hwc_env(OPS, "WORKERS", "4", env={"ARM_WORKERS": "2"}) == "2"
-    assert config.hwc_env(OPS, "WORKERS", "4", env={"ARM_WORKERS": "2", "HWC_WORKERS": "8"}) == "8"
-    assert config.hwc_env(OPS, "WORKERS", env={"HWC_WORKERS": ""}) is None  # empty is unset
 
 
 def test_run_answers_like_a_shell_tool_wants(tmp_path, capsys):
@@ -189,7 +182,6 @@ def test_hwc_ops_cli(tmp_path, capsys, monkeypatch):
     root = _project(tmp_path)
     f = str(root / "deploy" / "ops.json")
     monkeypatch.delenv("ARM_STATE_DIR", raising=False)
-    monkeypatch.delenv("HWC_STATE_DIR", raising=False)
     assert main(["ops", "--file", f, "url", "real"]) == 0 and capsys.readouterr().out.strip() == "http://100.64.0.2:8731"
     assert main(["ops", "--file", f, "state"]) == 0 and capsys.readouterr().out.strip() == str(root / "design" / "out")
     assert main(["ops", "check", f]) == 0 and "OK" in capsys.readouterr().out
@@ -202,9 +194,3 @@ def test_hwc_ops_check_reports_problems_with_a_fix(tmp_path, capsys):
     assert main(["ops", "check", str(root / "deploy" / "ops.json")]) == 1
     out = capsys.readouterr().out
     assert '"slug"' in out and "fix:" in out and "FAILED" in out
-
-
-def test_hwc_path_ops_waits_for_the_shell_tools(capsys):
-    from hwc.ops import SH
-
-    assert main(["path", "ops"]) == (0 if SH.is_dir() else 1)

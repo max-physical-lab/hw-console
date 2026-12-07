@@ -17,16 +17,16 @@ DEFAULT_OUTPUT = "design/out"  # where a project's state lives when no state dir
 
 
 def state_dir(ops: Mapping[str, Any], root: Path, prefix: str | None = None, env: Mapping[str, str] | None = None) -> Path:
-    """HWC_STATE_DIR, else <PREFIX>_STATE_DIR (~ expanded: a launchd plist does not), else <root>/<output_dir> (default design/out). A variable
-    must be absolute, or a cwd-relative state tree would appear. `prefix`: the project's variable prefix when the table does not carry one."""
+    """<PREFIX>_STATE_DIR (~ expanded: a launchd plist does not), else <root>/<output_dir> (default design/out). The project's own variable
+    and no other: the shell tools read the same one, so the two cannot disagree. It must be absolute, or a cwd-relative state tree would
+    appear. `prefix`: the project's variable prefix when the table does not carry one."""
     env = os.environ if env is None else env
     pre = prefix if prefix is not None else env_prefix(ops)
-    for name in ("HWC_STATE_DIR", f"{pre}_STATE_DIR" if pre else ""):
-        if name and (raw := env.get(name)):
-            p = Path(raw).expanduser()
-            if not p.is_absolute():
-                raise ValueError(f"{name}={raw!r} is not an absolute path")
-            return p
+    if pre and (raw := env.get(name := f"{pre}_STATE_DIR")):
+        p = Path(raw).expanduser()
+        if not p.is_absolute():
+            raise ValueError(f"{name}={raw!r} is not an absolute path")
+        return p
     return root / str(ops.get("output_dir") or DEFAULT_OUTPUT)
 
 

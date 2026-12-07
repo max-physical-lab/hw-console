@@ -11,4 +11,3 @@ from pathlib import Path
 SCHEMA = "hwc.ops/1"  # the ops.json contract (hwc/ops/config.py)
 FILE = Path("deploy") / "ops.json"  # where a project keeps it, relative to its root
 ENV_FILE = "HWC_OPS_FILE"  # names another file (a sandbox, a worktree's copy): read before a search from the cwd
-SH = Path(__file__).resolve().parent / "sh"  # the shell tools shipped in the wheel (they arrive with the deploy layer)
