@@ -71,6 +71,8 @@ def verdict(
 ) -> Verdict:
     """(ok, code, message). `info`: the owner's /api/deploy, or None if it did not answer; `label`: launchd's answer for its label
     (label_state), asked only when `info` is None; `force_human`: a person's reason to override a refusal (an empty one is not a reason)."""
+    if clash := sorted(set(extra_rules or {}) & set(RULES)):
+        raise ValueError(f"extra_rules {clash} name built-in rules ({', '.join(RULES)}): a consumer adds rules for its other services, it does not replace the safety rule")
     ok, code, msg = _rule(info, svc, label, ops, {**RULES, **(extra_rules or {})})
     if ok or force_human is None:
         return ok, code, msg

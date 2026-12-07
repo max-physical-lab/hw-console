@@ -113,3 +113,16 @@ def test_git_describe_reads_the_checkout_at_root(tmp_path):
     (repo / "f").write_text("x")
     subprocess.run(["git", "-C", str(repo), "add", "f"], check=True)
     assert deployinfo.parse_describe(deployinfo.git_describe(repo)) == (sha, True)
+
+
+def test_a_consumer_names_its_own_state_words(monkeypatch, tmp_path):
+    """hw-console#8: another project's session says "standing"/"torque_on", not Stewart's words: they come from its ops table's `power`
+    (power_words), and a state it never listed is still energized (the safe direction)."""
+    ops = {"power": {"driving": ["torque_on", "holding"], "safe": ["idle", "limp"]}}
+    driving, safe = deployinfo.power_words(ops)
+    assert (driving, safe) == (("torque_on", "holding"), ("idle", "limp"))
+    assert deployinfo.power_words({}) == (deployinfo.DRIVING, deployinfo.SAFE)
+    assert deployinfo.energized("idle", ["idle", "limp"], driving, safe) is False
+    assert deployinfo.energized("limp", ["holding"], driving, safe) is True
+    assert deployinfo.energized("standing", [], driving, safe) is True  # unknown word: energized
+    assert deployinfo.energized("off", [], driving, safe) is True  # the defaults' words mean nothing to this project

@@ -153,3 +153,11 @@ def test_hwc_ops_gate_is_the_cli(tmp_path, monkeypatch, capsys):
     assert hwc_main(["ops", "--file", str(f), "gate", "real"]) == 2 and '"drives_on"' in capsys.readouterr().out
     assert hwc_main(["ops", "--file", str(f), "gate", "real", "--force-human", "at the bench"]) == 0
     assert hwc_main(["ops", "--file", str(f), "gate", "cam"]) == 2  # no built-in rule for it
+
+
+def test_extra_rules_add_rules_and_never_replace_a_built_in_one():
+    """hw-console#8: a consumer's rule for its other services joins the built-ins; one that names `sim` or `real` is refused, loudly."""
+    ok = (True, "ok", "fine")
+    assert verdict(None, "cam", None, None, OPS, {"cam": lambda *_: ok}) == ok
+    with pytest.raises(ValueError, match=r"built-in rules.*real"):
+        verdict(None, "real", None, None, OPS, {"real": lambda *_: ok})

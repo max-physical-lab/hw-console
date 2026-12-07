@@ -15,7 +15,7 @@ import os
 import re
 import subprocess
 import time
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +23,8 @@ from aiohttp import web
 
 SCHEMA = "hwc.deploy/1"
 SERVICE_ENV = "HWC_SERVICE"  # the supervisor's unit sets it (sim | real | ...); a hand-started server is `dev`
-DRIVING = ("on", "tripped", "clearing")  # drive states that may hold power (a tripped drive counts as running)
+DRIVING = ("on", "tripped", "clearing")  # the default words of a drive that may hold power (a tripped drive counts as running); a consumer's own: `driving=`
+SAFE = ("off", "fault")  # the default words of a session state that holds none; a consumer's own: `safe=`
 DESCRIBE = re.compile(r"(?:g)?([0-9a-f]{12})(-dirty)?$")
 Facts = Callable[[], Mapping[str, Any]]
 LiveStatus = Callable[[], Mapping[str, Any] | None]
@@ -44,10 +45,17 @@ def parse_describe(text: str | None) -> tuple[str | None, bool]:
     return (m.group(1), m.group(2) is not None) if m else (None, False)
 
 
-def energized(state: str | None, drives: Any) -> bool:
+def energized(state: str | None, drives: Any, driving: Sequence[str] = DRIVING, safe: Sequence[str] = SAFE) -> bool:
     """Whether the machine may hold power: the one predicate, served as `energized` and read by the deploy gate and the lane watchdog.
-    Unknown counts as energized: any state but off or fault, or any drive that is on, tripped or clearing."""
-    return any(d in DRIVING for d in drives) or state not in ("off", "fault")
+    Unknown counts as energized (the safe direction): any state but one of `safe`, or any drive in a `driving` state. The words are the
+    consumer's (its session's own state names: `power` in its ops table, power_words()); the defaults are DRIVING and SAFE."""
+    return any(d in driving for d in drives) or state not in safe
+
+
+def power_words(ops: Mapping[str, Any]) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """(driving, safe) of an ops table: its `power.driving` and `power.safe` word lists, each defaulting to DRIVING / SAFE."""
+    power = ops.get("power") or {}
+    return tuple(power.get("driving") or DRIVING), tuple(power.get("safe") or SAFE)
 
 
 def facts(
@@ -87,11 +95,13 @@ def handler(
     git: Callable[[], str | None] | None = None,
     extra_facts: Facts | None = None,
     live_status: LiveStatus | None = None,
+    driving: Sequence[str] = DRIVING,
+    safe: Sequence[str] = SAFE,
 ) -> Callable[[web.Request], Awaitable[web.Response]]:
     """The GET /api/deploy handler (register it inside the access guard, as every route). `root`: the checkout; `state_dir`: read on the
     first request (the environment may change before it); `git`: a describe string reader (default: `git describe` at `root`);
     `extra_facts`: the consumer's fixed facts, merged in; `live_status`: {state, drives} of the live machine, or None (no session yet,
-    or a simulated machine): `power` and `energized` are served only when it answers."""
+    or a simulated machine): `power` and `energized` are served only when it answers. `driving`, `safe`: the consumer's state words (energized)."""
     started = time.time()
     cached: list[dict[str, Any]] = []
 
@@ -104,7 +114,7 @@ def handler(
         out: dict[str, Any] = {**cached[0], "uptime_s": round(time.time() - started, 1)}
         if live_status is not None and (power := live_status()) is not None:
             out["power"] = dict(power)
-            out["energized"] = energized(power.get("state"), power.get("drives") or ())  # absent when the power is not known
+            out["energized"] = energized(power.get("state"), power.get("drives") or (), driving, safe)  # absent when the power is not known
         return web.json_response(out)
 
     return serve
