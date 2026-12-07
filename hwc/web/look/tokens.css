@@ -58,15 +58,15 @@
   --card-line: rgba(0, 0, 0, 0.08);
   --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 6px 18px rgba(0, 0, 0, 0.06);
   --ink: #26272a;
-  --ink-muted: #6b6c70;
+  --ink-muted: #5c5d61;
   --field: #f2f2f0;
   --field-line: #dcdcd8;
   --control-line: #76797f;      /* a control's boundary: 3:1 or more on --card (light) and --panel (dark) */
-  --accent: #a5631f;            /* a command (amber-brown): targets, the primary button */
+  --accent: #8f5516;            /* a command (amber-brown): targets, the primary button */
   --accent-ink: #ffffff;
   --ok-ink: #1f6b42;            /* status text, light theme: ≥ 4.5:1 on the cards and on the system glass (.sys, over the studio edge) */
   --bad-ink: #a93226;
-  --warn-ink: #7a5000;
+  --warn-ink: #704a00;
   --danger: #c0392b;            /* a destructive command */
   --danger-ink: #ffffff;
   --soft: #e3eef8;              /* secondary action tint */
@@ -80,10 +80,10 @@
   --panel-grid: #2f3136;
   --panel-track: #575a62;   /* empty meter track: 3:1 on the panel */
   --panel-ink: #e6e6e3;
-  --panel-muted: #8d8f95;
+  --panel-muted: #a9abb0;
   --amber: #f1b35b;             /* target / command */
   --sky: #7cc3ee;               /* actual / measured */
-  --red: #ef5b52;               /* limit, collision */
+  --red: #f66a61;               /* limit, collision */
   --green: #6cc995;             /* ok */
   --panel-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
   /* the six pose axes, one hue each (charts: target dashed, actual solid);
@@ -152,14 +152,14 @@
     --card-line: rgba(255, 255, 255, 0.08);
     --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.35);
     --ink: #e4e4e1;
-    --ink-muted: #95969b;
+    --ink-muted: #b2b3b8;
     --field: #303135;
     --field-line: #45474c;
     --control-line: #8d8f95;
     --band-in: #2f5a3e;
     --band-soft: #8a6418;
     --band-hatch: #5a5b60;
-    --accent: #cf8a42;
+    --accent: #dc9650;
     --accent-ink: #1d1e21;
     --ok-ink: #6cc995;
     --bad-ink: #ff7a70;
@@ -197,14 +197,14 @@
   --card-line: rgba(255, 255, 255, 0.08);
   --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.35);
   --ink: #e4e4e1;
-  --ink-muted: #95969b;
+  --ink-muted: #b2b3b8;
   --field: #303135;
   --field-line: #45474c;
   --control-line: #8d8f95;
   --band-in: #2f5a3e;
   --band-soft: #8a6418;
   --band-hatch: #5a5b60;
-  --accent: #cf8a42;
+  --accent: #dc9650;
   --accent-ink: #1d1e21;
   --ok-ink: #6cc995;
   --bad-ink: #ff7a70;
