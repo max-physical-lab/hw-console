@@ -29,6 +29,20 @@ test('a fine torus loses most triangles, keeps its size, indices and unit normal
   assert.ok(out.boundingSphere, 'bounds computed for the frustum test');
 });
 
+test('a quantized normal (normalized int8: a GLB with KHR_mesh_quantization) simplifies like the float one', () => {
+  const g = torus(), n = g.attributes.normal, q = new Int8Array(3 * n.count);
+  for (let i = 0; i < q.length; i++) q[i] = Math.round(n.array[i] * 127);
+  g.setAttribute('normal', new THREE.BufferAttribute(q, 3, true));
+  const out = simplifyGeometry(S, THREE, g, { error: 0.003 });
+  assert.notEqual(out, g, 'not left as it was');
+  assert.ok(tris(out) < 0.6 * tris(torus()), `${tris(out)} triangles`);
+  assert.ok(out.attributes.normal.array instanceof Float32Array);
+  for (let i = 0; i < out.attributes.normal.count; i++) {
+    const [x, y, z] = [0, 1, 2].map((k) => out.attributes.normal.array[3 * i + k]);
+    assert.ok(Math.abs(Math.hypot(x, y, z) - 1) < 1e-2, `normal ${i} is unit`);
+  }
+});
+
 test('looser bound, fewer triangles; deterministic', () => {
   const a = simplifyGeometry(S, THREE, torus(), { error: 0.003 }), b = simplifyGeometry(S, THREE, torus(), { error: 0.03 });
   assert.ok(tris(b) < tris(a));

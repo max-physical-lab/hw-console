@@ -21,14 +21,24 @@ export function loadSimplifier(url = SIMPLIFIER) {
   return loading;
 }
 
+// a normal as the float array the simplifier takes: a Float32 one as it is; a quantized one (normalized int8 or int16: a GLB with
+// KHR_mesh_quantization, the render's normals) as the float each one stands for (getX/getY/getZ denormalize)
+function floatNormals(attr) {
+  if (attr.array instanceof Float32Array) return attr.array;
+  const out = new Float32Array(3 * attr.count);
+  for (let k = 0; k < attr.count; k++) out.set([attr.getX(k), attr.getY(k), attr.getZ(k)], 3 * k);
+  return out;
+}
+
 export function simplifyGeometry(S, THREE, geometry, { error = 0.003, keep = 0 } = {}) {
   const a = geometry.attributes, pos = a.position, nor = a.normal, index = geometry.index;
   const plain = Object.keys(a).every((k) => k === 'position' || k === 'normal');
   if (!plain || !index || !nor || pos.isInterleavedBufferAttribute || nor.isInterleavedBufferAttribute
-    || !(pos.array instanceof Float32Array) || !(nor.array instanceof Float32Array)
+    || !(pos.array instanceof Float32Array) || nor.itemSize !== 3
     || index.count / 3 < MIN_TRIANGLES) return geometry;
+  const normals = floatNormals(nor);
   const indices = index.array instanceof Uint32Array ? index.array : Uint32Array.from(index.array);
-  const [kept] = S.simplifyWithAttributes(indices, pos.array, 3, nor.array, 3, [NORMAL_WEIGHT, NORMAL_WEIGHT, NORMAL_WEIGHT],
+  const [kept] = S.simplifyWithAttributes(indices, pos.array, 3, normals, 3, [NORMAL_WEIGHT, NORMAL_WEIGHT, NORMAL_WEIGHT],
     null, Math.max(0, Math.floor(keep * indices.length / 3) * 3), error, []);
   if (kept.length >= indices.length * 0.95) return geometry; // not worth the swap
   // keep only the vertices still used, in first-use order (deterministic)
@@ -40,7 +50,7 @@ export function simplifyGeometry(S, THREE, geometry, { error = 0.003, keep = 0 }
     const r = remap[v];
     if (r < 0) continue;
     p.set(pos.array.subarray(3 * v, 3 * v + 3), 3 * r);
-    q.set(nor.array.subarray(3 * v, 3 * v + 3), 3 * r);
+    q.set(normals.subarray(3 * v, 3 * v + 3), 3 * r);
   }
   for (let i = 0; i < kept.length; i++) out[i] = remap[kept[i]];
   const g = new THREE.BufferGeometry();
