@@ -115,6 +115,17 @@ def test_git_describe_reads_the_checkout_at_root(tmp_path):
     assert deployinfo.parse_describe(deployinfo.git_describe(repo)) == (sha, True)
 
 
+def test_the_describe_parse_has_one_owner():
+    """A consumer's own /status (a camera daemon that never serves /api/deploy) imports the parse without aiohttp: hwc.ops.describe owns it,
+    deployinfo only re-exports it, so a deploy that compares the two servers' shas compares one spelling."""
+    from hwc.ops import describe
+
+    assert deployinfo.parse_describe is describe.parse_describe and deployinfo.git_describe is describe.git_describe
+    assert describe.parse_describe("v1-3-g0123456789ab-dirty") == ("0123456789ab", True)
+    assert describe.parse_describe("0123456789ab") == ("0123456789ab", False)
+    assert describe.parse_describe("v1.0") == (None, False)
+
+
 def test_a_consumer_names_its_own_state_words(monkeypatch, tmp_path):
     """hw-console#8: another project's session says "standing"/"torque_on", not Stewart's words: they come from its ops table's `power`
     (power_words), and a state it never listed is still energized (the safe direction)."""

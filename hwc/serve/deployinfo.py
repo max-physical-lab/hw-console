@@ -12,8 +12,6 @@ from __future__ import annotations
 
 import asyncio
 import os
-import re
-import subprocess
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
@@ -21,28 +19,14 @@ from typing import Any
 
 from aiohttp import web
 
+from hwc.ops.describe import git_describe, parse_describe  # the one parse of `git describe` (a consumer's /status reads it from there)
+
 SCHEMA = "hwc.deploy/1"
 SERVICE_ENV = "HWC_SERVICE"  # the supervisor's unit sets it (sim | real | ...); a hand-started server is `dev`
 DRIVING = ("on", "tripped", "clearing")  # the default words of a drive that may hold power (a tripped drive counts as running); a consumer's own: `driving=`
 SAFE = ("off", "fault")  # the default words of a session state that holds none; a consumer's own: `safe=`
-DESCRIBE = re.compile(r"(?:g)?([0-9a-f]{12})(-dirty)?$")
 Facts = Callable[[], Mapping[str, Any]]
 LiveStatus = Callable[[], Mapping[str, Any] | None]
-
-
-def git_describe(root: Path) -> str | None:
-    """`git describe --always --dirty --abbrev=12` of the checkout at `root`; None when git does not answer."""
-    try:
-        out = subprocess.run(["git", "-C", str(root), "describe", "--always", "--dirty", "--abbrev=12"], capture_output=True, text=True, timeout=20)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return out.stdout.strip() or None
-
-
-def parse_describe(text: str | None) -> tuple[str | None, bool]:
-    """A describe string -> (the commit's 12 hex digits, dirty); (None, False) without one."""
-    m = DESCRIBE.search(text or "")
-    return (m.group(1), m.group(2) is not None) if m else (None, False)
 
 
 def energized(state: str | None, drives: Any, driving: Sequence[str] = DRIVING, safe: Sequence[str] = SAFE) -> bool:
