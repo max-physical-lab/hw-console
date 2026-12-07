@@ -62,16 +62,16 @@ plat_membytes() {
 }
 plat_memgb() { echo $(($(plat_membytes) / 1073741824)); }
 plat_availgb() {  # memory a new process can have without pushing the machine into swap, GB (one decimal)
-  _f=$(hwc_env PLAT_AVAIL_FILE); if [ -n "$_f" ] && [ -r "$_f" ]; then cat "$_f"; return; fi  # tests: a file read at each call
-  _v=$(hwc_env PLAT_AVAIL_GB); if [ -n "$_v" ]; then echo "$_v"; return; fi
+  _pf=$(hwc_env PLAT_AVAIL_FILE); if [ -n "$_pf" ] && [ -r "$_pf" ]; then cat "$_pf"; return; fi  # tests: a file read at each call
+  _pv=$(hwc_env PLAT_AVAIL_GB); if [ -n "$_pv" ]; then echo "$_pv"; return; fi
   if [ "$_plat" = darwin ]; then  # free + inactive + speculative + purgeable pages (the cache the kernel gives back)
     vm_stat | awk '/page size of/ { ps = $8 } /^Pages (free|inactive|speculative|purgeable):/ { gsub(/\./, "", $NF); n += $NF }
       END { printf "%.1f\n", n * ps / 1073741824 }'
   else awk '/^MemAvailable:/ { printf "%.1f\n", $2 / 1048576 }' /proc/meminfo; fi
 }
 plat_swapping() {  # paging now (see the header): a gate on "available" alone admits work into a thrashing machine
-  _f=$(hwc_env PLAT_SWAPPING_FILE); if [ -n "$_f" ] && [ -r "$_f" ]; then cat "$_f"; return; fi  # tests: read at each call
-  _v=$(hwc_env PLAT_SWAPPING); if [ -n "$_v" ]; then echo "$_v"; return; fi
+  _pf=$(hwc_env PLAT_SWAPPING_FILE); if [ -n "$_pf" ] && [ -r "$_pf" ]; then cat "$_pf"; return; fi  # tests: read at each call
+  _pv=$(hwc_env PLAT_SWAPPING); if [ -n "$_pv" ]; then echo "$_pv"; return; fi
   _t=$(hwc_env PLAT_SWAP_PAGES 256)
   if [ "$_plat" = darwin ]; then
     [ "$(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null || echo 1)" -lt 4 ] || { echo 1; return; }
@@ -85,8 +85,8 @@ plat_swapping() {  # paging now (see the header): a gate on "available" alone ad
   [ $((${_b:-0} - ${_a:-0})) -ge "$_t" ] && echo 1 || echo 0
 }
 plat_swapused() {  # MB of swap in use: the watchdog (lane-mem.sh) reads its growth, not the level
-  _f=$(hwc_env PLAT_SWAPUSED_FILE); if [ -n "$_f" ] && [ -r "$_f" ]; then cat "$_f"; return; fi
-  _v=$(hwc_env PLAT_SWAPUSED_MB); if [ -n "$_v" ]; then echo "$_v"; return; fi
+  _pf=$(hwc_env PLAT_SWAPUSED_FILE); if [ -n "$_pf" ] && [ -r "$_pf" ]; then cat "$_pf"; return; fi
+  _pv=$(hwc_env PLAT_SWAPUSED_MB); if [ -n "$_pv" ]; then echo "$_pv"; return; fi
   if [ "$_plat" = darwin ]; then  # total = 2048.00M  used = 1130.25M  free = 917.75M  (encrypted)
     sysctl -n vm.swapusage | awk '{ for (i = 1; i < NF; i++) if ($i == "used") { v = $(i + 2) + 0; if ($(i + 2) ~ /G$/) v *= 1024; printf "%.0f\n", v; exit } }'
   else awk '/^SwapTotal:/ { t = $2 } /^SwapFree:/ { f = $2 } END { printf "%.0f\n", (t - f) / 1024 }' /proc/meminfo; fi
@@ -106,14 +106,14 @@ plat_tree() {  # breadth first from <pid>: a parent before its children (a stop 
       while (h < t) { n = split(kid[q[h++]], c, " "); for (i = 1; i <= n; i++) if (!(c[i] in seen)) { seen[c[i]] = 1; q[t++] = c[i]; print c[i], rss[c[i]] } } }'
 }
 plat_machine() {
-  _m=$(hwc_env PLAT_MACHINE); if [ -n "$_m" ]; then echo "$_m"; return; fi
+  _pm=$(hwc_env PLAT_MACHINE); if [ -n "$_pm" ]; then echo "$_pm"; return; fi
   [ -n "$hwc_ops" ] || { echo unknown; return; }  # no table: no names to match (a table that is named but unreadable was refused at the source)
   _hosts=$(jq -r '.hosts | to_entries[] | "\(.value.ip) \(.key)"' "$hwc_ops") || { echo "plat.sh: cannot read the hosts of $hwc_ops" >&2; return 78; }
   ifconfig 2>/dev/null | HOSTS="$_hosts" awk 'BEGIN { n = split(ENVIRON["HOSTS"], l, "\n"); for (i = 1; i <= n; i++) { split(l[i], f, " "); name[f[1]] = f[2] } }
     $1 == "inet" && ($2 in name) { m = name[$2] } END { print m ? m : "unknown" }'
 }
 plat_footprint() {  # one top call is ~0.4 s for every process (623 MB against footprint(1)'s 624): lane-mem.sh caches it
-  _f=$(hwc_env PLAT_FOOT_FILE); if [ -n "$_f" ]; then [ ! -r "$_f" ] || cat "$_f"; return 0; fi
+  _pf=$(hwc_env PLAT_FOOT_FILE); if [ -n "$_pf" ]; then [ ! -r "$_pf" ] || cat "$_pf"; return 0; fi
   [ "$_plat" = darwin ] || return 0
   top -l 1 -n 100000 -stats pid,mem 2>/dev/null | awk '$1 ~ /^[0-9]+$/ && $2 ~ /^[0-9.]+[BKMGT]?[+-]?$/ {
     v = $2; sub(/[+-]$/, "", v); u = substr(v, length(v)); k = 1 / 1024
@@ -122,9 +122,9 @@ plat_footprint() {  # one top call is ~0.4 s for every process (623 MB against f
     printf "%s %d\n", $1, v * k }'
 }
 plat_tree_rss() {
-  _f=$(hwc_env PLAT_RSS_FILE)
-  if [ -n "$_f" ] && [ -r "$_f" ]; then
-    _k=$(awk -v p="$1" '$1 == p { print $2; exit }' "$_f"); [ -z "$_k" ] || { echo "$_k"; return; }
+  _pf=$(hwc_env PLAT_RSS_FILE)
+  if [ -n "$_pf" ] && [ -r "$_pf" ]; then
+    _k=$(awk -v p="$1" '$1 == p { print $2; exit }' "$_pf"); [ -z "$_k" ] || { echo "$_k"; return; }
   fi
   { ps -o rss= -p "$1" 2>/dev/null; plat_tree "$1" | awk '{ print $2 }'; } | awk '{ s += $1 } END { print s + 0 }'
 }

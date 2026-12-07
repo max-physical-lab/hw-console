@@ -159,3 +159,12 @@ def test_backup_with_no_drive_is_exit_3_and_writes_nothing(tmp_path):
     r = backup(tmp_path, state, tmp_path / "unmounted" / "arm-state")
     assert r.returncode == 3 and not (tmp_path / "unmounted").exists()
     assert json.loads((state / "backup.log").read_text().splitlines()[-1])["step"] == "skipped"
+
+
+def test_plat_functions_leave_a_callers_short_variables_alone(tmp_path):
+    """plat.sh is sourced into the caller's shell: its functions may not clobber `_f`, `_v`, `_m` (lane-mem.sh's foot_snap keeps its file in `_f`
+    across a plat_footprint call; the clobbered path silently dropped every footprint reading)."""
+    f = table(tmp_path)
+    call = "; ".join(("plat_availgb", "plat_swapping", "plat_swapused", "plat_machine", "plat_footprint", "plat_tree_rss $$"))
+    out = plat(tmp_path, f'_f=F _v=V _m=M; {{ {call}; }} >/dev/null 2>&1; echo "$_f$_v$_m"', {"HWC_OPS_FILE": str(f)})
+    assert out == "FVM"
