@@ -8,9 +8,6 @@ from functools import cache
 from importlib import resources
 from typing import Any
 
-from jsonschema import Draft202012Validator
-from jsonschema.exceptions import best_match
-
 KINDS = ("robot", "wire", "run")
 
 
@@ -48,6 +45,9 @@ def path_of(parts) -> str:
 def validate(kind: str, doc: Any, definition: str | None = None) -> list[Problem]:
     """Every schema violation of `doc`, as Problems with the path of the offending value.
     `definition` checks against one $defs entry of the schema (wire: hello, frame, ...)."""
+    from jsonschema import Draft202012Validator  # imported when a document is validated: `Problem` (hwc.ops.config's) must not pay for it
+    from jsonschema.exceptions import best_match
+
     schema = load(kind)
     if definition is not None:
         if definition not in schema["$defs"]:

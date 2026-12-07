@@ -9,6 +9,7 @@ dependencies = [
     "jsonschema>=4.23",
     "mujoco>=3.16,<4",
     "numpy>=2.5.4",
+    "psutil>=7.0",
 ]
 
 [project.scripts]
@@ -45,3 +46,4 @@ pythonVersion = "3.13"
 venvPath = "."
 venv = ".venv"
 exclude = ["**/node_modules", "**/__pycache__", "**/.*"]
+strict = ["hwc/ops", "hwc/serve/lifecycle.py"]  # hwc.ops ships py.typed: consumers' strict checks read these annotations
