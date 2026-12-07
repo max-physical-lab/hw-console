@@ -12,12 +12,11 @@ from __future__ import annotations
 
 import json
 import math
-import os
-import threading
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from hwc.ops import durable
 from hwc.project import ConfigError
 from hwc.robot import robot_hash
 from hwc.schemas import Problem, validate
@@ -129,7 +128,7 @@ def read(path: str | Path, robot: Mapping[str, Any] | None = None) -> dict[str, 
 
 def write(path: str | Path, doc: dict[str, Any], robot: Mapping[str, Any] | None = None) -> Path:
     """Check `doc` (against `robot` when given) and write it as compact JSON. NaN is refused: a diverged run is not a recording.
-    The file is written whole or not at all (<name>.json.part, then renamed): a crash never leaves a half run behind."""
+    The file is written whole or not at all (hwc.ops.durable: a hidden temporary beside it, then renamed): a crash never leaves a half run behind."""
     try:
         text = json.dumps(doc, separators=(",", ":"), allow_nan=False)
     except ValueError as e:
@@ -138,12 +137,7 @@ def write(path: str | Path, doc: dict[str, Any], robot: Mapping[str, Any] | None
         raise ConfigError(str(path), problems)
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    part = path.with_suffix(".json.part")  # not *.json: write_index never takes it for a run
-    try:
-        part.write_text(text)
-        os.replace(part, path)
-    finally:
-        part.unlink(missing_ok=True)
+    durable.replace_file(path, text.encode(), fullsync=False)  # (its temporary is hidden and .tmp: write_index never takes it for a run)
     return path
 
 
@@ -171,14 +165,10 @@ def _index_entry(f: Path) -> dict[str, str]:
 def write_index(directory: str | Path) -> list[dict[str, str]]:
     """<directory>/index.json: [{name, label}] of every run file there, newest first (the replay page's list). A file that is not
     JSON, or not an object, does not stop the others: it is listed with `invalid` (the reason), which the page shows disabled.
-    The index is written whole or not at all (a page fetching it meanwhile never reads half of it)."""
+    The index is written whole or not at all, its temporary its own per writer (two servers, one directory; a page fetching it meanwhile
+    never reads half of it)."""
     d = Path(directory)
     files = sorted((f for f in d.glob("*.json") if f.name != "index.json"), key=lambda f: f.stat().st_mtime, reverse=True)
     index = [_index_entry(f) for f in files]
-    tmp = d / f"index.json.{os.getpid()}.{threading.get_ident()}.tmp"  # not *.json; its own per writer (two servers, one directory)
-    try:
-        tmp.write_text(json.dumps(index))
-        os.replace(tmp, d / "index.json")
-    finally:
-        tmp.unlink(missing_ok=True)
+    durable.replace_file(d / "index.json", json.dumps(index).encode(), fullsync=False)
     return index

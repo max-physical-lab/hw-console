@@ -1,4 +1,4 @@
-"""hwc.run writes whole or not at all: a run file (<name>.json.part, renamed) and the index (a temp name per writer, so two
+"""hwc.run writes whole or not at all: a run file (a hidden temporary, renamed) and the index (a temp name per writer, so two
 servers sharing a runs directory never trade halves); the index lists a file of another format disabled, with why."""
 
 from __future__ import annotations
@@ -10,6 +10,7 @@ import os
 import pytest
 
 from hwc import run as runfile
+from hwc.ops import durable
 from tests.test_run import biped_run
 
 
@@ -22,11 +23,11 @@ def test_write_is_atomic_on_failure(biped, tmp_path, monkeypatch):
     def fail(*_):
         raise OSError("disk gone")
 
-    monkeypatch.setattr(runfile.os, "replace", fail)
+    monkeypatch.setattr(durable.os, "replace", fail)
     with pytest.raises(OSError, match="disk gone"):
         runfile.write(path, biped_run(robot) | {"label": "second"}, robot)
     assert path.read_bytes() == before  # the old run is whole
-    assert sorted(p.name for p in runs.iterdir()) == ["r.json"]  # no .part left
+    assert sorted(p.name for p in runs.iterdir()) == ["r.json"]  # no temporary left
 
 
 def _writer(directory: str, n: int) -> None:

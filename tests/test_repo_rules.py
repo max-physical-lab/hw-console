@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import ast
 import re
 import subprocess
 import tomllib
@@ -55,6 +56,23 @@ def test_no_path_sources_in_pyproject():
     sources = cfg.get("tool", {}).get("uv", {}).get("sources", {})
     paths = {k: v for k, v in sources.items() if "path" in v}
     assert not paths, f"path sources do not belong on main: {paths}"
+
+
+ATOMIC = "hwc/ops/durable.py"  # the one module that renames a file over another
+RENAMES = {"replace", "rename", "renames", "link"}
+
+
+def renames(text: str) -> list[int]:
+    """The lines that call os.replace, os.rename, os.renames or os.link."""
+    return [n.lineno for n in ast.walk(ast.parse(text)) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in RENAMES and isinstance(n.func.value, ast.Name) and n.func.value.id == "os"]
+
+
+def test_one_atomic_writer():
+    """hwc.ops.durable is the one atomic writer for a whole document: no other module of hwc renames a file over another (streaming
+    writers append and never rename). The detector first, so the guard cannot pass by finding nothing."""
+    assert renames("import os\nos.replace(a, b)\nx = s.replace('a', 'b')\nos.link(a, b)") == [2, 4]
+    hits = {f: ls for f in tracked(".py") if f.startswith("hwc/") and f != ATOMIC and (ls := renames((ROOT / f).read_text()))}
+    assert not hits, f"a private atomic writer beside {ATOMIC} (write through hwc.ops.durable): {hits}"
 
 
 def takes_input(text: str, *, any_listener: bool) -> list[str]:
