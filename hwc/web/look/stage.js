@@ -42,13 +42,16 @@ export function reflectInto(scene) {
   if (!env) return;
   scene.traverse((o) => {
     if (!o.isMesh) return;
-    for (const m of [].concat(o.material)) {
-      if (!m?.isMeshStandardMaterial || m.envMap === env) continue;
-      if (m.envMap !== null && !m.envMap.userData[STAGE_ENV]) continue; // a material's own map stays
-      m.envMap = env;
-      m.needsUpdate = true; // envMap presence is a shader define
-    }
+    if (Array.isArray(o.material)) for (const m of o.material) reflectOne(m, env); // (no array per mesh: this runs every draw)
+    else reflectOne(o.material, env);
   });
+}
+
+function reflectOne(m, env) {
+  if (!m?.isMeshStandardMaterial || m.envMap === env) return;
+  if (m.envMap !== null && !m.envMap.userData[STAGE_ENV]) return; // a material's own map stays
+  m.envMap = env;
+  m.needsUpdate = true; // envMap presence is a shader define
 }
 
 // Make `texture` the scene's environment (disposing the one it replaces) and point the materials at it.
