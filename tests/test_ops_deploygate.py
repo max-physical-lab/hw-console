@@ -1,0 +1,155 @@
+"""hwc.ops.deploygate: may a service be (re)started now? The owner is refused only with its drives known on; a power state that is not known
+(no answer, a failed launchd query, an answer without `energized`) passes under its own code; a person overrides only with a reason."""
+
+import json
+import subprocess
+
+import pytest
+
+from hwc.cli import main as hwc_main
+from hwc.ops import deploygate as gate
+from hwc.ops.deploygate import NOT_LOADED, PID, QUERY_FAILED, verdict
+from hwc.serve.deployinfo import energized
+
+OPS = {
+    "hosts": {"main": {"ip": "100.64.0.2", "ssh": "me@100.64.0.2"}},
+    "services": {
+        "dev": {"host": "local", "port": 8710, "bind": "loopback"},
+        "sim": {"host": "main", "port": 8730, "bind": "tailnet", "label": "com.example.sim"},
+        "real": {"host": "main", "port": 8731, "bind": "tailnet", "label": "com.example.real"},
+        "cam": {"host": "main", "port": 8751, "bind": "loopback", "label": "com.example.cam"},
+    },
+}
+OFF6, ON6 = ["off"] * 6, ["on"] * 6
+NONE = (NOT_LOADED, None)
+
+
+def info(state, drives):  # the hub's answer: its power, and the one predicate it serves
+    return {"power": {"state": state, "drives": drives}, "energized": energized(state, drives)}
+
+
+def _cam(inf, svc, label):  # a consumer's own rule
+    return (False, "camera_in_use", "stop it") if inf and inf.get("camera_in_use") else (True, "ok", "free")
+
+
+def v(inf, svc, force=None, label=None):
+    return verdict(inf, svc, force, label, OPS, {"cam": _cam})
+
+
+@pytest.mark.parametrize(
+    ("svc", "inf", "label", "ok", "code"),
+    [
+        ("sim", None, None, True, "ok"),
+        ("sim", info("on", ON6), (PID, 12), True, "ok"),
+        ("real", None, NONE, True, "no_owner"),
+        ("real", None, (PID, 4242), True, "owner_unreachable"),
+        ("real", None, (QUERY_FAILED, None), True, "query_failed"),
+        ("real", None, None, True, "query_failed"),  # not asked: the same as a failed query
+        ("real", info("off", OFF6), (PID, 4242), True, "ok"),
+        ("real", info("fault", OFF6), NONE, True, "ok"),
+        ("real", info("fault", ["off"] * 5 + ["on"]), NONE, False, "drives_on"),
+        ("real", info("on", ON6), NONE, False, "drives_on"),
+        ("real", info("enabling", OFF6), NONE, False, "drives_on"),
+        ("real", info("fault", ["off", "tripped"] + ["off"] * 4), NONE, False, "drives_on"),
+        ("real", {"power": {"state": "off", "drives": OFF6}}, NONE, True, "unknown_power"),  # no `energized`: not known, passes
+        ("real", {}, NONE, True, "unknown_power"),
+        ("cam", None, None, True, "ok"),
+        ("cam", {"camera_in_use": True}, None, False, "camera_in_use"),
+        ("dev", None, None, False, "unknown_service"),  # no label: not deployable
+        ("nope", None, None, False, "unknown_service"),
+    ],
+)
+def test_verdict_table(svc, inf, label, ok, code):
+    assert v(inf, svc, None, label)[:2] == (ok, code)
+
+
+def test_a_labelled_service_without_a_rule_is_refused_not_a_keyerror():
+    assert verdict(None, "cam", None, None, OPS)[:2] == (False, "no_rule")  # no extra rule given: the built-ins do not cover it
+
+
+def test_force_human_needs_a_reason_and_is_logged_under_forced():
+    ok, code, msg = v(info("on", ON6), "real", "at the bench: drives verified off by hand")
+    assert ok and code == "forced:drives_on" and "at the bench" in msg
+    assert v(info("on", ON6), "real", "   ")[:2] == (False, "drives_on")
+    assert v(info("off", OFF6), "real", "x")[1] == "ok"  # nothing to override: not logged as forced
+
+
+def _launchctl(monkeypatch, rc=0, out="", err="", raises=None):
+    def run(*a, **k):
+        if raises:
+            raise raises
+        return subprocess.CompletedProcess(a, rc, out, err)
+
+    monkeypatch.setattr(gate.subprocess, "run", run)
+    return gate.label_state("com.example.real")
+
+
+def test_label_state_running_pid(monkeypatch):
+    assert _launchctl(monkeypatch, 0, "com.example.real = {\n\tactive count = 1\n\tpid = 5150\n\tstate = running\n}") == (PID, 5150)
+
+
+def test_label_state_not_loaded_only_on_launchctls_own_rc_and_text(monkeypatch):
+    assert _launchctl(monkeypatch, 113, "", 'Could not find service "com.example.real" in domain for uid: 501') == NONE
+
+
+@pytest.mark.parametrize(
+    "kw",
+    [
+        dict(rc=0, out="com.example.real = {\n\tstate = not running\n}"),  # loaded, no pid line: not a known state
+        dict(rc=113, err="something else"),  # the rc alone is not enough
+        dict(rc=1, err="Could not find service"),  # the text alone is not enough
+        dict(rc=3, err=""),
+        dict(raises=subprocess.TimeoutExpired("launchctl", 10)),
+        dict(raises=OSError("no launchctl")),
+    ],
+)
+def test_label_state_anything_else_is_a_failed_query(monkeypatch, kw):
+    assert _launchctl(monkeypatch, **kw) == (QUERY_FAILED, None)
+
+
+def test_main_asks_the_owner_then_launchd_and_prints_one_json_line(monkeypatch, capsys):
+    monkeypatch.setattr(gate, "fetch", lambda url, timeout=3.0: None)
+    for label, code in (((PID, 777), "owner_unreachable"), ((QUERY_FAILED, None), "query_failed"), (NONE, "no_owner")):
+        monkeypatch.setattr(gate, "label_state", lambda label, got=label: got)
+        assert gate.main(["real"], OPS) == gate.OK
+        assert json.loads(capsys.readouterr().out) == {"svc": "real", "ok": True, "code": code, "msg": gate.verdict(None, "real", None, label, OPS)[2]}
+
+
+def test_main_asks_the_table_for_the_owners_address_and_label(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(gate, "fetch", lambda url, timeout=3.0: seen.setdefault("url", url) and None)
+    monkeypatch.setattr(gate, "label_state", lambda label: seen.setdefault("label", label) and NONE)
+    assert gate.main(["cam"], OPS, {"cam": _cam}) == gate.OK  # a non-sim service asks the owner
+    assert seen == {"url": "http://100.64.0.2:8731", "label": "com.example.real"}
+    seen.clear()
+    assert gate.main(["sim"], OPS) == gate.OK and seen == {}  # the simulated one asks nobody
+
+
+def test_only_drives_known_on_refuse_and_a_reason_overrides(monkeypatch, capsys):
+    monkeypatch.setattr(gate, "fetch", lambda url, timeout=3.0: info("on", ON6))
+    assert gate.main(["real"], OPS) == gate.REFUSED
+    assert gate.main(["real", "--url", "http://x:1", "--force-human", "at the machine"], OPS) == gate.OK
+    assert "forced:drives_on" in capsys.readouterr().out
+
+
+def test_a_table_without_the_owner_refuses_by_name(monkeypatch, capsys):
+    ops = {"hosts": OPS["hosts"], "services": {"cam": OPS["services"]["cam"]}}
+    assert gate.main(["cam"], ops, {"cam": _cam}) == gate.REFUSED
+    assert json.loads(capsys.readouterr().out)["code"] == "no_owner_service"
+
+
+def test_a_name_outside_the_table_is_refused_by_argparse():
+    with pytest.raises(SystemExit) as e:
+        gate.main(["bogus"], OPS)
+    assert e.value.code == gate.REFUSED
+
+
+def test_hwc_ops_gate_is_the_cli(tmp_path, monkeypatch, capsys):
+    (tmp_path / "deploy").mkdir()
+    f = tmp_path / "deploy" / "ops.json"
+    f.write_text(json.dumps({"schema": "hwc.ops/1", "project": "arm", "slug": "arm", "hosts": OPS["hosts"], "services": {k: v for k, v in OPS["services"].items() if k != "dev"}}))
+    monkeypatch.setattr(gate, "fetch", lambda url, timeout=3.0: info("on", ON6))
+    assert hwc_main(["ops", "--file", str(f), "gate", "sim"]) == 0
+    assert hwc_main(["ops", "--file", str(f), "gate", "real"]) == 2 and '"drives_on"' in capsys.readouterr().out
+    assert hwc_main(["ops", "--file", str(f), "gate", "real", "--force-human", "at the bench"]) == 0
+    assert hwc_main(["ops", "--file", str(f), "gate", "cam"]) == 2  # no built-in rule for it

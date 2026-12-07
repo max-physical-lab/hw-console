@@ -1,5 +1,6 @@
 """`hwc ops <action>`: the operations toolbox from the command line. `check` validates a project's ops.json; `url`, `port`, `bind`, `ssh`,
-`state`, `table` answer questions over it (hwc/ops/endpoints.py), the way shell tools ask them. Exit 0 = ok, 1 = problems, 2 = bad usage
+`state`, `table` answer questions over it (hwc/ops/endpoints.py), the way shell tools ask them; `gate` asks the deploy gate
+(hwc/ops/deploygate.py) whether a service may be restarted now. Exit 0 = ok, 1 = problems, 2 = bad usage
 or an unknown name (the message on stderr)."""
 
 from __future__ import annotations
@@ -11,11 +12,11 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from hwc.ops import SCHEMA, endpoints
+from hwc.ops import SCHEMA, deploygate, endpoints
 from hwc.ops.config import check_ops, find_ops, find_root, load_ops
 from hwc.project import ConfigError
 
-USAGE = "hwc ops check [FILE] [--json] | url SERVICE | port SERVICE | bind SERVICE | ssh HOST | state | table   (FILE: --file, $HWC_OPS_FILE, else deploy/ops.json upward)"
+USAGE = "hwc ops check [FILE] [--json] | url SERVICE | port SERVICE | bind SERVICE | ssh HOST | state | table | gate SERVICE [--url U] [--force-human REASON]   (FILE: --file, $HWC_OPS_FILE, else deploy/ops.json upward)"
 
 
 def run(argv: list[str], ops: Mapping[str, Any], root: Path, prefix: str | None = None) -> int:
@@ -35,6 +36,8 @@ def run(argv: list[str], ops: Mapping[str, Any], root: Path, prefix: str | None 
                 print(endpoints.state_dir(ops, root, prefix))
             case ["table"]:
                 print(endpoints.table(ops))
+            case ["gate", *rest]:
+                return deploygate.main(rest, ops)
             case _:
                 print(USAGE, file=sys.stderr)
                 return 2
@@ -53,7 +56,10 @@ def cmd_ops(a: argparse.Namespace) -> int:
     except (ConfigError, FileNotFoundError) as e:
         print(e, file=sys.stderr)
         return 2
-    return run(a.rest, ops, root)
+    rest: list[str] = a.rest
+    if rest[:1] == ["gate"]:  # the gate's own options ride on the subcommand's parser
+        rest = rest + (["--url", a.url] if a.url else []) + (["--force-human", a.force_human] if a.force_human is not None else [])
+    return run(rest, ops, root)
 
 
 def check(rest: list[str], file: str | None, as_json: bool) -> int:
@@ -78,4 +84,6 @@ def register(sub: Any) -> None:
     p.add_argument("rest", nargs="*", metavar="ACTION", help=USAGE)
     p.add_argument("--file", metavar="OPS.json", help="the ops file (default: $HWC_OPS_FILE, else deploy/ops.json from the current directory up)")
     p.add_argument("--json", action="store_true", help="check: one JSON object on stdout")
+    p.add_argument("--url", metavar="URL", help="gate: the owner's address (default: the table's `real`)")
+    p.add_argument("--force-human", metavar="REASON", help="gate: a person at the machine overrides a refusal (logged)")
     p.set_defaults(fn=cmd_ops)

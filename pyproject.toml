@@ -46,4 +46,4 @@ pythonVersion = "3.13"
 venvPath = "."
 venv = ".venv"
 exclude = ["**/node_modules", "**/__pycache__", "**/.*"]
-strict = ["hwc/ops", "hwc/serve/lifecycle.py"]  # hwc.ops ships py.typed: consumers' strict checks read these annotations
+strict = ["hwc/ops", "hwc/serve/lifecycle.py", "hwc/serve/deployinfo.py", "hwc/serve/hubs.py"]  # hwc.ops ships py.typed: consumers' strict checks read these annotations

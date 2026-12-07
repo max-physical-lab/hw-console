@@ -65,3 +65,37 @@ def test_the_stop_signals_are_the_three_that_end_a_service():
 def test_a_fatal_exit_is_75_for_the_supervisor():
     r = subprocess.run([sys.executable, "-c", "from hwc.serve.lifecycle import fatal_exit; fatal_exit(0)"])
     assert r.returncode == lifecycle.FATAL_CODE == 75
+
+
+APP = """
+import sys
+from hwc.ops import jsonlog
+from hwc.serve import lifecycle
+from hwc.serve.app import Config, make_app
+
+async def ready(app):
+    print("ready", flush=True)  # the server is up and its stop-signal handlers are installed
+
+jsonlog.configure(stream=sys.stderr)
+app = make_app(Config(build=lambda emit: None))  # no page connects: no session is built
+app.on_startup.append(ready)
+lifecycle.serve_with_signals(app, "127.0.0.1", 0)
+"""
+
+
+@pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGINT, signal.SIGHUP])
+def test_a_real_aiohttp_server_exits_128_plus_the_stop_signal(sig):
+    """The whole path with nothing patched: run_app on the loop serve_with_signals owns, the signal from outside, the exit status."""
+    p = subprocess.Popen([sys.executable, "-c", APP], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        assert p.stdout is not None and p.stdout.readline().strip() == "ready"
+        p.send_signal(sig)
+        _, err = p.communicate(timeout=30)
+    finally:
+        if p.poll() is None:
+            p.kill()
+            p.communicate()
+    assert p.returncode == lifecycle.SIGNAL_EXIT + int(sig), err
+    events = [json.loads(x) for x in err.splitlines() if x.startswith("{")]
+    (rec,) = [r for r in events if r["event"] == "signal_received"]
+    assert rec["fields"]["signal"] == sig.name and rec["fields"]["first"] is True
