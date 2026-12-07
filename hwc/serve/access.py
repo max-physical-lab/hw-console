@@ -4,9 +4,11 @@ middleware).
 - Name (Host): this computer's own (LOCAL), the address the server is bound to (a deploy on a tailnet address) or a name the
   allow-list names (a `tailscale serve` name): a DNS-rebound page names a host of its own, never one of these.
 - Origin, when there is one (a browser sends it on /ws and on POST): the server's own, a sibling's (the same host name on one of
-  `siblings`, the ports of the consumer's other servers: one page switches between them without loading again; a GET answer to
-  a sibling's page carries its Origin in Access-Control-Allow-Origin, `sibling_cors`), or a name the allow-list names: another
-  site's page must not drive the machine (cross-site WebSocket hijacking).
+  `siblings`, the ports of the consumer's other servers: one page switches between them without loading again and asks the one
+  it is on: a GET or POST answer to a sibling's page, an error one too, carries its Origin in Access-Control-Allow-Origin,
+  `sibling_cors`, and its preflight, an OPTIONS asking for GET or POST with at most a Content-Type header, is answered,
+  `preflight`; a refusal carries no CORS header, nothing else is approved), or a name the allow-list names: another site's page
+  must not drive the machine (cross-site WebSocket hijacking).
 - Peer: loopback is always let in (a page or a tool on this computer: the local preview, an ssh tunnel), and so is the bound
   address itself; any other address only if the allow-list lists it (an IP or a CIDR). Behind `tailscale serve` every
   request comes from loopback, forwarded: tailscaled sets Tailscale-User-Login (a client's own is overwritten) and appends
@@ -131,18 +133,51 @@ def _loopback(addr: str | None) -> bool:
 ALLOW = web.AppKey("allow", Allow)
 
 
-async def sibling_cors(request: web.Request, response: web.StreamResponse) -> None:
-    """(on_response_prepare: a streamed answer too) A sibling's page may read this server's GET answers; not a refusal (the guard's
-    403 says nothing to a page that is not let in), and the answer's own Vary (Accept-Encoding) is kept."""
+CORS_METHODS = ("GET", "POST")  # what a sibling's page may ask of this server
+CORS_HEADERS = ("content-type",)  # the request headers it may send (a JSON POST); lower case, as a preflight lists them
+
+
+def _sibling(request: web.Request) -> str | None:
+    """The Origin of a sibling's page (the allow-list's: `Allow.own`) asking this server; None for its own page, a script and any other origin."""
     origin = request.headers.get("Origin")
-    if origin is None or request.method != "GET" or response.status >= 400 or not request.app[ALLOW].own(request) or urlsplit(origin).netloc == request.host:
+    if origin is None or not request.app[ALLOW].own(request) or urlsplit(origin).netloc == request.host:
+        return None
+    return origin
+
+
+def _preflight(request: web.Request) -> bool:
+    """A sibling's CORS preflight for a method and headers it may use (anything else is not approved: the route's own answer, no CORS header)."""
+    asked = {h.strip().lower() for h in request.headers.get("Access-Control-Request-Headers", "").split(",") if h.strip()}
+    return (request.method == "OPTIONS" and request.headers.get("Access-Control-Request-Method") in CORS_METHODS
+            and asked <= set(CORS_HEADERS) and _sibling(request) is not None)
+
+
+async def sibling_cors(request: web.Request, response: web.StreamResponse) -> None:
+    """(on_response_prepare: a streamed answer too) A sibling's page may read this server's GET and POST answers and the preflight's;
+    an answer to a request the guard let in, an error (a 400's {error}: the question's fault) too; not a refusal (the guard's 403 says
+    nothing to a page that is not let in); the answer's own Vary (Accept-Encoding) is kept."""
+    origin = _sibling(request)
+    if origin is None or request.get(REFUSED) or not (request.method in CORS_METHODS or _preflight(request)):
         return
     response.headers["Access-Control-Allow-Origin"] = origin
     response.headers.add("Vary", "Origin")
 
 
 @web.middleware
+async def preflight(request: web.Request, handler):
+    """(after `guard`) Answer a sibling's preflight (204: the methods and headers it may use; `sibling_cors` adds the origin)."""
+    if _preflight(request):
+        return web.Response(status=204, headers={"Access-Control-Allow-Methods": ", ".join(CORS_METHODS), "Access-Control-Allow-Headers": "Content-Type",
+                                                 "Access-Control-Max-Age": "600", "Vary": "Access-Control-Request-Method, Access-Control-Request-Headers"})
+    return await handler(request)
+
+
+REFUSED = web.RequestKey("hwc.refused", bool)  # the request key the guard sets on a request it refuses: no CORS header on its 403
+
+
+@web.middleware
 async def guard(request: web.Request, handler):
     if why := request.app[ALLOW].why(request):
+        request[REFUSED] = True
         raise web.HTTPForbidden(text=f"{request.path}: {why}")
     return await handler(request)

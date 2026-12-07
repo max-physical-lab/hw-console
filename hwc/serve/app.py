@@ -31,7 +31,7 @@ from typing import Any, Protocol
 from aiohttp import WSCloseCode, WSMsgType, web
 
 from hwc import serve
-from hwc.serve.access import ALLOW, HINT, Allow, guard, sibling_cors
+from hwc.serve.access import ALLOW, HINT, Allow, guard, preflight, sibling_cors
 from hwc.serve.gate import Gate
 from hwc.serve.inbox import refusal
 from hwc.serve.lease import Lease
@@ -280,7 +280,7 @@ def make_app(config: Config, *, allow: str | Allow | None = None, bind: str | No
     allow: who else may reach it (hwc.serve.access: an Allow, or its spec; None: the environment's HWC_ALLOW; loopback always);
     prefix: where hwc's browser modules are mounted (the pages' importmap entry "hwc/").
     The consumer adds its own routes to the returned app, its catch-all static route last."""
-    app = web.Application(middlewares=[guard, no_cache])
+    app = web.Application(middlewares=[guard, preflight, no_cache])
     app[HUB] = Hub(config)
     app[ALLOW] = Allow.of(allow, bind, os.environ.get(ALLOW_ENV), config.allow_hint)
     app.on_response_prepare.append(sibling_cors)
