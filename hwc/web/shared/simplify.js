@@ -9,7 +9,14 @@
 // itself when there is nothing to gain or it is not a plain indexed position+normal mesh.
 // simplifyMeshes(S, THREE, meshes, {error, yieldMs}) -> {before, after, ms}: each mesh's geometry replaced.
 const SIMPLIFIER = 'https://cdn.jsdelivr.net/npm/meshoptimizer@1.3.0/meshopt_simplifier.js';
-const NORMAL_WEIGHT = 0.5; // how much a normal's change counts against a collapse (meshoptimizer's attribute weights)
+// How much a normal's change counts against a collapse (meshoptimizer's attribute weights), and the Regularize flag
+// (regular triangle shapes). At 0.5 the output's triangles mixed normals across bearing creases (dark speckle,
+// hw-console issue #9). Measured on the consumer's model at error 0.003, 3 + Regularize: 58.6 % of the triangles kept
+// (0.5: 39.6 %), arm crop 69 px differing by more than 8 levels (0.5: 1 207), triangles whose corners are 70 deg or more
+// apart 226 (0.5: 6 497). Regularize keeps a regular grid (a generated torus) at 99 %, so the reduction test uses an
+// irregular tessellation, as OCC's is.
+const NORMAL_WEIGHT = 3;
+const FLAGS = ['Regularize'];
 const MIN_TRIANGLES = 64; // below this a part is left alone: nothing to save
 
 let loading = null;
@@ -39,7 +46,7 @@ export function simplifyGeometry(S, THREE, geometry, { error = 0.003, keep = 0 }
   const normals = floatNormals(nor);
   const indices = index.array instanceof Uint32Array ? index.array : Uint32Array.from(index.array);
   const [kept] = S.simplifyWithAttributes(indices, pos.array, 3, normals, 3, [NORMAL_WEIGHT, NORMAL_WEIGHT, NORMAL_WEIGHT],
-    null, Math.max(0, Math.floor(keep * indices.length / 3) * 3), error, []);
+    null, Math.max(0, Math.floor(keep * indices.length / 3) * 3), error, FLAGS);
   if (kept.length >= indices.length * 0.95) return geometry; // not worth the swap
   // keep only the vertices still used, in first-use order (deterministic)
   const remap = new Int32Array(pos.count).fill(-1);
