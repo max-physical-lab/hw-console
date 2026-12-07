@@ -6,8 +6,8 @@
                   "sim": {"host": "main", "port": 8730, "bind": "tailnet", "label": "com.example.sim"}}}
 
 Required: schema, project, slug, hosts, services. Optional: env_prefix (default: the slug upper-cased), repo, checkout_rel, state_dir,
-deploy_dir, output_dir, launchd_prefix, jobs, allow, and the sections assets, compute, backup, cloud, pipelines (the layers that read them
-check their insides). An unknown key is a problem, so a typo is not silently ignored; the contract only grows.
+deploy_dir, output_dir, launchd_prefix, jobs, allow, and the sections assets, deploy, backup (the shell tools of hwc/ops/sh read them) and power (hwc.serve.deployinfo's state words), all checked here,
+and compute, cloud, pipelines (the layers that read them check their insides). An unknown key is a problem, so a typo is not silently ignored; the contract only grows.
 
 `accept` names the older schemas a consumer still reads while it moves to this one (a table of hosts, services, jobs and allow): they need
 neither project nor slug and are checked no further than being objects, as that table's own reader always did.
@@ -31,11 +31,18 @@ from hwc.schemas import Problem
 
 REQUIRED = ("schema", "project", "slug", "hosts", "services")
 STR_KEYS = ("project", "slug", "env_prefix", "repo", "checkout_rel", "state_dir", "deploy_dir", "output_dir", "launchd_prefix")
-MAP_KEYS = ("jobs", "allow", "assets", "compute", "backup", "cloud", "pipelines")
+MAP_KEYS = ("jobs", "allow", "assets", "deploy", "power", "compute", "backup", "cloud", "pipelines")
 HOST_KEYS: dict[str, type] = {"ip": str, "ssh": str, "role": str, "lane_slots_cap": int, "nice": int}
 SERVICE_KEYS: dict[str, type] = {
     "host": str, "port": int, "bind": str, "label": str, "page": str, "probe": str, "state_subdir": str, "not_ahead_of": str, "post_deploy": str,
 }  # fmt: skip
+SECTIONS: dict[str, dict[str, type]] = {  # the insides of the sections the shell tools (hwc/ops/sh/) read; the others are their layers' own
+    "assets": {"dirs": list, "marker": str, "fresh_cmd": str, "build_cmd": str, "clone_from": list},
+    "deploy": {"gated": list, "gate_cmd": str, "check_cmd": str, "estimate_cmd": str, "legacy": dict},
+    "backup": {"dest": str, "log_max_mb": int, "archive": dict},
+    "power": {"driving": list, "safe": list},  # the session's state words (hwc/serve/deployinfo.py power_words)
+}
+ARCHIVE_KEYS: dict[str, type] = {"globs": list, "local_h": int, "index": str}
 BINDS = ("loopback", "tailnet")
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 PREFIX = re.compile(r"^[A-Z][A-Z0-9_]*$")
@@ -47,6 +54,11 @@ Obj = dict[str, Any]
 def _obj(v: Any) -> Obj | None:
     """`v` as an object (a dict), or None: the one place a loaded JSON value is narrowed."""
     return cast(Obj, v) if isinstance(v, dict) else None
+
+
+def _strings(v: Any) -> bool | None:
+    """None when `v` is not a list; else whether every item is a string (the one place a loaded list is narrowed)."""
+    return all(isinstance(x, str) for x in cast(list[Any], v)) if isinstance(v, list) else None
 
 
 def _typed(where: str, doc: Obj, keys: dict[str, type], required: Sequence[str]) -> list[Problem]:
@@ -104,6 +116,9 @@ def _service(name: str, s: Obj, hosts: Obj, services: Obj, ports: dict[int, str]
         out.append(Problem(f"{where}.host", f"{host!r} is not a host (have: local, {', '.join(hosts)})", '"host": "local"'))
     if host == "local" and bind == "tailnet":
         out.append(Problem(where, "a service on 'local' has no tailnet ip, so bind 'tailnet' is impossible", '"bind": "loopback"'))
+    post = s.get("post_deploy")
+    if isinstance(post, str) and post not in services:
+        out.append(Problem(f"{where}.post_deploy", f"{post!r} is not a service (have: {', '.join(services)})"))
     if isinstance(ahead, str) and ahead not in services:
         out.append(Problem(f"{where}.not_ahead_of", f"{ahead!r} is not a service (have: {', '.join(services)})"))
     return out
@@ -119,6 +134,29 @@ def _services(services: Obj | None, hosts: Obj | None) -> list[Problem]:
             out.append(Problem(f"services.{name}", "must be an object {host, port, bind}"))
             continue
         out += _typed(f"services.{name}", s, SERVICE_KEYS, ("host", "port", "bind")) + _service(name, s, hosts or {}, services, ports)
+    return out
+
+
+def _sections(d: Obj) -> list[Problem]:
+    """The sections the shell tools read: their keys and types (a list holds strings, `legacy` maps service -> directory name)."""
+    out: list[Problem] = []
+    for name, keys in SECTIONS.items():
+        if (sec := _obj(d.get(name))) is None:
+            continue
+        out += _typed(name, sec, keys, ())
+        for k in ("dirs", "clone_from", "gated", "driving", "safe"):
+            if _strings(sec.get(k)) is False:
+                out.append(Problem(f"{name}.{k}", "must be a list of strings", f'"{k}": ["a", "b"]'))
+        if name == "deploy" and (leg := _obj(sec.get("legacy"))) is not None:
+            known = _obj(d.get("services")) or {}
+            out += [Problem(f"deploy.legacy.{k}", f"{v!r}, expected a directory name", '"sim": "sim-live"') for k, v in leg.items() if not isinstance(v, str)]
+            out += [Problem(f"deploy.legacy.{k}", "is not a service", "name a service of `services`") for k in leg if k not in known]
+        if name == "assets" and "marker" in sec and not sec.get("dirs"):
+            out.append(Problem("assets.dirs", "assets.marker is set but no directory is listed to clone or harvest", '"dirs": ["web/assets"]'))
+        if name == "backup" and (arc := _obj(sec.get("archive"))) is not None:
+            out += _typed("backup.archive", arc, ARCHIVE_KEYS, ())
+            if _strings(arc.get("globs")) is False:
+                out.append(Problem("backup.archive.globs", "must be a list of strings", '"globs": ["records/*.raw.*"]'))
     return out
 
 
@@ -143,7 +181,7 @@ def check_ops(doc: Any, accept: Sequence[str] = ()) -> list[Problem]:
     for who, ip in (_obj(d.get("allow")) or {}).items():
         out += _ip(f"allow.{who}", ip, '"allow": {"laptop": "100.64.0.3"}')
     hosts = _obj(d.get("hosts"))
-    return out + _hosts(hosts) + _services(_obj(d.get("services")), hosts)
+    return out + _sections(d) + _hosts(hosts) + _services(_obj(d.get("services")), hosts)
 
 
 def find_ops(start: Path | None = None, ops_file: Path | str | None = None, env: Mapping[str, str] | None = None) -> Path:

@@ -18,3 +18,4 @@ def test_the_wheel_has_py_typed_and_the_ops_modules(tmp_path):
     on_disk = {p.relative_to(ROOT).as_posix() for p in (ROOT / "hwc" / "ops").rglob("*") if p.is_file() and "__pycache__" not in p.parts}
     assert on_disk <= names, f"in hwc/ops but not in the wheel: {sorted(on_disk - names)}"
     assert "hwc/serve/lifecycle.py" in names
+    assert {"hwc/ops/sh/deploy.sh", "hwc/ops/sh/ops-lib.sh", "hwc/ops/sh/plat.sh"} <= names, "the shell tools `hwc ops <tool>` execs"

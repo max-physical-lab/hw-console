@@ -10,4 +10,5 @@ from pathlib import Path
 
 SCHEMA = "hwc.ops/1"  # the ops.json contract (hwc/ops/config.py)
 FILE = Path("deploy") / "ops.json"  # where a project keeps it, relative to its root
+SH = Path(__file__).parent / "sh"  # the shell tools (`hwc path ops`): plat.sh, lockf.sh, service-host.sh, deploy.sh ...; HWC_OPS_SH points here
 ENV_FILE = "HWC_OPS_FILE"  # names another file (a sandbox, a worktree's copy): read before a search from the cwd

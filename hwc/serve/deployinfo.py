@@ -54,8 +54,10 @@ def energized(state: str | None, drives: Any, driving: Sequence[str] = DRIVING, 
 
 def power_words(ops: Mapping[str, Any]) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """(driving, safe) of an ops table: its `power.driving` and `power.safe` word lists, each defaulting to DRIVING / SAFE."""
-    power = ops.get("power") or {}
-    return tuple(power.get("driving") or DRIVING), tuple(power.get("safe") or SAFE)
+    power: Mapping[str, Any] = ops.get("power") or {}
+    driving: Sequence[str] = power.get("driving") or DRIVING
+    safe: Sequence[str] = power.get("safe") or SAFE
+    return tuple(driving), tuple(safe)
 
 
 def facts(

@@ -1,0 +1,116 @@
+#!/bin/sh
+# sh service-host.sh <service>: what every launchd unit of a service runs (the project's deploy/sp2-host.sh-style wrapper sets HWC_OPS_FILE and
+# execs this), from the service's deploy directory (<deploys>/<service> -> <deploys>/<slug>-<sha12>). One place for what a service needs
+# before its Python starts:
+#   1. its environment: <state>/env/<service>.env (the only environment file), then <PREFIX>_STATE_DIR (the table's `state_subdir` under the
+#      state dir), <PREFIX>_SERVICE and <PREFIX>_ALLOW (ops.json `allow`), then the project's deploy/hooks/env.sh (ops-lib.sh ops_service_env);
+#   2. its address: a tailnet service waits for its host's tailnet ip (every 2 s, at most WAIT_S=180 s). At boot launchd starts it before
+#      Tailscale has the address; a server that died on bind every 10 s wrote a 52 MB traceback log. Not up in time -> exit 75 (EX_TEMPFAIL):
+#      launchd retries after ThrottleInterval (KeepAlive SuccessfulExit=false);
+#   3. its logs: <state>/logs/<service>.{out,err}.log over LOG_MAX_MB (50) are copied to .1 (.1 -> .2 -> .3) and truncated (launchd holds them
+#      open, O_APPEND: a rename would leave it writing into .1);
+#   4. run as a child (not exec: the crash reporter runs after it; <state>/crashes/<service>.run tells it this instance's start, where its
+#      lines begin in the error log and its pids). launchd's TERM/INT/HUP are passed on to it (the server stops its devices and closes), and a
+#      stop this way is no crash; a child still running STOP_GRACE_S (30 s) later is killed (KILL), as is one that stops answering its probe
+#      (the liveness probe below: status 70, a crash). What runs is the project's deploy/hooks/launch.sh, sourced with $svc, $ip, $port and
+#      $state set: it sets `module` (run as `uv run --frozen python -m $module`) and the arguments with `set --`.
+#      Exit status: 128+N with N a stop signal (1, 2, 15) = a stop, logged by crashreport.sh, never filed; any other non-zero status without a
+#      stop from launchd is a crash (a crash signal such as 134 or 139 included): crashreport.sh counts it and reports it to GitHub (crash /
+#      severity:high); 137 (KILLed after the stop grace) and 70 (stopped by the liveness probe) are crashes too. The status itself is passed
+#      on unchanged: launchd's KeepAlive {SuccessfulExit = false} restarts it.
+# Knobs (HWC_<KEY>, or <PREFIX>_<KEY>): STOP_GRACE_S, PROBE_S (10), PROBE_FAILS (6), WAIT_S, LOG_MAX_MB; whole numbers of at least 1.
+set -u
+tool=service-host svc=${1:-}
+here=$(cd "$(dirname "$0")" && pwd)
+HWC_OPS_SH=$here
+export HWC_OPS_SH
+. "$here/ops-lib.sh"
+# jq is required here (first use: ops_services reads the table through it); launchd's PATH must include /opt/homebrew/bin, where Homebrew's jq is.
+ops_need || exit 78
+services=$(ops_services) || exit 78
+ops_has "$services" "$svc" || { echo "usage: sh service-host.sh $services" >&2; exit 64; }
+root=$(ops_root)
+cd "$root" || exit 78
+_hwc_pfx=$(ops_prefix)
+. "$here/plat.sh"
+state=$(ops_state)
+envfile="$state/env/$svc.env"
+[ -r "$envfile" ] || { echo "service-host: no $envfile (the service's environment file, sourced as sh)" >&2; exit 78; }
+ops_service_env "$svc" "$state" || { echo "service-host: needs jq and $hwc_ops, and a readable $envfile" >&2; exit 78; }
+_hwc_pfx=$(ops_prefix)
+eval "mkdir -p \"\$${_hwc_pfx}_STATE_DIR\""
+port=$(ops_svc "$svc" port) bind=$(ops_svc "$svc" bind) host=$(ops_svc "$svc" host)
+if [ "$bind" = tailnet ]; then ip=$(ops_host_ip "$host"); else ip=127.0.0.1; fi
+
+grace=$(hwc_env STOP_GRACE_S 30) every=$(hwc_env PROBE_S 10) most=$(hwc_env PROBE_FAILS 6)
+for k in grace every most; do  # (checked before the tailnet wait: a bad knob is told at once; whole seconds/counts of at least 1: a 0 or a word would break the arithmetic below)
+  eval "v=\$$k"; case $v in ''|*[!0-9]*|0) echo "service-host: $k=$v is not a whole number >= 1" >&2; exit 78;; esac
+done
+
+waited=0 limit=$(hwc_env WAIT_S 180)
+until ifconfig 2>/dev/null | grep -q "inet $ip "; do
+  if [ "$waited" -ge "$limit" ]; then
+    echo "service-host: $ip is not up after ${limit} s (Tailscale?); exit 75, launchd tries again" >&2
+    exit 75
+  fi
+  sleep 2
+  waited=$((waited + 2))
+done
+
+logs="$state/logs"
+mkdir -p "$logs"
+for f in "$logs/$svc.out.log" "$logs/$svc.err.log"; do
+  if [ "$(plat_size "$f")" -gt $(($(hwc_env LOG_MAX_MB 50) * 1048576)) ]; then
+    [ ! -e "$f.2" ] || mv -f "$f.2" "$f.3"
+    [ ! -e "$f.1" ] || mv -f "$f.1" "$f.2"
+    cp -p "$f" "$f.1" && : > "$f"
+  fi
+done
+
+hook="$root/deploy/hooks/launch.sh"
+[ -r "$hook" ] || { echo "service-host: no $hook: it sets \`module\` and the arguments (set --) for \$svc \$ip \$port \$state" >&2; exit 78; }
+module=
+. "$hook"
+[ -n "$module" ] || { echo "service-host: $hook did not set \`module\`" >&2; exit 78; }
+probe=$(ops_probe "$svc")
+child= py= stopping= wedged= answered= fails=0
+end_child() {  # TERM to the child; still running after $grace s (inside the plist's ExitTimeOut 60): KILL to it and its own child (uv's python)
+  kill -TERM "$child" 2>/dev/null
+  ( sleep "$grace"; kill -0 "$child" 2>/dev/null || exit 0; echo "wrapper_kill=$grace" >> "$run"; pkill -KILL -P "$child"; kill -KILL "$child" 2>/dev/null ) &
+}
+trap 'stopping=1; [ -z "$child" ] || end_child' TERM INT HUP
+# this instance's record for crashreport.sh: where its lines start in the error log (the log holds earlier instances too: a report quoted an
+# older instance's fatal line), its processes (a jetsam report names the pids it killed), and a KILL from end_child
+run="$state/crashes/$svc.run"
+mkdir -p "$state/crashes"
+printf 'start=%s\nfrom=%s\n' "$(date +%s)" "$(plat_size "$logs/$svc.err.log")" > "$run"
+uv run --frozen python -m "$module" "$@" &
+child=$!
+echo "pid=$child" >> "$run"
+# the liveness probe: once the service has answered its probe (ops.json `probe`, as deploy.sh polls it), `most` misses in a row (every $every s)
+# stop it the same way, and the wrapper's status is 70 (EX_SOFTWARE): a crash, filed (a hub stopped answering at 100% CPU for 9 min unseen;
+# TERM did not stop it, launchd killed only this wrapper and the next server died on bind)
+tick=0
+while kill -0 "$child" 2>/dev/null; do
+  sleep 1 & wait $!  # (1 s ticks: an exit is seen within one; wait: a trapped stop interrupts it)
+  tick=$((tick + 1))
+  if [ -z "$py" ]; then  # uv's python, once it runs
+    py=$(pgrep -P "$child" 2>/dev/null | head -n 1)
+    [ -z "$py" ] || echo "pid=$py" >> "$run"
+  fi
+  [ -z "$stopping$wedged" ] && [ $((tick % every)) -eq 0 ] && kill -0 "$child" 2>/dev/null || continue
+  if curl -sf -m 5 -o /dev/null "http://$ip:$port$probe"; then
+    answered=1 fails=0
+  elif [ -n "$answered" ] && fails=$((fails + 1)) && [ "$fails" -ge "$most" ]; then
+    echo "service-host: $svc has not answered $probe for $((fails * every)) s: stopping it (TERM, KILL after ${grace} s)" >&2
+    wedged=1
+    end_child
+  fi
+done
+wait "$child"; rc=$?
+[ -z "$wedged" ] || rc=70
+# a stop by signal (128+N, the reporter decides) is logged and never filed; any other non-zero status is a crash unless launchd asked for the stop
+if [ "$rc" -ne 0 ] && { [ -z "$stopping" ] || [ "$rc" -gt 128 ]; }; then
+  sh "$here/crashreport.sh" "$svc" "$rc" "$state" "$root" || true
+fi
+exit "$rc"

@@ -1,6 +1,6 @@
 """CLAUDE.md's iron rules as tests (they had no check in 2.0, and files went over).
 
-2. Every .py/.js/.mjs file is at most 300 lines.
+2. Every .py/.js/.mjs/.sh file is at most 300 lines.
 6. The agent page (hwc/web/agent.js and the modules it imports) takes no input and runs no IK; its import reach is
    tests/web_reach.test.mjs.
 7. No robot-specific words in hwc itself; no path sources in pyproject on main; generated files are not tracked.
@@ -32,7 +32,7 @@ def tracked(*suffixes: str) -> list[str]:
 
 
 def test_files_are_at_most_300_lines():
-    files = tracked(".py", ".js", ".mjs")
+    files = tracked(".py", ".js", ".mjs", ".sh")
     assert files, "git ls-files found nothing"
     over = {f: n for f in files if (n := len((ROOT / f).read_bytes().splitlines())) > MAX_LINES}
     assert not over, f"over {MAX_LINES} lines (split the module): {over}"
@@ -41,7 +41,7 @@ def test_files_are_at_most_300_lines():
 def test_no_robot_words_in_hwc():
     """hwc/, schema/ and the docs of the contract carry no Stewart vocabulary: tests and fixtures may."""
     hits = {}
-    for f in tracked(".py", ".js", ".mjs", ".css", ".json", ".md"):
+    for f in tracked(".py", ".js", ".mjs", ".sh", ".css", ".json", ".md", ".yaml", ".yml"):
         if f.startswith(("tests/", "node_modules/", ".github/")) or f in ("package-lock.json", "uv.lock", "CLAUDE.md", "AGENTS.md"):
             continue
         for n, line in enumerate((ROOT / f).read_text().splitlines(), 1):

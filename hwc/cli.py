@@ -9,7 +9,7 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
-from hwc import parity, schemas, serve, wire
+from hwc import ops, parity, schemas, serve, wire
 from hwc import run as runfile
 from hwc.check import Report, assets_state, check_project, spec_placeholders
 from hwc.ops import ops_cli
@@ -159,7 +159,7 @@ def cmd_schema(a: argparse.Namespace) -> int:
 
 def cmd_path(a: argparse.Namespace) -> int:
     web = Path(serve.WEB)
-    print({"web": web, "resolver": web / "node-resolve.mjs"}[a.what])
+    print({"web": web, "resolver": web / "node-resolve.mjs", "ops": ops.SH}[a.what])
     return 0
 
 
@@ -188,6 +188,9 @@ def cmd_world(a: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["ops"] and argv[1:2] and argv[1] in ops_cli.SHELL_TOOLS:  # the shell tools take their own options: not argparse's
+        return ops_cli.shell(argv[1], argv[2:])
     ap = argparse.ArgumentParser(prog="hwc", description="hw-console: check a robot project, read its status, print the hwc/1 schemas.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name, fn, help_ in (("check", cmd_check, "validate hwc.json, the MJCF scenes, the home file, specs and built assets"),
@@ -213,7 +216,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("kind", choices=schemas.KINDS)
     p.set_defaults(fn=cmd_schema)
     p = sub.add_parser("path", help="print where hwc's browser modules are (for tsc's paths, `node --import`)")
-    p.add_argument("what", choices=["web", "resolver"], help="web: the directory importmap \"hwc/\" points at; resolver: the node resolver hook file")
+    p.add_argument("what", choices=["web", "resolver", "ops"], help="web: the directory importmap \"hwc/\" points at; resolver: the node resolver hook file; ops: the shell tools of hwc.ops (HWC_OPS_SH)")
     p.set_defaults(fn=cmd_path)
     p = sub.add_parser("parity", help="record per-key hashes of the consumer's parity.traj, or diff two records")
     ps = p.add_subparsers(dest="action", required=True)
