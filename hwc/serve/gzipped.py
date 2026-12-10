@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import gzip
 import mimetypes
+from collections import OrderedDict
 from pathlib import Path
 
 from aiohttp import web
@@ -24,20 +25,22 @@ LEVEL = 6  # gzip level: 9 saves 2 % more for 3× the time
 
 mimetypes.add_type("model/gltf-binary", ".glb")
 
-_cache: dict[Path, tuple[tuple[int, int], bytes]] = {}
 _locks: dict[Path, asyncio.Lock] = {}
 
 
-def handler(root: Path):
-    """A GET handler for {name} under root: gzipped when large and the client takes gzip, else as is."""
+def handler(root: Path, *, min_size: int = MIN_SIZE, keep: int | None = None):
+    """A GET handler for {name} under root: gzipped when at least min_size bytes and the client takes gzip, else as is.
+    keep bounds the in-memory cache to that many files, the least recently served dropped first (None: unbounded);
+    each handler owns its cache, so a folder of many large files (recorded runs) does not pin them all."""
     root = root.resolve()
+    cache: OrderedDict[Path, tuple[tuple[int, int], bytes]] = OrderedDict()
 
     async def get(request: web.Request) -> web.StreamResponse:
         path = (root / request.match_info["name"]).resolve()
         if not path.is_relative_to(root) or not path.is_file():
             raise web.HTTPNotFound()
         st = path.stat()
-        if st.st_size < MIN_SIZE or "gzip" not in request.headers.get("Accept-Encoding", ""):
+        if st.st_size < min_size or "gzip" not in request.headers.get("Accept-Encoding", ""):
             return web.FileResponse(path)
         key = (st.st_mtime_ns, st.st_size)
         etag = f'"{key[0]:x}-{key[1]:x}-gz"'
@@ -45,10 +48,13 @@ def handler(root: Path):
         if request.headers.get("If-None-Match") == etag:
             return web.Response(status=304, headers=headers)
         async with _locks.setdefault(path, asyncio.Lock()):  # one compression per file at a time
-            hit = _cache.get(path)
+            hit = cache.get(path)
             if hit is None or hit[0] != key:
                 body = await asyncio.get_running_loop().run_in_executor(None, _gzip, path)
-                hit = _cache[path] = (key, body)
+                hit = cache[path] = (key, body)
+            cache.move_to_end(path)
+            while keep is not None and len(cache) > keep:
+                cache.popitem(last=False)
         kind = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
         return web.Response(body=hit[1], content_type=kind,
                             headers=headers | {"Content-Encoding": "gzip"})
