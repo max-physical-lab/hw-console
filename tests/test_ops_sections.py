@@ -9,7 +9,7 @@ from tests.test_ops_endpoints import OPS
 
 SECTIONS = {
     "assets": {"dirs": ["web/assets"], "marker": "web/assets/rig.json", "fresh_cmd": "uv run check", "build_cmd": "make assets", "clone_from": ["a"]},
-    "deploy": {"gated": ["real"], "gate_cmd": "uv run hwc ops gate", "check_cmd": "true", "estimate_cmd": "true", "legacy": {"sim": "arm-live"}},
+    "deploy": {"gated": ["real"], "gate_cmd": "uv run hwc ops gate", "check_cmd": "true", "estimate_cmd": "true", "live_cmd": "true", "legacy": {"sim": "arm-live"}},
     "backup": {"dest": "/Volumes/x/arm", "log_max_mb": 50, "archive": {"globs": ["links/*.raw.*"], "local_h": 12, "index": "links/ARCHIVED.sha256"}},
     "power": {"driving": ["live"], "safe": ["off"]},
 }
@@ -33,6 +33,7 @@ def test_the_example_sections_are_well_formed():
         ("deploy", {"legacy": {"ghost": "x"}}, "deploy.legacy.ghost", "not a service"),
         ("deploy", {"legacy": {"sim": 3}}, "deploy.legacy.sim", "directory name"),
         ("deploy", {"check_cmd": 1}, "deploy.check_cmd", "expected str"),
+        ("deploy", {"live_cmd": 1}, "deploy.live_cmd", "expected str"),
         ("backup", {"log_max_mb": "big"}, "backup.log_max_mb", "expected int"),
         ("backup", {"archive": {"local_h": "x"}}, "backup.archive.local_h", "expected int"),
         ("backup", {"archive": {"globs": [1]}}, "backup.archive.globs", "list of strings"),

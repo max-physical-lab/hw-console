@@ -20,7 +20,9 @@
 #   8 poll the service's probe (curl -f, so a 503 is no answer) until it answers with the new sha (POLL_S, 90 s); then the service named by
 #     `post_deploy` is restarted at it (the process listening on its port is ended, its supervisor restarts it, polled for the sha); tag it
 #     (a failed tag is logged as tag "none" and the deploy stays live); otherwise roll back to prev_dir and kickstart, polled for the previous
-#     sha the same way (logged as live true|false); with no prev_dir stop the label (bootout: a failed first version is not left serving)
+#     sha the same way (logged as live true|false); with no prev_dir stop the label (bootout: a failed first version is not left serving).
+#     Once live, `deploy.live_cmd` (the project's own step) runs in the staged checkout: its output is printed; a failure is said and
+#     logged (live_cmd rc), never a rollback. Then the post_deploy restart.
 # Exit: 0 live (or staged, not installed) | 2 refused by the gate or no rollback target | 4 stale assets | 5 check failed | 6 rolled back |
 #       7 dirty | 8 rolled back, but the previous version does not answer | 64 usage | 78 no table
 # Knobs (HWC_<KEY> or <PREFIX>_<KEY>): STATE_DIR, DEPLOY_DIR (the table's deploy_dir, else ~/deploy), REPO (the main checkout), POLL_S.
@@ -261,6 +263,12 @@ if answers "$sha12"; then
   else
     log live tag '"none"'
     say "live: $url answers $sha12; the tag $tag was not made or pushed (git -C $repo push origin $tag)"
+  fi
+  lcmd=$(tget .deploy.live_cmd)
+  if [ -n "$lcmd" ]; then  # the project's step once live (its launcher files, say): a failure is said and logged, the deploy stays live
+    lout=$(cd "$staging" && eval "$lcmd" 2>&1); lrc=$?
+    [ -z "$lout" ] || printf '%s\n' "$lout" | while IFS= read -r l; do say "$l"; done
+    [ "$lrc" -eq 0 ] || { say "live_cmd exited $lrc: the deploy stays live (fix the step, then deploy again)"; log live_cmd rc "$lrc"; }
   fi
   after=$(ops_svc "$svc" post_deploy)
   [ -z "$after" ] || restart_after "$after" "$sha12"
