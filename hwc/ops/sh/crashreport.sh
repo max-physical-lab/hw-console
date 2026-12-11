@@ -2,9 +2,11 @@
 # sh crashreport.sh <svc> <status> <state dir> <checkout dir>: the crash reporter. service-host.sh runs it after a service exits
 # abnormally (a status other than 0, and not a stop from launchd). It counts the service's crashes in a rolling window
 # (CRASH_WINDOW_S, default 3600 s) in <state>/crashes/<svc>.crashes. On the 1st crash of a window and on every 10th it opens a GitHub
-# issue for the crash's signature, or comments on the one already there (`gh issue list --search <signature>`, open or closed; labels
-# crash and severity:high). The report: the fatal line (the service's log line whose event is "fatal"), the signature's basis with its
-# numbers taken out, the last 50 lines of the service's error log, the checkout's sha, the machine and the count.
+# issue for the crash's signature, or comments on the one already there. The issue of a signature is the one this machine recorded when it
+# opened it (<state>/crashes/issues.tsv: "<svc> <signature> <number>"), not a GitHub search: the search answers nothing for a flagged
+# organisation, and five issues came from one crash loop (#527-#531). A recorded issue that is closed takes a new one. Labels crash and
+# severity:high. The report: the fatal line (the service's log line whose event is "fatal"), the signature's basis with its numbers taken
+# out, the last 50 lines of the service's error log, the checkout's sha, the machine and the count.
 # Only the crashed instance's own lines count (<state>/crashes/<svc>.run, written by service-host.sh); a KILL is attributed
 # to its sender (the wrapper's KILL, or jetsam from a JetsamEvent report in CRASH_DIAG_DIR naming one of the instance's pids).
 # No gh on PATH, or GitHub not answering: the report is written to <state>/crashes/report-<utc>-<svc>.md and this says so on stderr.
@@ -124,27 +126,35 @@ report="$dir/report-$utc-$svc.md"
   printf -- '- host sha: `%s`, checkout `%s`\n- time: %s\n\n' "$sha" "$root" "$utc"
   [ "$signame" != KILL ] || printf 'Killed by signal KILL: %s%s.\n\n' "${killer:-no record names the sender}" "${detail:+ ($detail)}"
   printf 'Fatal line of this run:\n```\n%s\n```\n\n' "${fatal:-(none: this run logged no fatal line)}"
+  [ -e "$errlog" ] || printf 'The error log does not exist: this service wrote nothing to it (its stderr went elsewhere: check its loop).\n\n'
   printf 'Last 50 of %s, %s:\n```\n' "$errlog" "$scope"
   tail -n 50 "$seg" 2>/dev/null
   printf '```\n'
 } | redact > "$report"
 title="crash: $svc: $(printf '%s' "$basis" | cut -c1-90)"
 
+# the signature's issue from this machine's record (the last line for it wins: a closed issue's successor is written after it)
+issues="$dir/issues.tsv"
+known=$(awk -v s="$svc" -v g="$sig" '$1 == s && $2 == g { n = $3 } END { print n }' "$issues" 2>/dev/null)
 offline=
 if [ -z "$repo" ]; then
   offline="no repository to file in (CRASH_REPO, or the ops table's repo)"
 elif ! command -v gh >/dev/null 2>&1; then
   offline="gh is not on PATH"
-elif ! found=$(gh issue list -R "$repo" --label crash --state all --search "$sig in:body" --json number --jq '.[0].number // empty' 2>/dev/null); then
-  offline="gh could not list the issues (offline?)"
 fi
 done=
 if [ -z "$offline" ]; then
-  if [ -n "$found" ]; then
-    gh issue comment "$found" -R "$repo" --body-file "$report" >/dev/null 2>&1 && done="comment on #$found"
+  open=
+  if [ -n "$known" ]; then  # (a state that cannot be read is taken as open: a comment is the safe side, never a second issue)
+    state=$(gh issue view "$known" -R "$repo" --json state --jq .state 2>/dev/null)
+    [ "$state" = CLOSED ] || open=$known
+  fi
+  if [ -n "$open" ]; then
+    gh issue comment "$open" -R "$repo" --body-file "$report" >/dev/null 2>&1 && done="comment on #$open"
   else
     gh label create crash -R "$repo" --force --color B60205 >/dev/null 2>&1
     url=$(gh issue create -R "$repo" --title "$title" --body-file "$report" --label crash --label severity:high 2>/dev/null) && done="opened $url"
+    [ -z "$done" ] || printf '%s %s %s\n' "$svc" "$sig" "${url##*/}" >> "$issues"
   fi
   [ -n "$done" ] || offline="gh could not write the issue (offline?)"
 fi
