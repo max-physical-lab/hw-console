@@ -12,9 +12,11 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
+
+import numpy as np
 
 from hwc.ops import durable
 from hwc.project import ConfigError
@@ -24,6 +26,7 @@ from hwc.wire import QUAT_TOL
 
 SCHEMA = "hwc.run/1"
 OLD_KEYS = ("joints", "pose", "setpoint")  # what the files recorded before hwc.run/1 carry in place of schema/q/base
+NUMBER_TYPES = (int, float)  # the exact types the fast path reads as "number" (bool is its own type, so it takes the schema's path)
 
 
 def make(robot: Mapping[str, Any], *, name: str, label: str, fps: float, t: Sequence[float], q: Sequence[Sequence[float]],
@@ -71,25 +74,47 @@ def _check_base(base: Sequence[Mapping[str, Any]], kind: str) -> list[Problem]:
     return out
 
 
+def _plain(doc: Any) -> bool:
+    """True when `t` is a list of numbers and `q` a list of lists of numbers, all of the exact types jsonschema calls "number" (int or
+    float), with at least one entry each: the arrays the schema checks item by item, which numpy checks here instead. Anything else
+    (a bool, None, a string, a numpy scalar, an empty array) takes the schema's own path, which says what is wrong."""
+    if not isinstance(doc, dict):
+        return False
+    t, q = doc.get("t"), doc.get("q")
+    return (
+        isinstance(t, list) and isinstance(q, list) and len(t) > 0 and len(q) > 0
+        and all(type(x) in NUMBER_TYPES for x in t)
+        and all(type(r) is list and all(type(x) in NUMBER_TYPES for x in r) for r in q)
+    )
+
+
 def check(doc: Any, robot: Mapping[str, Any] | None = None) -> list[Problem]:
     """Every problem of a run document; with `robot` (the parsed robot.json) also that it is a run of that robot: id, hash, scene,
-    one value per joint, a base of its kind. [] means the page can play it."""
+    one value per joint, a base of its kind. [] means the page can play it. The sample times and the joints are read as numpy arrays
+    when they are plain numbers (_plain); otherwise the schema checks the whole document, and the problems are the schema's."""
     if isinstance(doc, Mapping) and (old := _old_format(doc)):
         return [old]
-    found = validate("run", doc)
+    plain = _plain(doc)
+    # (the schema's item checks of t and q pass for every plain array: the placeholders stand in for them, so the schema runs on the rest)
+    found = validate("run", {**doc, "t": [0.0], "q": [[0.0]]} if plain else doc)
     if found:
         return found
     out: list[Problem] = []
     n = len(doc["t"])
     t = doc["t"]
-    if any(not math.isfinite(x) for x in t) or any(b <= a for a, b in zip(t, t[1:], strict=False)):
+    if plain:
+        tt = np.asarray(t, float)
+        bad_t = not np.isfinite(tt).all() or bool((np.diff(tt) <= 0).any())  # (finite values: b - a is 0 exactly when b == a)
+    else:
+        bad_t = any(not math.isfinite(x) for x in t) or any(b <= a for a, b in zip(t, t[1:], strict=False))
+    if bad_t:
         out.append(Problem("t", "must be finite and strictly increasing", "sample times in sim seconds, one per frame"))
     arrays = {"q": doc["q"], **({"base": doc["base"]} if "base" in doc else {}), **{f"extra.{k}": v for k, v in doc.get("extra", {}).items()}}
     out += [Problem(k, f"has {len(v)} entries, t has {n}: one entry per frame", f"cut or pad {k} to {n} entries") for k, v in arrays.items() if len(v) != n]
     widths = {len(r) for r in doc["q"]}
     if len(widths) > 1:
         out.append(Problem("q", f"rows have different lengths {sorted(widths)}: one rad per joint, every frame"))
-    elif _bad_number(doc["q"]):
+    elif (not np.isfinite(np.asarray(doc["q"], float)).all()) if plain else _bad_number(doc["q"]):
         out.append(Problem("q", "contains NaN, inf or a non-number"))
     if robot is None:
         return out
@@ -126,6 +151,18 @@ def read(path: str | Path, robot: Mapping[str, Any] | None = None) -> dict[str, 
     return doc
 
 
+def _as_read_back(doc: dict[str, Any]) -> dict[str, Any]:
+    """The document as json.loads gives it back, for the arrays the schema reads: a tuple is a JSON array too (json.dumps writes it as
+    one), so the top-level arrays, the q rows and a base entry's arrays are lists here. Everything else is the same object."""
+    lists = {k: list(v) for k, v in doc.items() if k in ("t", "q", "base", "extra") and isinstance(v, tuple)}
+    out = {**doc, **lists}
+    if isinstance(out.get("q"), list):
+        out["q"] = [list(r) if isinstance(r, tuple) else r for r in out["q"]]
+    if isinstance(out.get("base"), list):
+        out["base"] = [{k: list(v) if isinstance(v, tuple) else v for k, v in b.items()} if isinstance(b, dict) else b for b in out["base"]]
+    return out
+
+
 def write(path: str | Path, doc: dict[str, Any], robot: Mapping[str, Any] | None = None) -> Path:
     """Check `doc` (against `robot` when given) and write it as compact JSON. NaN is refused: a diverged run is not a recording.
     The file is written whole or not at all (hwc.ops.durable: a hidden temporary beside it, then renamed): a crash never leaves a half run behind."""
@@ -133,7 +170,7 @@ def write(path: str | Path, doc: dict[str, Any], robot: Mapping[str, Any] | None
         text = json.dumps(doc, separators=(",", ":"), allow_nan=False)
     except ValueError as e:
         raise ConfigError(str(path), [Problem("", f"holds NaN or inf ({e})", "stop recording where the plant or policy diverged")]) from e
-    if problems := check(json.loads(text), robot):
+    if problems := check(_as_read_back(doc), robot):  # (the file's own reading, without parsing the text again)
         raise ConfigError(str(path), problems)
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -162,13 +199,26 @@ def _index_entry(f: Path) -> dict[str, str]:
     return entry
 
 
-def write_index(directory: str | Path) -> list[dict[str, str]]:
-    """<directory>/index.json: [{name, label}] of every run file there, newest first (the replay page's list). A file that is not
-    JSON, or not an object, does not stop the others: it is listed with `invalid` (the reason), which the page shows disabled.
-    The index is written whole or not at all, its temporary its own per writer (two servers, one directory; a page fetching it meanwhile
-    never reads half of it)."""
+def _entry(f: Path, known: Callable[[str], Mapping[str, Any] | None] | None) -> dict[str, str]:
+    """A run file's index line: from `known` (the producer's record of the run, its manifest: `label`, `kind`) when it has one, else from
+    the file itself (_index_entry: parsed). A known record is the one the producer wrote with the file, so the same line either way."""
+    fields = None if known is None else known(f.stem)
+    if fields is None:
+        return _index_entry(f)
+    label = fields.get("label")
+    entry = {"name": f.stem, "label": label if isinstance(label, str) else f.stem}
+    if isinstance(fields.get("kind"), str):
+        entry["kind"] = fields["kind"]
+    return entry
+
+
+def write_index(directory: str | Path, known: Callable[[str], Mapping[str, Any] | None] | None = None) -> list[dict[str, str]]:
+    """<directory>/index.json: [{name, label}] of every run file there, newest first (the replay page's list). `known(name)`: the run's
+    record kept by its producer (its label and kind), or None: the file is then parsed (_entry). A file that is not JSON, or not an object,
+    does not stop the others: it is listed with `invalid` (the reason), which the page shows disabled. The index is written whole or not at
+    all, its temporary its own per writer (two servers, one directory; a page fetching it meanwhile never reads half of it)."""
     d = Path(directory)
     files = sorted((f for f in d.glob("*.json") if f.name != "index.json"), key=lambda f: f.stat().st_mtime, reverse=True)
-    index = [_index_entry(f) for f in files]
+    index = [_entry(f, known) for f in files]
     durable.replace_file(d / "index.json", json.dumps(index).encode(), fullsync=False)
     return index

@@ -6,6 +6,7 @@ import copy
 import json
 import os
 
+import numpy as np
 import pytest
 
 from hwc import cli
@@ -137,3 +138,78 @@ def test_cli_run_check(biped, tmp_path, capsys):
     assert cli.main(["run", str(good), "--robot", str(project.robot_json)]) == 0
     assert cli.main(["run", str(good), str(bad), "--robot", str(project.robot_json)]) == 1
     assert "before hwc.run/1" in capsys.readouterr().out
+
+
+def _judged_docs(robot):
+    """Good and bad documents: each the schema or the numpy path judges, with the problem it has."""
+    good = biped_run(robot)
+    cases = {"good": good}
+
+    def bad(name, edit):
+        d = copy.deepcopy(good)
+        edit(d)
+        cases[name] = d
+
+    bad("nan_q", lambda d: d["q"][1].__setitem__(0, float("nan")))
+    bad("inf_t", lambda d: d["t"].__setitem__(2, float("inf")))
+    bad("t_not_increasing", lambda d: d["t"].__setitem__(2, d["t"][1]))
+    bad("t_shorter_than_q", lambda d: d.__setitem__("t", d["t"][:-1]))
+    bad("ragged_q", lambda d: d["q"].__setitem__(0, d["q"][0][:-1]))
+    bad("bool_t", lambda d: d["t"].__setitem__(0, True))
+    bad("none_q", lambda d: d["q"][3].__setitem__(2, None))
+    bad("str_q", lambda d: d["q"][3].__setitem__(2, "0.1"))
+    bad("numpy_t", lambda d: d["t"].__setitem__(0, np.float64(0.0)))  # a numpy scalar takes the schema path (not the fast one) and is a number to both
+    bad("empty", lambda d: d.update(t=[], q=[]))
+    return cases
+
+
+@pytest.mark.parametrize("case", ["good", "nan_q", "inf_t", "t_not_increasing", "t_shorter_than_q", "ragged_q", "bool_t",
+                                  "none_q", "str_q", "numpy_t", "empty"])
+def test_the_fast_path_judges_what_the_schema_path_judges(biped, monkeypatch, case):
+    _, robot = biped
+    doc = _judged_docs(robot)[case]
+    fast = runfile.check(copy.deepcopy(doc), robot)
+    monkeypatch.setattr(runfile, "_plain", lambda d: False, raising=False)  # the reference: the schema checks every item (no fast path: any code)
+    schema = runfile.check(copy.deepcopy(doc), robot)
+    assert fast == schema
+    assert bool(fast) == (case not in ("good", "numpy_t"))
+
+
+def test_a_run_with_tuples_is_written_and_reads_back_checked(biped, tmp_path):
+    _, robot = biped
+    doc = biped_run(robot)
+    doc["t"] = tuple(doc["t"])
+    doc["q"] = tuple(tuple(r) for r in doc["q"])
+    path = runfile.write(tmp_path / "tuples.json", doc, robot)
+    back = json.loads(path.read_text())
+    assert back["t"] == list(doc["t"]) and back["q"][0] == list(doc["q"][0])
+    assert runfile.read(path, robot)["t"] == list(doc["t"])
+
+
+def test_index_takes_a_known_runs_label_and_kind_from_its_producer(biped, tmp_path):
+    _, robot = biped
+    runfile.write(tmp_path / "known.json", biped_run(robot) | {"name": "known", "label": "from the file"}, robot)
+    (tmp_path / "unknown.json").write_text("not json")  # no record for it: the file is parsed, and listed invalid
+    records = {"known": {"label": "from the manifest", "kind": "walk"}}
+    listed = {e["name"]: e for e in runfile.write_index(tmp_path, known=records.get)}
+    assert listed["known"] == {"name": "known", "label": "from the manifest", "kind": "walk"}
+    assert "not valid JSON" in listed["unknown"]["invalid"]
+    (tmp_path / "known.json").write_text("{broken")  # a known run is listed from its record, not from its file
+    again = {e["name"]: e for e in runfile.write_index(tmp_path, known=records.get)}
+    assert again["known"]["label"] == "from the manifest"
+
+
+def test_the_schema_is_not_given_the_sample_arrays_of_a_plain_run(biped, monkeypatch):
+    """The schema walks every item of a list (2.47 M numbers for a 60 s run): a plain run's t and q are numpy's to check, so the schema
+    gets placeholders for them (the rest of the document is the schema's)."""
+    _, robot = biped
+    seen: list[dict] = []
+    real = runfile.validate
+
+    def spy(name, doc):
+        seen.append(doc)
+        return real(name, doc)
+
+    monkeypatch.setattr(runfile, "validate", spy)
+    assert runfile.check(copy.deepcopy(biped_run(robot)), robot) == []
+    assert seen and all(d["t"] == [0.0] and d["q"] == [[0.0]] for d in seen)
