@@ -33,6 +33,7 @@ root=$(ops_root)
 cd "$root" || exit 78
 _hwc_pfx=$(ops_prefix)
 . "$here/plat.sh"
+. "$here/venv.sh"  # venv_for_service: a release's uv runs in its shared environment
 state=$(ops_state)
 envfile="$state/env/$svc.env"
 [ -r "$envfile" ] || { echo "service-host: no $envfile (the service's environment file, sourced as sh)" >&2; exit 78; }
@@ -84,6 +85,8 @@ trap 'stopping=1; [ -z "$child" ] || end_child' TERM INT HUP
 run="$state/crashes/$svc.run"
 mkdir -p "$state/crashes"
 printf 'start=%s\nfrom=%s\n' "$(date +%s)" "$(plat_size "$logs/$svc.err.log")" > "$run"
+deploys=$(hwc_env DEPLOY_DIR "$(ops_path .deploy_dir)"); deploys=${deploys:-$HOME/deploy}
+venv_for_service "$deploys" || { echo "no uv.lock in $(pwd -P): no shared environment" >&2; exit 78; }
 uv run --frozen python -m "$module" "$@" &
 child=$!
 echo "pid=$child" >> "$run"

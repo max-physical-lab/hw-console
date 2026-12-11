@@ -8,7 +8,7 @@
 #   0 one deploy at a time (lockf on <state>/run/deploy.lock)
 #   1 fetch, resolve the sha                          (the service's host only: the services run there, not on this machine)
 #   2 `not_ahead_of`: refused when the sha is neither the named service's commit (what it serves) nor an ancestor of it (real lags sim)
-#   3 the worktree (reused if there), uv sync --frozen; the gate (deploy.gated services: deploy.gate_cmd, default `hwc ops gate`); it must be
+#   3 the worktree (reused if there), uv sync --frozen into the shared environment of its uv.lock (venv.sh); the gate (deploy.gated services: deploy.gate_cmd, default `hwc ops gate`); it must be
 #     clean (a dirty one would serve a `-dirty` commit)
 #   4 assets (when the table has `assets`): --assets-from (harvest-assets.sh), else an APFS clone of a running deploy's (assets.clone_from;
 #     $svc is this service); stale -> exit 4 (rerun with --build-assets: assets.build_cmd in the background in the staged checkout; call
@@ -30,6 +30,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 HWC_OPS_SH=$here
 export HWC_OPS_SH
 . "$here/plat.sh"  # plat_lockf_cmd, plat_machine, plat_clone (and ops-lib.sh): the lock below runs before the rest of this file
+. "$here/venv.sh"  # venv_dir: the release's shared environment (step 3)
 ops_need || exit 78
 _hwc_pfx=$(ops_prefix)
 state=$(ops_state)
@@ -124,9 +125,11 @@ if [ ! -d "$staging" ]; then
   git -C "$repo" worktree add -q --detach "$staging" "$sha" || { say "worktree add failed"; exit 1; }
 fi
 [ ! -r "$staging/deploy/ops.json" ] || tbl=$staging/deploy/ops.json  # (a commit from before the table: this one's)
+venv=$(venv_dir "$staging" "$deploys") || { say "no uv.lock in $staging"; exit 1; }
+export UV_PROJECT_ENVIRONMENT=$venv  # every uv call of this deploy (the gate, the sync, the check, the assets) uses the shared environment
 log staged
 gate "$staging"
-(cd "$staging" && uv sync --frozen -q) || { say "uv sync failed in $staging"; exit 1; }
+(cd "$staging" && uv sync --frozen -q) || { say "uv sync failed in $venv"; exit 1; }
 if [ -n "$(git -C "$staging" status --porcelain)" ]; then
   say "$staging is not clean (git status): it would serve a -dirty commit"
   git -C "$staging" status --short | head -n 20
