@@ -48,8 +48,9 @@ for k in grace every most; do  # (checked before the tailnet wait: a bad knob is
   eval "v=\$$k"; case $v in ''|*[!0-9]*|0) echo "service-host: $k=$v is not a whole number >= 1" >&2; exit 78;; esac
 done
 
+has_ip() { ifconfig 2>/dev/null | grep -q "inet $ip "; }  # this machine has the service's address now
 waited=0 limit=$(hwc_env WAIT_S 180)
-until ifconfig 2>/dev/null | grep -q "inet $ip "; do
+until has_ip; do
   if [ "$waited" -ge "$limit" ]; then
     echo "service-host: $ip is not up after ${limit} s (Tailscale?); exit 75, launchd tries again" >&2
     exit 75
@@ -92,8 +93,10 @@ child=$!
 echo "pid=$child" >> "$run"
 # the liveness probe: once the service has answered its probe (ops.json `probe`, as deploy.sh polls it), `most` misses in a row (every $every s)
 # stop it the same way, and the wrapper's status is 70 (EX_SOFTWARE): a crash, filed (a hub stopped answering at 100% CPU for 9 min unseen;
-# TERM did not stop it, launchd killed only this wrapper and the next server died on bind)
-tick=0
+# TERM did not stop it, launchd killed only this wrapper and the next server died on bind). A miss while the machine does not have the address says
+# nothing about the service (an expired tailnet login took it at 02:13 on 2026-12-12 and both hubs were stopped and filed as crashes): it runs on,
+# and its listener answers again when the address comes back (measured on macOS).
+tick=0 gone=
 while kill -0 "$child" 2>/dev/null; do
   sleep 1 & wait $!  # (1 s ticks: an exit is seen within one; wait: a trapped stop interrupts it)
   tick=$((tick + 1))
@@ -103,7 +106,10 @@ while kill -0 "$child" 2>/dev/null; do
   fi
   [ -z "$stopping$wedged" ] && [ $((tick % every)) -eq 0 ] && kill -0 "$child" 2>/dev/null || continue
   if curl -sf -m 5 -o /dev/null "http://$ip:$port$probe"; then
-    answered=1 fails=0
+    answered=1 fails=0 gone=
+  elif ! has_ip; then
+    [ -n "$gone" ] || echo "service-host: $ip is gone from this machine (Tailscale?): $svc runs on, its probe waits for the address" >&2
+    gone=1 fails=0
   elif [ -n "$answered" ] && fails=$((fails + 1)) && [ "$fails" -ge "$most" ]; then
     echo "service-host: $svc has not answered $probe for $((fails * every)) s: stopping it (TERM, KILL after ${grace} s)" >&2
     wedged=1
