@@ -1,22 +1,27 @@
 #!/bin/sh
 # hwc ops backup: the state directory -> a cold drive (the table's backup.dest, or BACKUP_DEST), daily (a launchd job; launch it through a
-# program that holds the Full Disk Access a launchd /bin/sh lacks for a removable volume). Three jobs (old deploys: prune-deploys.sh, run by
-# each deploy):
-#   1. the mirror: rsync -rt (local to local: macOS's openrsync copies locally, it cannot push to a host) of everything but run/
-#      (owner files, sockets) and *.part, to the destination; MANIFEST.sha256 in the state dir is brought up to date first (files changed
-#      since the last one are hashed again; gone ones dropped) and goes with it; a file that vanishes while the run goes on is not a failure
-#      (a hub rotates its records during a long copy): skipped in the manifest (when it is gone before hashing, or when its copy finds it
-#      gone: its line goes, the drive's copy of the manifest follows) and counted in backup.log. openrsync reports each such source as one
-#      "rsync(PID): error: SRC: open (2) in CWD: No such file or directory" line and exits 23; GNU rsync (Linux) prints `file has vanished:
-#      "SRC"` per source, its summary `rsync warning: some files vanished ...` and exits 24. Both wordings count; the run fails on any
-#      other error line, and on any other exit code;
-#   2. logs over BACKUP_LOG_MAX_MB (backup.log_max_mb, 100) in logs/*.log are copied to .1 (.1 -> .2 -> .3) and truncated (launchd holds
-#      them open with O_APPEND);
-#   3. after a mirror that held: the closed records (backup.archive.globs under the state dir: raw files that grow large) last written over
+# program that holds the Full Disk Access a launchd /bin/sh lacks for a removable volume). Jobs, in order (old deploys: prune-deploys.sh, run
+# by each deploy):
+#   0. logs over backup.log_max_mb (20) in logs/*.log are copied to .1 (.1 -> .2 -> .3) and truncated (launchd holds them open with
+#      O_APPEND). Before the drive check: the rotation is local and must not wait for the drive;
+#   1. the mirror: rsync -rt (local to local: macOS's openrsync copies locally, it cannot push to a host) of everything but run/ (owner
+#      files, sockets) and *.part, to the destination; MANIFEST.sha256 in the state dir is brought up to date first (files changed since the
+#      last one are hashed again; gone ones dropped) and goes with it. Two kinds of rsync error line are not failures:
+#        - a source that vanished while the run goes on (a hub rotates its records during a long copy): openrsync's
+#          "rsync(PID): error: SRC: open (2) in CWD: No such file or directory" with exit 23 (GNU rsync: `file has vanished: "SRC"`,
+#          exit 24). Its line goes out of the manifest and into backup.log's count (measured on felix: exit 23 with 1 and with 16 vanished);
+#        - one transient EINTR (macOS sandboxd wedged: every open of a protected path returned "open: Interrupted system call", 12-08..12-10,
+#          with the "unexpected end of file" it leaves in the sender, and exit 1): the mirror is run once more after BACKUP_RETRY_S (10) s.
+#      Any other error line, or any other exit code, fails the run;
+#   2. after a mirror that held: the closed records (backup.archive.globs under the state dir: raw files that grow large) last written over
 #      ARCHIVE_LOCAL_H (backup.archive.local_h, 24) h ago leave the state dir once their drive copy hashes to the manifest's line; the
-#      line goes on to backup.archive.index (mirrored too), so the hash of every record outlives its local copy. The records stay on the drive.
-# A missing cold drive is exit 3 (nothing is written); every run appends one line to backup.log in the state dir.
-# Knobs (HWC_<KEY> or <PREFIX>_<KEY>): STATE_DIR, BACKUP_DEST, BACKUP_LOG_MAX_MB, BACKUP_RSYNC_OPTS, ARCHIVE_LOCAL_H.
+#      line goes on to backup.archive.index (mirrored too), so the hash of every record outlives its local copy. The records stay on the drive;
+#   3. after the archive, the retention rules of backup.retain run (retain.sh --apply): what they name leaves the state dir only when the
+#      drive holds a copy whose hash is the manifest's line. The drive keeps every copy.
+# A run that fails twice in a row (backup.log: the last two runs that ended, done or failed) calls backup.alert_cmd, a shell command the
+# table names, with BACKUP_ALERT_TEXT set (e.g. a `desk alert`): the hook belongs to the project, nothing here names one.
+# A missing cold drive is exit 3 (nothing is mirrored; the log rotation still ran); every run appends one line to backup.log in the state dir.
+# Knobs (HWC_<KEY> or <PREFIX>_<KEY>): STATE_DIR, BACKUP_DEST, BACKUP_LOG_MAX_MB, BACKUP_RSYNC_OPTS, BACKUP_RETRY_S, ARCHIVE_LOCAL_H.
 set -u
 tool=backup
 here=$(cd "$(dirname "$0")" && pwd)
@@ -33,21 +38,36 @@ note() {  # note <step> <msg>: one backup.log line; jq escapes quotes and backsl
   jq -nc --arg utc "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg step "$1" --arg msg "$2" --argjson el "$(( $(date +%s) - t0 ))" \
     '{utc: $utc, step: $step, msg: $msg, elapsed_s: $el}' >> "$state/backup.log"; echo "backup: $1: $2"
 }
+# fail <msg>: the run's failed record, then the alert hook when the run before it ended failed too (done and skipped runs break a streak)
+fail() {
+  note failed "$1"
+  streak=$(jq -sr '[.[] | select(.step == "done" or .step == "failed") | .step] | .[-2:] | join(",")' "$state/backup.log" 2>/dev/null)
+  if [ "$streak" = "failed,failed" ]; then
+    hook=$(ops_get .backup.alert_cmd)
+    if [ -n "$hook" ]; then
+      BACKUP_ALERT_TEXT="backup failed on two runs in a row: $1" sh -c "$hook" >/dev/null 2>&1 || echo "backup: the alert hook failed" >&2
+    else
+      echo "backup: two runs in a row failed and backup.alert_cmd is not set in the ops table" >&2
+    fi
+  fi
+  exit 1
+}
 
 [ -d "$state" ] || { echo "backup: no $state" >&2; exit 2; }
-[ -d "$(dirname "$dest")" ] || { note skipped "$(dirname "$dest") is not mounted"; exit 3; }
 mkdir -p "$state/run" || { echo "backup: cannot create $state/run" >&2; exit 2; }
 
-# 2. logs
+# 0. logs (local, before the drive check)
 logmax=$(hwc_env BACKUP_LOG_MAX_MB "$(ops_get .backup.log_max_mb)")
 for f in "$state"/logs/*.log; do
   [ -e "$f" ] || continue
-  if [ "$(plat_size "$f")" -gt $((${logmax:-100} * 1048576)) ]; then
+  if [ "$(plat_size "$f")" -gt $((${logmax:-20} * 1048576)) ]; then
     [ ! -e "$f.2" ] || mv -f "$f.2" "$f.3"
     [ ! -e "$f.1" ] || mv -f "$f.1" "$f.2"
     cp -p "$f" "$f.1" && : > "$f" && note rotated "${f#"$state"/}"
   fi
 done
+
+[ -d "$(dirname "$dest")" ] || { note skipped "$(dirname "$dest") is not mounted"; exit 3; }
 
 # 1. the manifest, then the mirror
 man="$state/MANIFEST.sha256"
@@ -72,32 +92,43 @@ new="$state/run/MANIFEST.sha256.part"  # in run/: find below must not list the m
   sort -k2 "$new" > "$new.sorted" && mv -f "$new.sorted" MANIFEST.sha256
   rm -f "$new" "$new.changed"
   echo "$hashed $gone"
-) > "$state/run/backup.hashed" || { note failed "the manifest"; exit 1; }
+) > "$state/run/backup.hashed" || fail "the manifest"
 read -r hashed gone < "$state/run/backup.hashed"
 note manifest "$hashed file(s) hashed, $gone vanished before hashing (skipped)"
 
-mkdir -p "$dest" || { note failed "cannot create $dest"; exit 1; }
+mkdir -p "$dest" || fail "cannot create $dest"
 err="$state/run/backup.rsync.err"
-rc=0
-rsync -rt $(hwc_env BACKUP_RSYNC_OPTS) --exclude 'run/' --exclude '*.part' "$state/" "$dest/" 2> "$err" || rc=$?
-cat "$err" >&2
 gone_list="$state/run/backup.vanished"
-: > "$gone_list"
-vanished=0 other=0
-while IFS= read -r line; do
-  case $line in
-    '') ;;
-    "rsync("*"): error: $state/"*"No such file or directory")  # the source vanished after its listing: "rsync(PID): error: SRC: open (2) in CWD: ..."
-      p=${line#*error: "$state"/}; printf '%s\n' "${p%%: *}" >> "$gone_list"; vanished=$((vanished + 1)) ;;
-    "file has vanished: \"$state/"*\")  # GNU rsync's wording of the same event: file has vanished: "SRC"
-      p=${line#*"$state/"}; printf '%s\n' "${p%\"}" >> "$gone_list"; vanished=$((vanished + 1)) ;;
-    'rsync warning: some files vanished before they could be transferred'*) ;;  # GNU's summary of those (exit 24): counted per file above
-    *) other=$((other + 1)) ;;
-  esac
-done < "$err"
-if [ "$rc" -ne 0 ] && { [ "$rc" -ne 23 ] && [ "$rc" -ne 24 ] || [ "$vanished" -eq 0 ] || [ "$other" -ne 0 ]; }; then
-  note failed "rsync exited $rc: $vanished vanished source(s), $other other error line(s)"
-  exit 1
+# mirror_once: one rsync and its error lines. Sets rc, vanished (the sources that vanished, listed in $gone_list), other (lines that are no
+# known kind), eintr (transient open EINTR lines) and eof (the sender's "unexpected end of file" that follows them).
+mirror_once() {
+  rc=0
+  rsync -rt $(hwc_env BACKUP_RSYNC_OPTS) --exclude 'run/' --exclude '*.part' "$state/" "$dest/" 2> "$err" || rc=$?
+  cat "$err" >&2
+  : > "$gone_list"
+  vanished=0 other=0 eintr=0 eof=0
+  while IFS= read -r line; do
+    case $line in
+      '') ;;
+      "rsync("*"): error: $state/"*"No such file or directory")  # the source vanished after its listing: "rsync(PID): error: SRC: open (2) in CWD: ..."
+        p=${line#*error: "$state"/}; printf '%s\n' "${p%%: *}" >> "$gone_list"; vanished=$((vanished + 1)) ;;
+      "file has vanished: \"$state/"*\")  # GNU rsync's wording of the same event: file has vanished: "SRC"
+        p=${line#*"$state/"}; printf '%s\n' "${p%\"}" >> "$gone_list"; vanished=$((vanished + 1)) ;;
+      'rsync warning: some files vanished before they could be transferred'*) ;;  # GNU's summary of those (exit 24): counted per file above
+      *"Interrupted system call"*) eintr=$((eintr + 1)) ;;
+      *"error: unexpected end of file"*) eof=$((eof + 1)) ;;
+      *) other=$((other + 1)) ;;
+    esac
+  done < "$err"
+}
+mirror_once
+if [ "$rc" -ne 0 ] && [ "$eintr" -gt 0 ] && [ "$other" -eq 0 ]; then
+  note retry "rsync exited $rc with $eintr transient EINTR line(s); once more after $(hwc_env BACKUP_RETRY_S 10) s"
+  sleep "$(hwc_env BACKUP_RETRY_S 10)"
+  mirror_once
+fi
+if [ "$rc" -ne 0 ] && { [ "$other" -ne 0 ] || [ "$eintr" -ne 0 ] || [ "$eof" -ne 0 ] || [ "$vanished" -eq 0 ] || { [ "$rc" -ne 23 ] && [ "$rc" -ne 24 ]; }; }; then
+  fail "rsync exited $rc: $vanished vanished source(s), $other other error line(s), $eintr EINTR, $eof end-of-file"
 fi
 if [ "$vanished" -gt 0 ]; then
   # the manifest hashed them before their copy: their lines go, and the drive's copy of the manifest follows
@@ -106,7 +137,7 @@ if [ "$vanished" -gt 0 ]; then
     while IFS= read -r line; do
       grep -qxF "${line#*  }" "$gone_list" || printf '%s\n' "$line"
     done < MANIFEST.sha256 > "$state/run/MANIFEST.sha256.vanished" && mv -f "$state/run/MANIFEST.sha256.vanished" MANIFEST.sha256
-  ) && rsync -t "$man" "$dest/" || { note failed "the manifest after vanished sources"; exit 1; }
+  ) && rsync -t "$man" "$dest/" || fail "the manifest after vanished sources"
 fi
 if [ "$vanished" -eq 0 ]; then
   note mirrored "$state -> $dest"
@@ -114,7 +145,7 @@ else
   note mirrored "$state -> $dest; $vanished file(s) vanished during the copy, not mirrored (rsync exited $rc, list in run/backup.vanished)"
 fi
 
-# 3. closed records: their drive copy is checked against the manifest, then the local copy goes
+# 2. closed records: their drive copy is checked against the manifest, then the local copy goes
 globs=$(ops_get '(.backup.archive.globs // []) | join(" ")')
 index=$(ops_get .backup.archive.index)
 if [ -n "$globs" ] && [ -n "$index" ]; then
@@ -136,5 +167,10 @@ if [ -n "$globs" ] && [ -n "$index" ]; then
     done
   done
   [ "$archived" -eq 0 ] && [ "$kept" -eq 0 ] || note archive "$archived record(s) archived to $dest (hash checked), $kept kept"
+fi
+
+# 3. retention (retain.sh: the rules of backup.retain, each candidate proven on the drive before it leaves)
+if [ "$(ops_get '(.backup.retain // []) | length')" != 0 ]; then
+  sh "$here/retain.sh" --apply "$state" "$dest" || fail "retention (retain.sh) exited $?"
 fi
 note done ok

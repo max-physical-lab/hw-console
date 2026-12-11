@@ -1,0 +1,121 @@
+"""hwc/ops/sh backup.sh (#492) on a toy table: the mirror tolerates the two rsync errors that are not failures (a source that vanished while the
+run went on; one transient EINTR, retried once) and fails on any other; two failed runs in a row call the alert hook; the log rotates before the
+drive check; the retention runs after the mirror. Fixtures: tests/backup_rig.py."""
+
+from __future__ import annotations
+
+from tests.backup_rig import BACKUP, board, plan, rig, run, state_tree, steps, table
+
+
+def test_a_vanished_source_is_left_out_of_the_manifest_and_the_run_is_ok(tmp_path):
+    rig(tmp_path)
+    state, dest = state_tree(tmp_path)
+    table(tmp_path, state, dest)
+    plan(
+        tmp_path,
+        f"23\nrsync(4242): error: {state}/records/a.raw.1: open (2) in /: No such file or directory\n",
+        "0\n",
+    )
+    r = run(tmp_path, BACKUP)
+    assert r.returncode == 0, r.stderr
+    assert (
+        "1 file(s) vanished"
+        in [s for s in steps(state) if s["step"] == "mirrored"][-1]["msg"]
+    )
+    man = (dest / "MANIFEST.sha256").read_text()
+    assert "records/a.raw.1" not in man and "records/b.raw.2" in man
+
+
+def test_one_transient_eintr_is_retried_once_and_the_retry_is_logged(tmp_path):
+    rig(tmp_path)
+    state, dest = state_tree(tmp_path)
+    table(tmp_path, state, dest)
+    eintr = f"1\nrsync(9): error: {state}/records/b.raw.2: open: Interrupted system call\nrsync(9): error: unexpected end of file\n"
+    plan(tmp_path, eintr, "0\n")
+    r = run(tmp_path, BACKUP)
+    assert r.returncode == 0, r.stderr
+    assert [s["step"] for s in steps(state)].count("retry") == 1 and "failed" not in [
+        s["step"] for s in steps(state)
+    ]
+    assert (dest / "records" / "b.raw.2").read_text() == "beta\n"
+
+
+def test_an_eintr_that_comes_back_after_the_retry_fails_the_run(tmp_path):
+    rig(tmp_path)
+    state, dest = state_tree(tmp_path)
+    table(tmp_path, state, dest)
+    eintr = f"1\nrsync(9): error: {state}/records/b.raw.2: open: Interrupted system call\nrsync(9): error: unexpected end of file\n"
+    plan(tmp_path, eintr)
+    r = run(tmp_path, BACKUP)
+    assert r.returncode == 1 and steps(state)[-1]["step"] == "failed", r.stderr
+    assert "EINTR" in steps(state)[-1]["msg"]
+
+
+def test_any_other_error_line_fails_at_once(tmp_path):
+    rig(tmp_path)
+    state, dest = state_tree(tmp_path)
+    table(tmp_path, state, dest)
+    plan(tmp_path, "1\nrsync(9): error: something new and odd\n")
+    r = run(tmp_path, BACKUP)
+    assert r.returncode == 1 and [s["step"] for s in steps(state)].count("retry") == 0
+    assert steps(state)[-1]["step"] == "failed"
+
+
+def test_two_failed_runs_in_a_row_call_the_alert_hook_and_a_good_run_breaks_the_streak(
+    tmp_path,
+):
+    rig(tmp_path)
+    state, dest = state_tree(tmp_path)
+    alerts = tmp_path / "alerts.txt"
+    table(tmp_path, state, dest, alert=f'echo "$BACKUP_ALERT_TEXT" >> "{alerts}"')
+    bad = "1\nrsync(9): error: something new and odd\n"
+    plan(tmp_path, bad)
+    run(tmp_path, BACKUP)
+    assert not alerts.exists()  # one failure: no alert
+    run(tmp_path, BACKUP)
+    assert "two runs in a row" in alerts.read_text()  # the second in a row: the hook
+    alerts.unlink()
+    plan(tmp_path, "0\n")
+    assert run(tmp_path, BACKUP).returncode == 0  # a done run breaks the streak
+    plan(tmp_path, bad)
+    run(tmp_path, BACKUP)
+    assert not alerts.exists()  # failed after done: one, no alert
+
+
+def test_log_rotation_runs_before_the_drive_check(tmp_path):
+    rig(tmp_path)
+    state, _ = state_tree(tmp_path)
+    (state / "logs").mkdir()
+    (state / "logs" / "camd.out.log").write_text("x" * 10)
+    table(tmp_path, state, tmp_path / "unmounted" / "arm-state", log_max_mb=0)
+    plan(tmp_path, "0\n")
+    r = run(tmp_path, BACKUP)
+    assert r.returncode == 3, r.stderr  # the drive's parent is not there
+    assert (state / "logs" / "camd.out.log.1").read_text() == "x" * 10
+    assert (state / "logs" / "camd.out.log").stat().st_size == 0
+    assert {s["step"] for s in steps(state)} >= {"rotated", "skipped"}
+
+
+def test_the_backup_applies_its_retention_after_the_mirror(tmp_path):
+    rig(tmp_path)
+    state, dest = state_tree(tmp_path)
+    board(state)
+    table(tmp_path, state, dest)
+    plan(tmp_path, "0\n")
+    assert run(tmp_path, BACKUP).returncode == 0  # the mirror, no rule yet
+    f = table(
+        tmp_path, state, dest, retain=[{"glob": "board/*", "older_than_days": 14}]
+    )
+    r = run(tmp_path, BACKUP, table_file=f)
+    assert r.returncode == 0, r.stderr
+    assert (
+        not (state / "board" / "a.json").exists()
+        and not (state / "board" / "b.json").exists()
+    )  # proven, old: removed
+    assert (state / "board" / "c.json").exists() and (
+        dest / "board" / "a.json"
+    ).exists()  # fresh kept; the drive keeps all
+    assert (
+        "retain" in {s["step"] for s in steps(state)}
+        and steps(state)[-1]["step"] == "done"
+    )

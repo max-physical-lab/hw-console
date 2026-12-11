@@ -39,10 +39,12 @@ SERVICE_KEYS: dict[str, type] = {
 SECTIONS: dict[str, dict[str, type]] = {  # the insides of the sections the shell tools (hwc/ops/sh/) read; the others are their layers' own
     "assets": {"dirs": list, "marker": str, "fresh_cmd": str, "build_cmd": str, "clone_from": list},
     "deploy": {"gated": list, "gate_cmd": str, "check_cmd": str, "estimate_cmd": str, "legacy": dict},
-    "backup": {"dest": str, "log_max_mb": int, "archive": dict},
+    "backup": {"dest": str, "log_max_mb": int, "archive": dict, "alert_cmd": str, "retain": list},
     "power": {"driving": list, "safe": list},  # the session's state words (hwc/serve/deployinfo.py power_words)
 }
 ARCHIVE_KEYS: dict[str, type] = {"globs": list, "local_h": int, "index": str}
+RETAIN_KEYS: dict[str, type] = {"glob": str, "older_than_days": int, "keep_newest": int, "cap_mb": int}
+RETAIN_RULES = ("older_than_days", "keep_newest", "cap_mb")  # exactly one per rule (retain.sh)
 BINDS = ("loopback", "tailnet")
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 PREFIX = re.compile(r"^[A-Z][A-Z0-9_]*$")
@@ -137,6 +139,27 @@ def _services(services: Obj | None, hosts: Obj | None) -> list[Problem]:
     return out
 
 
+def _retain(rules: Any) -> list[Problem]:
+    """backup.retain: a list of rules, each a glob and exactly one of older_than_days, keep_newest, cap_mb (retain.sh reads them)."""
+    if rules is None:
+        return []
+    if not isinstance(rules, list):
+        return [Problem("backup.retain", "must be a list of rules", '"retain": [{"glob": "board/*", "older_than_days": 14}]')]
+    out: list[Problem] = []
+    for i, r in enumerate(cast(list[Any], rules)):
+        where = f"backup.retain[{i}]"
+        if (rule := _obj(r)) is None:
+            out.append(Problem(where, f"{type(r).__name__}, expected an object", '{"glob": "board/*", "older_than_days": 14}'))
+            continue
+        out += _typed(where, rule, RETAIN_KEYS, ("glob",))
+        if "glob" in rule and (not isinstance(rule["glob"], str) or not rule["glob"]):
+            out.append(Problem(f"{where}.glob", "must be a non-empty glob under the state dir", '"glob": "runs/*"'))
+        named = [k for k in RETAIN_RULES if k in rule]
+        if len(named) != 1:
+            out.append(Problem(where, f"names {named or 'none'} of older_than_days, keep_newest, cap_mb: exactly one", '"older_than_days": 14'))
+    return out
+
+
 def _sections(d: Obj) -> list[Problem]:
     """The sections the shell tools read: their keys and types (a list holds strings, `legacy` maps service -> directory name)."""
     out: list[Problem] = []
@@ -157,6 +180,8 @@ def _sections(d: Obj) -> list[Problem]:
             out += _typed("backup.archive", arc, ARCHIVE_KEYS, ())
             if _strings(arc.get("globs")) is False:
                 out.append(Problem("backup.archive.globs", "must be a list of strings", '"globs": ["records/*.raw.*"]'))
+        if name == "backup":
+            out += _retain(sec.get("retain"))
     return out
 
 
