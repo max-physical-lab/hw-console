@@ -141,6 +141,8 @@ if [ -z "$repo" ]; then
   offline="no repository to file in (CRASH_REPO, or the ops table's repo)"
 elif ! command -v gh >/dev/null 2>&1; then
   offline="gh is not on PATH"
+elif ! gh repo view "$repo" --json name >/dev/null 2>&1; then  # a read, not a search: GitHub not answering files nothing
+  offline="GitHub did not answer (gh repo view $repo)"
 fi
 done=
 if [ -z "$offline" ]; then
