@@ -2,7 +2,7 @@
 // so such a robot is drawn by the same tree FK without being regenerated.
 //
 //   rig.frame                  -> scenes.default.static
-//   rig.platform               -> the root body "base", attach "base", kin.base.kind "euler6" (center, home as given)
+//   rig.platform               -> the root body "base", attach "base", kin.base.kind "euler6" (center, and zero_placement as kin.base.home)
 //   rig.legs[i].joints[k]      -> one body per rig.bodies[k], a chain from a root with attach "world"; its joint is
 //                                 q index (legs.length-major) i * k_count + k, named <joint><i> in lower case
 //   rig.legs[i].bodies[name]   -> that body's part ids
@@ -25,6 +25,9 @@ export function fromRigV1(rig, id = 'rig_v1') {
   const known = cache.get(rig)?.get(id);
   if (known) return known;
   const n = rig.bodies.length;
+  // the zero placement: `zero_placement` is the name a rig writes now; `home` is the key a rig.json written before the rename carries
+  const zero = rig.platform.zero_placement ?? rig.platform.home;
+  if (!zero) throw new Error('rig v1: platform has neither zero_placement nor home (the CAD export\'s placement of the platform at pose 0)');
   const joints = [], bodies = [], mimics = [];
   const base = { name: 'base', parent: -1, attach: 'base', joint: null, ids: [...rig.platform.ids] };
   bodies.push(base);
@@ -44,7 +47,7 @@ export function fromRigV1(rig, id = 'rig_v1') {
   const robot = {
     schema: 'hwc.robot/1', id, source_hash: '0'.repeat(64), joints,
     kin: { base: { kind: 'euler6', body: 'base', qpos0: { R: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [0, 0, 0] },
-      home: { R: rig.platform.home.R.flat(), t: rig.platform.home.t }, center: rig.platform.center }, bodies, mimics },
+      home: { R: zero.R.flat(), t: zero.t }, center: rig.platform.center }, bodies, mimics },
     scenes: { default: { static: [...rig.frame] } },
     views: { home: DEFAULT_HOME_VIEW },
     camera: rig.camera ?? null,

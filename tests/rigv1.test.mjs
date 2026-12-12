@@ -91,3 +91,14 @@ test('the robot id: rig_v1 unless the consumer names it (its runs and hello say 
   assert.notEqual(named, fromRigV1(rig));
   assert.equal(fromRigV1(rig), fromRigV1(rig));
 });
+
+test('the zero placement is zero_placement; the old home key is read only when zero_placement is absent', () => {
+  const zp = { R: [[0, 1, 0], [-1, 0, 0], [0, 0, 1]], t: [1, 2, 3] };
+  const { center, ids } = rig.platform;
+  const named = { ...rig, platform: { ids, center, zero_placement: zp } };
+  assert.deepEqual(fromRigV1(named).kin.base.home, { R: zp.R.flat(), t: zp.t });
+  const both = { ...rig, platform: { ids, center, zero_placement: zp, home: rig.platform.home } };
+  assert.deepEqual(fromRigV1(both).kin.base.home, { R: zp.R.flat(), t: zp.t }, 'zero_placement wins over the old key');
+  assert.deepEqual(fromRigV1(rig).kin.base.home, { R: rig.platform.home.R.flat(), t: rig.platform.home.t });
+  assert.throws(() => fromRigV1({ ...rig, platform: { ids, center } }), /neither zero_placement nor home/);
+});
