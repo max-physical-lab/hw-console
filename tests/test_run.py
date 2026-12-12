@@ -230,3 +230,27 @@ def test_the_schema_is_not_given_the_sample_arrays_of_a_plain_run(biped, monkeyp
     monkeypatch.setattr(runfile, "validate", spy)
     assert runfile.check(copy.deepcopy(biped_run(robot)), robot) == []
     assert seen and all(d["t"] == [0.0] and d["q"] == [[0.0]] for d in seen)
+
+
+def test_a_run_of_arrays_writes_the_same_file_as_a_run_of_lists(biped, tmp_path):
+    _, robot = biped
+    lists = biped_run(robot)
+    arrays = runfile.make(
+        robot, name=lists["name"], label=lists["label"], fps=lists["fps"], t=np.array(lists["t"]), q=np.array(lists["q"]), base=lists["base"],
+        meta=lists["meta"], extra={"contacts": np.array(lists["extra"]["contacts"]), "est": lists["extra"]["est"]})
+    assert isinstance(arrays["q"], np.ndarray) and runfile.check(arrays, robot) == []
+    a, b = runfile.write(tmp_path / "a.json", lists, robot), runfile.write(tmp_path / "b.json", arrays, robot)
+    assert a.read_bytes() == b.read_bytes()
+
+
+def test_arrays_are_checked_like_lists(biped, tmp_path):
+    _, robot = biped
+    good = biped_run(robot)
+    q = np.array(good["q"])
+    q[1, 0] = np.nan
+    assert "q" in where(runfile.check(good | {"q": q}, robot))
+    assert "extra.force" in where(runfile.check(good | {"extra": {"force": np.zeros((3, 2))}}, robot))  # (3 rows, 4 frames)
+    for bad in (good | {"q": q}, good | {"extra": {"force": np.full((4, 2), np.inf)}}, good | {"q": np.zeros(4)}):
+        with pytest.raises(ConfigError):
+            runfile.write(tmp_path / "bad.json", bad, robot)
+    assert not (tmp_path / "bad.json").exists()

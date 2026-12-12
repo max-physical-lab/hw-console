@@ -29,18 +29,21 @@ OLD_KEYS = ("joints", "pose", "setpoint")  # what the files recorded before hwc.
 NUMBER_TYPES = (int, float)  # the exact types the fast path reads as "number" (bool is its own type, so it takes the schema's path)
 
 
-def make(robot: Mapping[str, Any], *, name: str, label: str, fps: float, t: Sequence[float], q: Sequence[Sequence[float]],
-         base: Sequence[Mapping[str, Any]] | None = None, scene: str = "default", meta: Mapping[str, Any] | None = None,
-         extra: Mapping[str, Sequence[Any]] | None = None) -> dict[str, Any]:
-    """A run document for `robot` (the parsed robot.json); the arrays are taken as they are (round them to the wire's digits first)."""
+def make(robot: Mapping[str, Any], *, name: str, label: str, fps: float, t: Sequence[float] | np.ndarray,
+         q: Sequence[Sequence[float]] | np.ndarray, base: Sequence[Mapping[str, Any]] | None = None, scene: str = "default",
+         meta: Mapping[str, Any] | None = None, extra: Mapping[str, Sequence[Any] | np.ndarray] | None = None) -> dict[str, Any]:
+    """A run document for `robot` (the parsed robot.json); the arrays are taken as they are (round them to the wire's digits first).
+    `q` and any `extra` value may be a numpy array, one row per frame: it is kept as it is, and `write` turns it into JSON one array at
+    a time (a long run held as Python floats is several times the size of its arrays)."""
     doc: dict[str, Any] = {"schema": SCHEMA, "name": name, "label": label, "robot": robot["id"], "robot_hash": robot_hash(dict(robot)),
-                           "scene": scene, "fps": fps, "t": list(t), "q": [list(r) for r in q]}
+                           "scene": scene, "fps": fps, "t": t.tolist() if isinstance(t, np.ndarray) else list(t),
+                           "q": q if isinstance(q, np.ndarray) else [list(r) for r in q]}
     if base is not None:
         doc["base"] = [dict(b) for b in base]
     if meta is not None:
         doc["meta"] = dict(meta)
     if extra is not None:
-        doc["extra"] = {k: list(v) for k, v in extra.items()}
+        doc["extra"] = {k: v if isinstance(v, np.ndarray) else list(v) for k, v in extra.items()}
     return doc
 
 
@@ -74,18 +77,21 @@ def _check_base(base: Sequence[Mapping[str, Any]], kind: str) -> list[Problem]:
     return out
 
 
+def _number_rows(q: Any) -> bool:
+    """`q` as rows of numbers: a numeric 2-D array, or a list of lists of exact int/float."""
+    if isinstance(q, np.ndarray):
+        return q.ndim == 2 and q.dtype.kind in "fiu" and len(q) > 0
+    return isinstance(q, list) and len(q) > 0 and all(type(r) is list and all(type(x) in NUMBER_TYPES for x in r) for r in q)
+
+
 def _plain(doc: Any) -> bool:
-    """True when `t` is a list of numbers and `q` a list of lists of numbers, all of the exact types jsonschema calls "number" (int or
+    """True when `t` is a list of numbers and `q` rows of numbers (_number_rows), of the exact types jsonschema calls "number" (int or
     float), with at least one entry each: the arrays the schema checks item by item, which numpy checks here instead. Anything else
     (a bool, None, a string, a numpy scalar, an empty array) takes the schema's own path, which says what is wrong."""
     if not isinstance(doc, dict):
         return False
-    t, q = doc.get("t"), doc.get("q")
-    return (
-        isinstance(t, list) and isinstance(q, list) and len(t) > 0 and len(q) > 0
-        and all(type(x) in NUMBER_TYPES for x in t)
-        and all(type(r) is list and all(type(x) in NUMBER_TYPES for x in r) for r in q)
-    )
+    t = doc.get("t")
+    return isinstance(t, list) and len(t) > 0 and all(type(x) in NUMBER_TYPES for x in t) and _number_rows(doc.get("q"))
 
 
 def check(doc: Any, robot: Mapping[str, Any] | None = None) -> list[Problem]:
@@ -96,7 +102,10 @@ def check(doc: Any, robot: Mapping[str, Any] | None = None) -> list[Problem]:
         return [old]
     plain = _plain(doc)
     # (the schema's item checks of t and q pass for every plain array: the placeholders stand in for them, so the schema runs on the rest)
-    found = validate("run", {**doc, "t": [0.0], "q": [[0.0]]} if plain else doc)
+    seen = {**doc, "t": [0.0], "q": [[0.0]]} if plain else doc
+    if isinstance(extra := doc.get("extra") if isinstance(doc, Mapping) else None, Mapping):  # (an array is a JSON array: the schema asks no more of one)
+        seen = {**seen, "extra": {k: [] if isinstance(v, np.ndarray) and v.ndim else v for k, v in extra.items()}}
+    found = validate("run", seen)
     if found:
         return found
     out: list[Problem] = []
@@ -163,11 +172,18 @@ def _as_read_back(doc: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _array_as_json(v: Any) -> list:
+    """json.dumps's hook for a numpy array of the document (make keeps `q` and `extra` arrays): its lists live only while it is encoded."""
+    if isinstance(v, np.ndarray):
+        return v.tolist()
+    raise TypeError(f"{type(v).__name__} is not JSON serializable")
+
+
 def write(path: str | Path, doc: dict[str, Any], robot: Mapping[str, Any] | None = None) -> Path:
     """Check `doc` (against `robot` when given) and write it as compact JSON. NaN is refused: a diverged run is not a recording.
     The file is written whole or not at all (hwc.ops.durable: a hidden temporary beside it, then renamed): a crash never leaves a half run behind."""
     try:
-        text = json.dumps(doc, separators=(",", ":"), allow_nan=False)
+        text = json.dumps(doc, separators=(",", ":"), allow_nan=False, default=_array_as_json)
     except ValueError as e:
         raise ConfigError(str(path), [Problem("", f"holds NaN or inf ({e})", "stop recording where the plant or policy diverged")]) from e
     if problems := check(_as_read_back(doc), robot):  # (the file's own reading, without parsing the text again)
