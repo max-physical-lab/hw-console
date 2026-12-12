@@ -10,7 +10,7 @@ venv_key() {  # venv_key <release dir>: <12 hex of uv.lock>-py<the digits of .py
 }
 venv_dir() {  # venv_dir <release dir> <deploys dir>: the environment that release runs in (it may not exist yet)
   _vd_key=$(venv_key "$1") || return 1
-  printf '%s/venv-%s' "$2" "$_vd_key"
+  printf '%s/venv-%s\n' "$2" "$_vd_key"
 }
 venv_for_service() {  # venv_for_service <deploys dir>: when the cwd is a release under it, exports its UV_PROJECT_ENVIRONMENT (a dev checkout: nothing)
   _vs_deploys=$(cd "$1" 2>/dev/null && pwd -P) || return 0

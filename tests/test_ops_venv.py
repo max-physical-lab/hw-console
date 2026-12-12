@@ -129,3 +129,22 @@ def test_prune_keeps_the_environment_a_live_release_names_and_removes_an_unnamed
     assert a.exists() and not (deploys / "toy-bbb").exists() and not c.exists()
     assert live_venv.exists() and not gone_venv.exists()
     assert f"pruned {gone_venv.name}" in r.stdout and live_venv.name not in r.stdout
+
+
+def test_prune_keeps_the_live_environment_while_several_releases_remain(tmp_path):
+    """venv_dir ends its line: prune's list of the environments the remaining releases name is one line each (grep -x), so with two or more
+    releases left in place (DEPLOY_KEEP 3, the default) the live one's environment is not lost in one long line and deleted under the service."""
+    repo = make_repo(tmp_path)
+    deploys = tmp_path / "deploy"
+    deploys.mkdir()
+    a = release(repo, deploys, "toy-aaa", "HEAD")
+    release(repo, deploys, "toy-bbb", "HEAD")
+    os.symlink(a, deploys / "sim")
+    live_venv = Path(sh_venv("venv_dir", str(a), str(deploys)))
+    live_venv.mkdir()
+    table = tmp_path / "ops.json"
+    table.write_text(json.dumps({"schema": "hwc.ops/1", "project": "toy", "slug": "toy", "env_prefix": "TOY", "hosts": {"main": {"ip": "127.0.0.1", "ssh": "me@127.0.0.1"}}, "services": {"sim": {"host": "main", "port": 8730, "bind": "loopback"}}}))  # fmt: skip
+    env = os.environ | {"HWC_OPS_FILE": str(table), "HWC_OPS_SH": str(SH)}
+    r = subprocess.run(["sh", str(SH / "prune-deploys.sh"), str(deploys)], env=env, capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stderr
+    assert (deploys / "toy-bbb").exists() and live_venv.exists() and "pruned" not in r.stdout
