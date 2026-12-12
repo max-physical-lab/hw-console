@@ -19,7 +19,13 @@ if [ -z "$target" ]; then
   echo "${tool:-remote}: ${_hwc_pfx:+${_hwc_pfx}_}REMOTE is one of $(jq -r '.hosts | keys | join(" or ")' "$hwc_ops"), not '$target_name'" >&2
   exit 2
 fi
-ssh_() { ssh -o BatchMode=yes -o ConnectTimeout="${ssh_timeout:-10}" -o ServerAliveInterval=30 -o ServerAliveCountMax=6 "$@"; }
+# One connection per host serves every call of a run (and of runs at the same time): a run makes ~20 ssh calls, and a TCP+key handshake to a far
+# node is ~0.65 s each (measured to a Tokyo-region node: 14 of the run's 28 s of setup). The master lingers 60 s after its last call.
+[ -d "$HOME/.ssh" ] || mkdir -m 700 "$HOME/.ssh"
+ssh_() {
+  ssh -o BatchMode=yes -o ConnectTimeout="${ssh_timeout:-10}" -o ServerAliveInterval=30 -o ServerAliveCountMax=6 \
+    -o ControlMaster=auto -o ControlPath="$HOME/.ssh/hwc-%C" -o ControlPersist=60 "$@"
+}
 q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }  # one shell word, quotes and all
 
 # remote_hold: /tmp/<slug>-lock-$id stays locked on the target from now until this shell
