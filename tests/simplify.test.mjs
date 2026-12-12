@@ -145,7 +145,7 @@ function quantized(g) {
 
 test('a quantized (interleaved int8) normal simplifies like the float32 one, with unit normals', () => {
   const g = torus(), q = quantized(g);
-  assert.equal(q.attributes.normal.isInterleavedBufferAttribute, true);
+  assert.ok(q.attributes.normal instanceof THREE.InterleavedBufferAttribute);
   const want = simplifyGeometry(S, THREE, g, { error: 0.003 }), out = simplifyGeometry(S, THREE, q, { error: 0.003 });
   assert.notEqual(out, q);
   assert.ok(tris(out) < tris(g) * 0.7 && Math.abs(tris(out) - tris(want)) < tris(want) * 0.1, `${tris(out)} vs float ${tris(want)} of ${tris(g)}`);
