@@ -7,7 +7,8 @@ before it (re)loads a unit. One gate, one form:
 A restart is safe in any power state: the hub stops the drives on SIGTERM, the device stops them itself shortly after its link goes quiet
 (a hung or killed owner), and a released machine holds where it is. So the owner service (`real`) is refused only when its /api/deploy
 says `energized` is true (hwc/serve/deployinfo.py, the one predicate): the drives are on, a session is in use, and a restart would end
-it under whoever runs it; a person overrides that with `--force-human` and the reason, which the deploy log keeps. A power state that is
+it under whoever runs it. So is a machine with its drives off that a client drove within its `claim` window (the `claim` fact: who, `idle_s`
+since its last taken command, `ttl_s` it is held for; a multi-step bench flow has gaps between commands, #14); a person overrides that with `--force-human` and the reason, which the deploy log keeps. A power state that is
 not known (an owner that does not answer, a launchd query that fails, an answer without `energized`) passes, named by its code in the
 log: it was a person's gate once, and it blocked deploys with the motor power off. The names come from the ops table (services with a
 launchd `label`); a name with no rule is refused (`no_rule`), never a KeyError. stdlib only."""
@@ -22,7 +23,7 @@ import subprocess
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Mapping
-from typing import Any
+from typing import Any, cast
 
 from hwc.ops import endpoints
 
@@ -51,11 +52,27 @@ def _real(info: Mapping[str, Any] | None, svc: str, label: LabelState | None) ->
     power: Mapping[str, Any] = info.get("power") or {}
     state: str | None = power.get("state")
     drives: list[Any] = list(power.get("drives") or [])
+    if energized is not True and (held := _claimed(info.get("claim"))):
+        return False, "claimed", held
     if energized is None:
         return True, "unknown_power", f"the real machine answers without its power (state {state or '?'}): restarted (SIGTERM stops the drives)"
     if energized is False:
         return True, "ok", f"the drives are off (state {state})"
     return False, "drives_on", f"the real machine is {state or 'unknown'} (drives {drives or '?'}): release it first"
+
+
+def _claimed(claim: Any) -> str | None:
+    """Why the machine is in use though its drives are not on: its `claim` fact (hwc/serve/deployinfo.py) says someone last drove it `idle_s`
+    ago and holds it for `ttl_s` after that (a multi-step flow leaves gaps between its commands; a connection per step leaves no lease). None:
+    no claim, a lapsed one, or a malformed one (not known counts as free, like the power: a wedged fact does not block a deploy)."""
+    if not isinstance(claim, Mapping):
+        return None
+    c = cast("Mapping[str, Any]", claim)
+    idle, ttl = c.get("idle_s"), c.get("ttl_s")
+    if isinstance(idle, bool) or isinstance(ttl, bool) or not isinstance(idle, (int, float)) or not isinstance(ttl, (int, float)) or idle >= ttl:
+        return None
+    who = c.get("who")
+    return f"{who if isinstance(who, str) and who else 'a client'} drove the real machine {idle:.0f} s ago and holds it {ttl - idle:.0f} s more: wait, or --force-human with the reason"
 
 
 RULES: dict[str, Rule] = {SIM: _sim, OWNER: _real}  # the built-in policy per name; the names themselves are the table's

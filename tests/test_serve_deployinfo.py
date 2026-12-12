@@ -101,6 +101,14 @@ def test_power_and_energized_are_served_together_from_the_live_status(tmp_path):
     assert _get(h)[1]["energized"] is True
 
 
+def test_the_claim_is_served_only_while_the_consumer_reports_one(tmp_path):
+    claim: list[dict[str, object] | None] = [None]
+    h = deployinfo.handler(tmp_path, lambda: tmp_path, git=lambda: None, claim_status=lambda: claim[0])
+    assert "claim" not in _get(h)[1]
+    claim[0] = {"who": "bench", "idle_s": 3.0, "ttl_s": 120.0}
+    assert _get(h)[1]["claim"] == {"who": "bench", "idle_s": 3.0, "ttl_s": 120.0}
+
+
 def test_git_describe_reads_the_checkout_at_root(tmp_path):
     assert deployinfo.git_describe(tmp_path / "missing") is None
     repo = tmp_path / "r"

@@ -63,6 +63,37 @@ def test_verdict_table(svc, inf, label, ok, code):
     assert v(inf, svc, None, label)[:2] == (ok, code)
 
 
+def claimed(idle, ttl=120.0, who="bench", state="off", drives=OFF6):  # drives off, but a client drove it `idle` s ago (#14)
+    return {**info(state, drives), "claim": {"who": who, "idle_s": idle, "ttl_s": ttl}}
+
+
+@pytest.mark.parametrize(
+    ("claim", "ok", "code"),
+    [
+        ({"who": "bench", "idle_s": 30, "ttl_s": 120}, False, "claimed"),  # a multi-step flow between its commands
+        ({"idle_s": 0, "ttl_s": 120}, False, "claimed"),  # no name: still held
+        ({"who": "bench", "idle_s": 120, "ttl_s": 120}, True, "ok"),  # lapsed: exactly at the window
+        ({"who": "bench", "idle_s": 600, "ttl_s": 120}, True, "ok"),
+        ({"who": "bench", "idle_s": "5", "ttl_s": 120}, True, "ok"),  # malformed: not known counts as free
+        ({"who": "bench", "idle_s": True, "ttl_s": 120}, True, "ok"),
+        ({"who": "bench"}, True, "ok"),
+        ("bench", True, "ok"),
+        (None, True, "ok"),
+    ],
+)
+def test_a_machine_with_its_drives_off_is_held_for_the_claim_window(claim, ok, code):
+    assert v({**info("off", OFF6), "claim": claim}, "real", None, NONE)[:2] == (ok, code)
+
+
+def test_the_claim_names_who_and_how_long_and_a_person_overrides_it():
+    ok, code, msg = v(claimed(30, who="bench"), "real", None, NONE)
+    assert not ok and code == "claimed" and "bench" in msg and "30 s" in msg and "90 s more" in msg and "--force-human" in msg
+    assert v(claimed(30), "real", "the bench is done, said so in chat", NONE)[:2] == (True, "forced:claimed")
+    assert v(claimed(30), "sim", None, NONE)[:2] == (True, "ok")  # the simulated machine has no one to interrupt
+    assert v({**info("on", ON6), "claim": {"who": "b", "idle_s": 1, "ttl_s": 9}}, "real", None, NONE)[:2] == (False, "drives_on")  # the drives come first
+    assert v({"claim": {"who": "b", "idle_s": 1, "ttl_s": 9}}, "real", None, NONE)[:2] == (False, "claimed")  # power not known, claim known: held
+
+
 def test_a_labelled_service_without_a_rule_is_refused_not_a_keyerror():
     assert verdict(None, "cam", None, None, OPS)[:2] == (False, "no_rule")  # no extra rule given: the built-ins do not cover it
 

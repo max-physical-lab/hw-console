@@ -81,13 +81,16 @@ def handler(
     git: Callable[[], str | None] | None = None,
     extra_facts: Facts | None = None,
     live_status: LiveStatus | None = None,
+    claim_status: LiveStatus | None = None,
     driving: Sequence[str] = DRIVING,
     safe: Sequence[str] = SAFE,
 ) -> Callable[[web.Request], Awaitable[web.Response]]:
     """The GET /api/deploy handler (register it inside the access guard, as every route). `root`: the checkout; `state_dir`: read on the
     first request (the environment may change before it); `git`: a describe string reader (default: `git describe` at `root`);
     `extra_facts`: the consumer's fixed facts, merged in; `live_status`: {state, drives} of the live machine, or None (no session yet,
-    or a simulated machine): `power` and `energized` are served only when it answers. `driving`, `safe`: the consumer's state words (energized)."""
+    or a simulated machine): `power` and `energized` are served only when it answers. `claim_status`: {who, idle_s, ttl_s} of whoever last drove
+    the machine (idle_s since its last taken command, ttl_s how long it is held after that), or None: served as `claim`; the deploy gate refuses
+    a restart while idle_s < ttl_s. `driving`, `safe`: the consumer's state words (energized)."""
     started = time.time()
     cached: list[dict[str, Any]] = []
 
@@ -101,6 +104,8 @@ def handler(
         if live_status is not None and (power := live_status()) is not None:
             out["power"] = dict(power)
             out["energized"] = energized(power.get("state"), power.get("drives") or (), driving, safe)  # absent when the power is not known
+        if claim_status is not None and (claim := claim_status()) is not None:
+            out["claim"] = dict(claim)
         return web.json_response(out)
 
     return serve
