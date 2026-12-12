@@ -155,3 +155,11 @@ def test_a_running_switch_is_not_raced_by_the_prune(tmp_path):
     finally:
         holder.kill()
         holder.wait()
+
+
+def test_a_mac_that_is_not_the_services_host_is_refused_for_both_halves(tmp_path):
+    repo(tmp_path, assets=ASSETS)
+    for args, said in ((("sim", "HEAD"), "sim runs on main, this is elsewhere"), (("--prepare-only", "HEAD"), "the services run on main, this is elsewhere")):
+        env = {**os.environ, "HWC_OPS_SH": str(SH), "HWC_OPS_FILE": str(tmp_path / "repo/deploy/ops.json"), "HWC_DEPLOY_LOCKED": "1", "HWC_PLAT_MACHINE": "elsewhere"}
+        r = subprocess.run(["sh", str(SH / "deploy.sh"), *args], env=env, capture_output=True, text=True, timeout=30, cwd=tmp_path / "repo")
+        assert r.returncode == 64 and said in r.stderr, (args, r.stderr)

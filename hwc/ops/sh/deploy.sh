@@ -90,7 +90,8 @@ else
   host=$(ops_svc "$svc" host)
 fi
 m=$(plat_machine)
-[ -z "$host" ] || [ "$m" = "$host" ] || { echo "deploy: ${svc:-the services} run on $host, this is $m: run it there, from the main checkout" >&2; exit 64; }
+what="the services run"; [ -z "$svc" ] || what="$svc runs"
+[ -z "$host" ] || [ "$m" = "$host" ] || { echo "deploy: $what on $host, this is $m: run it there, from the main checkout" >&2; exit 64; }
 slug=$(ops_get .slug)
 deploys=$(hwc_env DEPLOY_DIR "$(ops_path .deploy_dir)")
 deploys=${deploys:-$HOME/deploy}
