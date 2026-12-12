@@ -47,7 +47,7 @@ fi
 case $rc in
   0) ;;
   1)
-    echo "harvest: stale for $sha12 (deploy with --build-assets):" >&2
+    echo "harvest: stale for $sha12 (the lines below name what; --build-assets is the FULL rebuild '$(tget .assets.build_cmd)': only when a line asks for the whole set):" >&2
     printf '%s\n' "${fresh:-the freshness check exited 1 without output}" >&2
     exit 4 ;;
   *)

@@ -191,7 +191,9 @@ if [ -n "$marker" ]; then
   esac
   if [ -n "$stale" ]; then
     log refused gate "$(jq -nc --arg m "$stale" '{code: "stale_assets", msg: $m}')"
-    say "stale assets: rerun with --build-assets"
+    # --build-assets is the full rebuild (assets.build_cmd, an hour or more): say so, and send the reader to the stale lines first —
+    # a product that costs minutes (one the judge names) has its own command; the judge repairs what is cheap by itself
+    say "stale assets (the lines below name what): --build-assets runs the FULL rebuild '$(tget .assets.build_cmd)'; use it only when a stale line asks for the whole set, and get its estimate first"
     printf '%s\n' "$stale"
     exit 4
   fi
