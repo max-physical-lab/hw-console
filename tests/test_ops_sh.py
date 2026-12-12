@@ -168,3 +168,13 @@ def test_plat_functions_leave_a_callers_short_variables_alone(tmp_path):
     call = "; ".join(("plat_availgb", "plat_swapping", "plat_swapused", "plat_machine", "plat_footprint", "plat_tree_rss $$"))
     out = plat(tmp_path, f'_f=F _v=V _m=M; {{ {call}; }} >/dev/null 2>&1; echo "$_f$_v$_m"', {"HWC_OPS_FILE": str(f)})
     assert out == "FVM"
+
+
+def test_a_remote_runs_pushes_get_the_keepalive_its_ssh_calls_have(tmp_path):
+    """git's ssh takes none of ssh_'s options: a push over a connection that died without a word never returned."""
+    f = table(tmp_path)
+    script = f'tool=t; . "{SH}/remote-lib.sh"; printf %s "$GIT_SSH_COMMAND"'
+    env = {"HWC_OPS_FILE": str(f), "GIT_SSH_COMMAND": ""}
+    r = sh(["-c", script], tmp_path, env)
+    assert r.returncode == 0 and "ServerAliveInterval=30" in r.stdout and "ServerAliveCountMax=6" in r.stdout, r.stderr
+    assert sh(["-c", script], tmp_path, env | {"GIT_SSH_COMMAND": "my-ssh"}).stdout == "my-ssh"  # a caller's own is kept
