@@ -1,0 +1,32 @@
+# hwc ops deploy helpers (sourced by deploy.sh, and through it by deploy-prepare.sh; not run): the table read, the one log line, the gate, the sha.
+# They read the caller's variables: $tbl (the staged commit's table once staged), $svc, $sha12, $prev, $who, $force, $t0, $state, $repo, $deploys, $slug, $ref.
+tget() { jq -r "$1 // empty" "$tbl"; }  # the project's table, the staged commit's own once it is staged (below)
+log() {  # log <phase> [key json]...: one deploy.log line
+  phase=$1; shift
+  extra='{}'
+  while [ $# -ge 2 ]; do extra=$(printf '%s' "$extra" | jq -c --arg k "$1" --argjson v "$2" '. + {($k): $v}'); shift 2; done
+  jq -nc --arg utc "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg svc "$svc" --arg sha "$sha12" --arg prev "$prev" --arg phase "$phase" \
+    --arg who "$who" --arg force "$force" --argjson el "$(( $(date +%s) - t0 ))" --argjson x "$extra" \
+    '{utc: $utc, svc: $svc, sha: $sha, prev: $prev, phase: $phase, who: $who, force_reason: (if $force == "" then null else $force end), elapsed_s: $el} + $x' \
+    >> "$state/deploy.log"
+}
+say() { echo "deploy${svc:+[$svc]}: $*"; }
+prepare_cmd() {  # the line to run to get this sha ready: the project's own (deploy.prepare_hint, {sha12} filled in), else hwc's
+  h=$(tget .deploy.prepare_hint)
+  printf '%s' "${h:-hwc ops deploy --prepare-only {sha12}}" | sed "s|{sha12}|$sha12|g"
+}
+gate() {  # gate <dir>: the gate in that checkout for the services that have one; 0 ok, else logs `refused` and exits 2
+  ops_has "$(tget '(.deploy.gated // []) | join("|")')" "$svc" || return 0
+  cmd=$(tget .deploy.gate_cmd); cmd=${cmd:-uv run --frozen hwc ops gate}
+  out=$(cd "$1" && HWC_OPS_FILE=$tbl eval "$cmd \"\$svc\" \${force:+--force-human \"\$force\"}") && return 0
+  why=$(printf '%s' "$out" | jq -c . 2>/dev/null); log refused gate "${why:-null}"  # no or bad output: null, never an empty --argjson
+  say "refused by the gate: $out"
+  exit 2
+}
+fetch_resolve() {  # fetch, then $sha, $sha12 and $staging for $ref (main: origin/main)
+  git -C "$repo" fetch -q origin || { say "git fetch failed"; exit 1; }
+  [ "$ref" = main ] && ref=origin/main
+  sha=$(git -C "$repo" rev-parse --verify -q "$ref^{commit}") || { say "no commit $ref"; exit 64; }
+  sha12=$(printf '%s' "$sha" | cut -c1-12)
+  staging="$deploys/$slug-$sha12"
+}

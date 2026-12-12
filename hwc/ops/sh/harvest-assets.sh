@@ -1,8 +1,8 @@
 #!/bin/sh
 # hwc ops harvest <lane dir> <sha12>: take the build products of a lane run (a checkout whose assets.dirs were built) into the staged deploy
 # <deploys>/<slug>-<sha12>, instead of rebuilding them (the table's assets.build_cmd: about an hour for a big project). An APFS clone (cp -c: no
-# extra disk). Then the staged checkout judges them with its own code (assets.fresh_cmd: 0 fresh, 1 stale, else it crashed): a stale product
-# is exit 4, and nothing is switched. Run it before the lane dir is removed. deploy.sh calls it for --assets-from; it may be run by itself too.
+# extra disk). Then the staged checkout judges them with its own code (assets.repair_cmd, else fresh_cmd: 0 fresh, 1 stale, else it crashed): a stale product
+# is exit 4, and nothing is switched. Run it before the lane dir is removed. deploy.sh --prepare-only calls it for --assets-from; it may be run by itself too.
 # Refuses a deploy a service runs now. The table: the staged commit's deploy/ops.json when it has one, else the running one.
 set -u
 tool=harvest
@@ -37,10 +37,10 @@ for d in $(tget '(.assets.dirs // []) | join(" ")'); do
   [ -d "$lane/$d" ] || continue
   rm -rf "${dest:?}/$d" && plat_clone -H "$lane/$d" "$dest/$(dirname "$d")/" || exit 1
 done
-# the freshness judgement is assets.fresh_cmd's alone (the deploy asks the same). Exit 1 there is a stale product (exit 4 here: rebuild);
+# the freshness judgement is assets.repair_cmd's (else fresh_cmd's) alone: the prepare step's judge, which may repair a cheap staleness. Exit 1 there is a stale product (exit 4 here: rebuild);
 # any other failure is the judge crashing, which is not a reason to rebuild for an hour (exit 1)
 rc=0 fresh=
-fcmd=$(tget .assets.fresh_cmd)
+fcmd=$(tget .assets.repair_cmd); fcmd=${fcmd:-$(tget .assets.fresh_cmd)}
 if [ -n "$fcmd" ]; then
   fresh=$(cd "$dest" || { echo "no staged checkout: $dest"; exit 2; }; eval "$fcmd" 2>&1) || rc=$?  # a failed cd is a crash (2), not a stale verdict
 fi

@@ -1,0 +1,157 @@
+"""hwc/ops/sh/deploy.sh, the two halves: the switch only points a symlink at what `--prepare-only` made ready. It never syncs, builds, repairs,
+harvests or prunes (a test breaks the day it does), refuses at once with exit 3 and the prepare command when nothing is ready; the prepare does
+the slow work and prunes without touching the release it just made or one a service runs. Toy repo and fakes: tests/deploy_toy.py."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import time
+from pathlib import Path
+
+from tests.deploy_toy import ASSETS, SH, calls, log_phases, prepare, repo, sha12_of, switch
+
+SLOW = ("uv sync", "make-assets", "repair-judge")  # what only a prepare may call
+
+
+def releases(tmp: Path) -> list[str]:
+    return sorted(p.name for p in (tmp / "deploy").glob("arm-*"))
+
+
+def test_the_switch_refuses_an_unprepared_commit_at_once_and_names_the_prepare(tmp_path):
+    repo(tmp_path, assets=ASSETS)
+    r = switch(tmp_path)
+    sha12 = sha12_of(tmp_path / "repo")
+    assert r.returncode == 3, r.stdout + r.stderr
+    assert "not prepared" in r.stdout and f"hwc ops deploy --prepare-only {sha12}" in r.stdout
+    assert not (tmp_path / "deploy" / "sim").exists() and not (tmp_path / "deploy" / f"arm-{sha12}").exists()  # not even a worktree
+    assert calls(tmp_path) == []  # nothing ran: no uv, no launchctl
+    assert log_phases(tmp_path)[-1]["gate"]["code"] == "not_prepared"
+
+
+def test_the_projects_own_prepare_command_is_what_the_refusal_prints(tmp_path):
+    repo(tmp_path, assets=ASSETS, deploy={"prepare_hint": "jobdesk run -c 4 -- sh deploy/x.sh --prepare-only {sha12}"})
+    r = switch(tmp_path)
+    assert r.returncode == 3 and f"jobdesk run -c 4 -- sh deploy/x.sh --prepare-only {sha12_of(tmp_path / 'repo')}" in r.stdout, r.stdout
+
+
+def test_a_worktree_without_its_environment_is_not_prepared(tmp_path):
+    repo(tmp_path, assets=ASSETS)
+    assert prepare(tmp_path, "--build-assets").returncode == 0
+    for v in (tmp_path / "deploy").glob("venv-*"):
+        subprocess.run(["rm", "-rf", str(v)], check=True)
+    r = switch(tmp_path)
+    assert r.returncode == 3 and "no environment" in r.stdout, r.stdout
+
+
+def test_a_prepared_commit_switches_and_the_switch_calls_nothing_slow(tmp_path):
+    repo(tmp_path, assets=ASSETS)
+    p = prepare(tmp_path, "--build-assets")
+    assert p.returncode == 0, p.stdout + p.stderr
+    after_prepare = len(calls(tmp_path))
+    assert all(any(s in c for c in calls(tmp_path)) for s in SLOW)  # (the prepare did all three)
+    r = switch(tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+    mine = calls(tmp_path)[after_prepare:]
+    assert not [c for c in mine if any(s in c for s in SLOW)], mine
+    assert any(c.startswith("judge ") for c in mine) and any(c.startswith("launchctl kickstart") for c in mine)
+    assert all("UV_NO_SYNC=1" in c for c in mine if c.startswith("uv ")), mine  # whatever uv a project's command runs may not sync
+    assert (tmp_path / "deploy" / "sim").resolve() == (tmp_path / "deploy" / f"arm-{sha12_of(tmp_path / 'repo')}").resolve()
+
+
+def test_the_switch_prunes_nothing_and_adds_no_worktree(tmp_path):
+    repo(tmp_path, assets=ASSETS)
+    assert prepare(tmp_path, "--build-assets").returncode == 0
+    for n in "abcde":  # five old releases: a prune would remove some
+        subprocess.run(["git", "-C", str(tmp_path / "repo"), "worktree", "add", "-q", "--detach", str(tmp_path / "deploy" / f"arm-{n}")], check=True)
+    before = releases(tmp_path)
+    assert switch(tmp_path).returncode == 0
+    assert releases(tmp_path) == before
+
+
+def test_stale_assets_at_the_switch_are_exit_4_with_the_prepare_named_and_no_repair(tmp_path):
+    repo(tmp_path, assets=ASSETS)
+    assert prepare(tmp_path, "--build-assets").returncode == 0
+    n = len(calls(tmp_path))
+    r = switch(tmp_path, fresh_rc=1, fresh_msg="web/assets/delivery.json is stale")
+    out = r.stdout + r.stderr
+    assert r.returncode == 4, out
+    assert "web/assets/delivery.json is stale" in out  # the judge's own words reach the reader
+    assert f"--prepare-only {sha12_of(tmp_path / 'repo')}" in out and "FULL rebuild 'make-assets'" in out
+    assert not [c for c in calls(tmp_path)[n:] if "repair-judge" in c or "make-assets" in c]
+    assert not (tmp_path / "deploy" / "sim").exists()
+
+
+def test_the_build_and_harvest_options_belong_to_the_prepare(tmp_path):
+    repo(tmp_path, assets=ASSETS)
+    for opt in (["--build-assets"], ["--assets-from", "/x"]):
+        r = switch(tmp_path, *opt)
+        assert r.returncode == 64 and "--prepare-only" in r.stderr, (opt, r.stderr)
+
+
+def test_the_prepare_judges_with_the_repair_command_and_refuses_stale_assets(tmp_path):
+    repo(tmp_path, assets=ASSETS)
+    r = prepare(tmp_path, "--build-assets", fresh_rc=1, fresh_msg="motion_space.json  stale: rig.json")
+    assert r.returncode == 4 and "motion_space.json  stale" in r.stdout + r.stderr, r.stdout + r.stderr
+    assert any(c.startswith("repair-judge") for c in calls(tmp_path)) and not any(c.startswith("judge ") for c in calls(tmp_path))
+    last = log_phases(tmp_path)[-1]
+    assert last["phase"] == "prepare_refused" and last["gate"]["code"] == "stale_assets"
+
+
+def test_the_prepare_logs_phases_a_deploy_count_skips(tmp_path):
+    repo(tmp_path, assets=ASSETS)
+    assert prepare(tmp_path, "--build-assets").returncode == 0
+    phases = [p["phase"] for p in log_phases(tmp_path)]
+    assert phases == ["preparing", "building", "prepared"], phases  # no `staged`/`live`: estimate tools count those
+
+
+def test_a_commit_a_service_runs_is_already_prepared_and_untouched(tmp_path):
+    repo(tmp_path, assets=ASSETS)
+    assert prepare(tmp_path, "--build-assets").returncode == 0
+    assert switch(tmp_path).returncode == 0
+    n = len(calls(tmp_path))
+    r = prepare(tmp_path, "--build-assets")
+    assert r.returncode == 0 and "already prepared" in r.stdout, r.stdout + r.stderr
+    assert calls(tmp_path)[n:] == []
+
+
+def test_the_prepare_prunes_but_not_what_it_just_made_nor_what_runs_nor_their_environment(tmp_path):
+    """Six old releases; the one being prepared is the oldest of all (a reused worktree, an old mtime) and the running one is older still."""
+    repo(tmp_path, assets=ASSETS)
+    r0 = tmp_path / "repo"
+    assert prepare(tmp_path, "--build-assets").returncode == 0
+    me = tmp_path / "deploy" / f"arm-{sha12_of(r0)}"
+    live = tmp_path / "deploy" / "arm-live"
+    subprocess.run(["git", "-C", str(r0), "worktree", "add", "-q", "--detach", str(live)], check=True)
+    (tmp_path / "deploy" / "sim").symlink_to("arm-live")
+    for i, n in enumerate("abcdef"):
+        d = tmp_path / "deploy" / f"arm-{n}"
+        subprocess.run(["git", "-C", str(r0), "worktree", "add", "-q", "--detach", str(d)], check=True)
+        os.utime(d, (2_000_000 + i, 2_000_000 + i))
+    os.utime(me, (1_000_000, 1_000_000))
+    os.utime(live, (900_000, 900_000))
+    r = prepare(tmp_path)  # prepared again: the worktree is reused, then the prune runs
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert me.is_dir() and live.is_dir(), releases(tmp_path)
+    assert releases(tmp_path) == sorted(["arm-live", "arm-d", "arm-e", "arm-f", me.name]), releases(tmp_path)  # the newest three others
+    assert r.stdout.count("pruned arm-") == 3
+    venv = (tmp_path / "deploy").glob("venv-*")
+    assert [v for v in venv if (v / "bin" / "python").exists()], "the environment the releases name was pruned"
+
+
+def test_a_running_switch_is_not_raced_by_the_prune(tmp_path):
+    repo(tmp_path, assets=ASSETS)
+    r0 = tmp_path / "repo"
+    assert prepare(tmp_path, "--build-assets").returncode == 0
+    for n in "abcde":
+        subprocess.run(["git", "-C", str(r0), "worktree", "add", "-q", "--detach", str(tmp_path / "deploy" / f"arm-{n}")], check=True)
+    before = releases(tmp_path)
+    holder = subprocess.Popen(["sh", str(SH / "lockf.sh"), "-k", str(tmp_path / "state/run/deploy.lock"), "sleep", "30"], env={**os.environ, "HWC_OPS_SH": str(SH)})
+    try:
+        time.sleep(0.5)  # (the holder has the switch's lock)
+        r = prepare(tmp_path)
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert releases(tmp_path) == before and "pruned" not in r.stdout
+    finally:
+        holder.kill()
+        holder.wait()
