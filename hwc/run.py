@@ -178,9 +178,30 @@ def write(path: str | Path, doc: dict[str, Any], robot: Mapping[str, Any] | None
     return path
 
 
+_PARSED: dict[tuple[str, int, int], dict[str, str]] = {}  # (path, mtime_ns, size) -> its index line: an unchanged run file is not parsed again
+_PARSED_MAX = 4096
+
+
 def _index_entry(f: Path) -> dict[str, str]:
     """One run file's line in the index: {name, label}; a file that cannot be a run (unreadable, truncated, not JSON, not an
-    object) is {name, label: name, invalid: why}, and the replay page lists it disabled with that reason."""
+    object) is {name, label: name, invalid: why}, and the replay page lists it disabled with that reason. The line is kept by the file's
+    (path, mtime, size): a run file is written whole and renamed into place (write), so those three change with its content, and
+    write_index after every save does not parse every earlier run again (hw-console issue #10: a 120 s run is about 20 MB)."""
+    try:
+        st = f.stat()
+    except OSError as e:
+        return {"name": f.stem, "label": f.stem, "invalid": f"cannot read: {e.strerror}"}
+    key = (str(f), st.st_mtime_ns, st.st_size)
+    if (hit := _PARSED.get(key)) is not None:
+        return dict(hit)
+    entry = _index_line(f)
+    if len(_PARSED) >= _PARSED_MAX:
+        _PARSED.clear()
+    _PARSED[key] = entry
+    return dict(entry)
+
+
+def _index_line(f: Path) -> dict[str, str]:
     try:
         doc = json.loads(f.read_text())
     except OSError as e:

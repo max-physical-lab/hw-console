@@ -84,6 +84,19 @@ def test_the_python_version_is_part_of_the_key(tmp_path):
     assert sh_venv("venv_key", str(plain)) != sh_venv("venv_key", str(pinned))
 
 
+def test_a_release_without_python_version_makes_no_noise(tmp_path):
+    """hw-console#12: `tr < missing 2>/dev/null` lets the shell's own 'No such file' through (the redirect is applied after the input's)."""
+    repo = make_repo(tmp_path)
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    shutil.copy(repo / "uv.lock", plain / "uv.lock")
+    r = subprocess.run(
+        ["sh", "-c", '. "$1/plat.sh"; . "$1/venv.sh"; venv_key "$2"', "sh", str(SH), str(plain)],
+        capture_output=True, text=True, timeout=60, env=os.environ | {"HWC_OPS_SH": str(SH)},
+    )  # fmt: skip
+    assert r.returncode == 0 and r.stdout.endswith("-pyany") and r.stderr == ""
+
+
 def test_two_releases_sync_into_one_environment_and_neither_keeps_a_venv_of_its_own(tmp_path):
     repo = make_repo(tmp_path)
     deploys = tmp_path / "deploy"

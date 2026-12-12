@@ -28,10 +28,11 @@ export function loadSimplifier(url = SIMPLIFIER) {
   return loading;
 }
 
-// a normal as the float array the simplifier takes: a Float32 one as it is; a quantized one (normalized int8 or int16: a GLB with
-// KHR_mesh_quantization, the render's normals) as the float each one stands for (getX/getY/getZ denormalize)
-function floatNormals(attr) {
-  if (attr.array instanceof Float32Array) return attr.array;
+// an attribute as the float array the simplifier takes: a plain Float32 one as it is; an interleaved one, or a quantized one (normalized
+// int8 or int16: a GLB with KHR_mesh_quantization; three's GLTFLoader builds an InterleavedBufferAttribute for its normals, byteStride
+// 4) as the float each one stands for (getX/getY/getZ denormalize and de-interleave; hw-console issue #11)
+function floatAttr(attr) {
+  if (!attr.isInterleavedBufferAttribute && attr.array instanceof Float32Array) return attr.array;
   const out = new Float32Array(3 * attr.count);
   for (let k = 0; k < attr.count; k++) out.set([attr.getX(k), attr.getY(k), attr.getZ(k)], 3 * k);
   return out;
@@ -40,12 +41,15 @@ function floatNormals(attr) {
 export function simplifyGeometry(S, THREE, geometry, { error = 0.003, keep = 0 } = {}) {
   const a = geometry.attributes, pos = a.position, nor = a.normal, index = geometry.index;
   const plain = Object.keys(a).every((k) => k === 'position' || k === 'normal');
-  if (!plain || !index || !nor || pos.isInterleavedBufferAttribute || nor.isInterleavedBufferAttribute
-    || !(pos.array instanceof Float32Array) || nor.itemSize !== 3
-    || index.count / 3 < MIN_TRIANGLES) return geometry;
-  const normals = floatNormals(nor);
+  const why = !plain ? 'it has attributes other than position and normal (uv...)' : !index ? 'it is not indexed' : !nor ? 'it has no normals'
+    : pos.itemSize !== 3 || nor.itemSize !== 3 ? 'its position or normal is not three components' : index.count / 3 < MIN_TRIANGLES ? null : '';
+  if (why !== '') { // (null: too small to be worth saying)
+    if (why) console.warn(`simplifyGeometry: left as built: ${why}`);
+    return geometry;
+  }
+  const normals = floatAttr(nor), positions = floatAttr(pos);
   const indices = index.array instanceof Uint32Array ? index.array : Uint32Array.from(index.array);
-  const [kept] = S.simplifyWithAttributes(indices, pos.array, 3, normals, 3, [NORMAL_WEIGHT, NORMAL_WEIGHT, NORMAL_WEIGHT],
+  const [kept] = S.simplifyWithAttributes(indices, positions, 3, normals, 3, [NORMAL_WEIGHT, NORMAL_WEIGHT, NORMAL_WEIGHT],
     null, Math.max(0, Math.floor(keep * indices.length / 3) * 3), error, FLAGS);
   if (kept.length >= indices.length * 0.95) return geometry; // not worth the swap
   // keep only the vertices still used, in first-use order (deterministic)
@@ -56,7 +60,7 @@ export function simplifyGeometry(S, THREE, geometry, { error = 0.003, keep = 0 }
   for (let v = 0; v < remap.length; v++) {
     const r = remap[v];
     if (r < 0) continue;
-    p.set(pos.array.subarray(3 * v, 3 * v + 3), 3 * r);
+    p.set(positions.subarray(3 * v, 3 * v + 3), 3 * r);
     q.set(normals.subarray(3 * v, 3 * v + 3), 3 * r);
   }
   for (let i = 0; i < kept.length; i++) out[i] = remap[kept[i]];

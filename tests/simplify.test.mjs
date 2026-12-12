@@ -132,3 +132,37 @@ test('simplifyMeshes swaps each geometry and reports the totals', async () => {
   assert.equal(meshes.get('b').geometry, box);
   assert.notEqual(meshes.get('a').geometry, g);
 });
+
+// hw-console issue #11: three's GLTFLoader builds an InterleavedBufferAttribute for a KHR_mesh_quantization normal (int8, byteStride 4)
+// and the simplifier used to return such a geometry as built, with no word.
+function quantized(g) {
+  const n = g.attributes.normal, buf = new Int8Array(4 * n.count);
+  for (let k = 0; k < n.count; k++) buf.set([Math.round(n.getX(k) * 127), Math.round(n.getY(k) * 127), Math.round(n.getZ(k) * 127)], 4 * k);
+  const out = new THREE.BufferGeometry().setAttribute('position', g.attributes.position).setIndex(g.index);
+  out.setAttribute('normal', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(buf, 4), 3, 0, true));
+  return out;
+}
+
+test('a quantized (interleaved int8) normal simplifies like the float32 one, with unit normals', () => {
+  const g = torus(), q = quantized(g);
+  assert.equal(q.attributes.normal.isInterleavedBufferAttribute, true);
+  const want = simplifyGeometry(S, THREE, g, { error: 0.003 }), out = simplifyGeometry(S, THREE, q, { error: 0.003 });
+  assert.notEqual(out, q);
+  assert.ok(tris(out) < tris(g) * 0.7 && Math.abs(tris(out) - tris(want)) < tris(want) * 0.1, `${tris(out)} vs float ${tris(want)} of ${tris(g)}`);
+  const n = out.attributes.normal;
+  for (let k = 0; k < n.count; k += 97) assert.ok(Math.abs(Math.hypot(n.getX(k), n.getY(k), n.getZ(k)) - 1) < 0.05);
+});
+
+test('a geometry the simplifier leaves as built says why (except one too small to matter)', () => {
+  const said = [], warn = console.warn;
+  console.warn = (m) => said.push(m);
+  try {
+    const noNormals = new THREE.BufferGeometry().setAttribute('position', torus().attributes.position).setIndex(torus().index);
+    assert.equal(simplifyGeometry(S, THREE, noNormals), noNormals);
+    const tiny = new THREE.BoxGeometry(1, 1, 1);
+    tiny.deleteAttribute('uv'); // (a plain position + normal mesh of 12 triangles)
+    assert.equal(simplifyGeometry(S, THREE, tiny), tiny);
+  } finally { console.warn = warn; }
+  assert.equal(said.length, 1);
+  assert.match(said[0], /no normals/);
+});

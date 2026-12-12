@@ -112,6 +112,23 @@ def test_index_lists_newest_first(biped, tmp_path):
     assert json.loads((tmp_path / "index.json").read_text()) == runfile.write_index(tmp_path)
 
 
+def test_an_unchanged_run_file_is_not_parsed_again_by_the_next_index(biped, tmp_path, monkeypatch):
+    """hw-console#10: write_index after every save parsed every earlier run (about 20 MB each); a file's line is kept by (path, mtime, size)."""
+    _, robot = biped
+    runfile._PARSED.clear()
+    for name in ("a", "b"):
+        runfile.write(tmp_path / f"{name}.json", biped_run(robot) | {"name": name, "label": f"run {name}"}, robot)
+    parsed: list[str] = []
+    real = runfile._index_line
+    monkeypatch.setattr(runfile, "_index_line", lambda f: parsed.append(f.stem) or real(f))
+    first = runfile.write_index(tmp_path)
+    assert sorted(parsed) == ["a", "b"]
+    assert runfile.write_index(tmp_path) == first and sorted(parsed) == ["a", "b"]  # nothing parsed again
+    runfile.write(tmp_path / "a.json", biped_run(robot) | {"name": "a", "label": "run a, again"}, robot)  # replaced (renamed into place)
+    again = {e["name"]: e["label"] for e in runfile.write_index(tmp_path)}
+    assert again == {"a": "run a, again", "b": "run b"} and sorted(parsed) == ["a", "a", "b"]  # only the changed file
+
+
 def test_index_skips_a_bad_file_with_a_reason_and_is_written_whole(biped, tmp_path):
     _, robot = biped
     good = runfile.write(tmp_path / "good.json", biped_run(robot) | {"label": "a good one"}, robot)

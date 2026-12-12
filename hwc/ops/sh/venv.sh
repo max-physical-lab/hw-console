@@ -5,7 +5,7 @@
 venv_key() {  # venv_key <release dir>: <12 hex of uv.lock>-py<the digits of .python-version as 3_13, or any>
   _vk_lock=$(plat_sha256 "$1/uv.lock" 2>/dev/null | cut -c1-12) || return 1
   [ -n "$_vk_lock" ] || return 1
-  _vk_py=$(tr -cd '0-9.' < "$1/.python-version" 2>/dev/null | tr '.' '_')
+  _vk_py=$({ tr -cd '0-9.' < "$1/.python-version"; } 2>/dev/null | tr '.' '_')
   printf '%s-py%s' "$_vk_lock" "${_vk_py:-any}"
 }
 venv_dir() {  # venv_dir <release dir> <deploys dir>: the environment that release runs in (it may not exist yet)
