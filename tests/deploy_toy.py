@@ -45,6 +45,7 @@ def shims(tmp: Path) -> str:
         "curl": 'if [ -n "$ANSWER" ]; then echo "{\\"sha\\": \\"$ANSWER\\"}"; else exit 7; fi',
         "judge": 'echo "$FRESH_MSG" >&2; exit "${FRESH_RC:-0}"',
         "repair-judge": 'echo "$FRESH_MSG" >&2; exit "${FRESH_RC:-0}"',
+        "warm-up": 'exit "${WARM_RC:-0}"',
         "make-assets": "mkdir -p assets && echo '{}' > assets/rig.json",
     }
     for name, body in fakes.items():
@@ -76,7 +77,7 @@ def sha12_of(r: Path) -> str:
     return subprocess.run(["git", "-C", str(r), "rev-parse", "--short=12", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
 
 
-def run(tmp: Path, *args: str, answer: bool = True, live_rc: int = 0, fresh_rc: int = 0, fresh_msg: str = "") -> subprocess.CompletedProcess[str]:
+def run(tmp: Path, *args: str, answer: bool = True, live_rc: int = 0, fresh_rc: int = 0, fresh_msg: str = "", warm_rc: int = 0) -> subprocess.CompletedProcess[str]:
     """`deploy.sh <args>` on the toy repo (made by `repo()` first)."""
     r = tmp / "repo"
     env = {k: v for k, v in os.environ.items() if not k.startswith(("HWC_", "ARM_"))}
@@ -100,6 +101,7 @@ def run(tmp: Path, *args: str, answer: bool = True, live_rc: int = 0, fresh_rc: 
         "LIVE_RC": str(live_rc),
         "FRESH_RC": str(fresh_rc),
         "FRESH_MSG": fresh_msg,
+        "WARM_RC": str(warm_rc),
     }
     return subprocess.run(["sh", str(SH / "deploy.sh"), *args], env=env, capture_output=True, text=True, timeout=120, cwd=r)
 

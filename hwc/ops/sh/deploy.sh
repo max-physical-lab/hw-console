@@ -32,7 +32,7 @@
 #   3 assets: --assets-from (harvest-assets.sh), else --build-assets (assets.build_cmd, in the staged checkout, in the foreground: the caller
 #     runs this under a job manager), else an APFS clone of a running deploy's (assets.clone_from; $svc is each service in turn); then judged by
 #     assets.repair_cmd (else fresh_cmd): it may repair a cheap staleness itself, in the staged checkout, and says so; stale -> exit 4
-#   4 the worktree must be clean (exit 7)             5 prune the releases (prune-deploys.sh), never the one just prepared or one a service runs;
+#   4 the worktree must be clean (exit 7)             5 deploy.warm_cmd (fills the caches a first run of a release makes)   6 prune the releases (prune-deploys.sh), never the one just prepared or one a service runs;
 #     it takes deploy.lock without waiting, so a switch that is running skips it (the next prepare prunes)
 #   A sha a service runs now is already prepared: said, exit 0, nothing touched.
 #

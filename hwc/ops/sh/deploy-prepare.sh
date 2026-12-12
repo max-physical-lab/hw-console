@@ -74,7 +74,7 @@ if [ -n "$marker" ]; then
     fresh=$(cd "$staging" || { echo "no staged checkout: $staging"; exit 2; }; eval "$fcmd" 2>&1) || rc=$?  # a failed cd is a crash (2), not a stale verdict
   fi
   case $rc in
-    0) [ -z "$fresh" ] || [ "$fresh" = fresh ] || say "assets: $(printf '%s' "$fresh" | tr '\n' ' ')" ;;  # (a judge that repaired what it could says so)
+    0) [ -z "$fresh" ] || [ "$fresh" = fresh ] || say "assets: $(printf '%s' "$fresh" | tr '\n' ' ' | cut -c1-300)" ;;  # (a judge that repaired what it could says so)
     1)
       log prepare_refused gate "$(jq -nc --arg m "${fresh:-the freshness check exited 1 without output}" '{code: "stale_assets", msg: $m}')"
       say "stale assets (the lines below name what): --build-assets is the FULL rebuild '$(tget .assets.build_cmd)'; use it only when a stale line asks for the whole set, and get its estimate first"
@@ -86,6 +86,12 @@ if [ -n "$marker" ]; then
       printf '%s\n' "$fresh"
       exit 1 ;;
   esac
+fi
+# deploy.warm_cmd: the first run of a new release fills caches keyed by its directory (numba's, 25-60 s of a first check measured on felix):
+# run here, in the prepare, so the switch's check is the warm one. Its failure is said and logged, never a refusal (the switch's check judges)
+wcmd=$(tget .deploy.warm_cmd)
+if [ -n "$wcmd" ]; then
+  if wout=$(cd "$staging" && eval "$wcmd" 2>&1); then say "warmed: $wcmd"; else wrc=$?; say "warm_cmd exited $wrc (the switch's check will say more): $(printf '%s' "$wout" | tail -n 3 | cut -c1-200)"; log warm_failed rc "$wrc"; fi
 fi
 log prepared assets "\"$assets\""
 

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from tests.deploy_toy import ASSETS, SH, calls, log_phases, prepare, repo, sha12_of, switch
 
-SLOW = ("uv sync", "make-assets", "repair-judge")  # what only a prepare may call
+SLOW = ("uv sync", "make-assets", "repair-judge", "warm-up")  # what only a prepare may call
 
 
 def releases(tmp: Path) -> list[str]:
@@ -45,7 +45,7 @@ def test_a_worktree_without_its_environment_is_not_prepared(tmp_path):
 
 
 def test_a_prepared_commit_switches_and_the_switch_calls_nothing_slow(tmp_path):
-    repo(tmp_path, assets=ASSETS)
+    repo(tmp_path, assets=ASSETS, deploy={"warm_cmd": "warm-up"})
     p = prepare(tmp_path, "--build-assets")
     assert p.returncode == 0, p.stdout + p.stderr
     after_prepare = len(calls(tmp_path))
@@ -163,3 +163,11 @@ def test_a_mac_that_is_not_the_services_host_is_refused_for_both_halves(tmp_path
         env = {**os.environ, "HWC_OPS_SH": str(SH), "HWC_OPS_FILE": str(tmp_path / "repo/deploy/ops.json"), "HWC_DEPLOY_LOCKED": "1", "HWC_PLAT_MACHINE": "elsewhere"}
         r = subprocess.run(["sh", str(SH / "deploy.sh"), *args], env=env, capture_output=True, text=True, timeout=30, cwd=tmp_path / "repo")
         assert r.returncode == 64 and said in r.stderr, (args, r.stderr)
+
+
+def test_a_failing_warm_up_is_said_and_logged_and_does_not_refuse_the_prepare(tmp_path):
+    repo(tmp_path, assets=ASSETS, deploy={"warm_cmd": "warm-up"})
+    r = prepare(tmp_path, "--build-assets", warm_rc=3)
+    assert r.returncode == 0 and "warm_cmd exited 3" in r.stdout, r.stdout + r.stderr
+    assert [p["rc"] for p in log_phases(tmp_path) if p["phase"] == "warm_failed"] == [3]
+    assert any(c.startswith("warm-up") for c in calls(tmp_path))
