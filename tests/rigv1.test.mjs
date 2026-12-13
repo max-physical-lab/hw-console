@@ -12,7 +12,7 @@ const ax = (x, y, z) => [x, y, z];
 const rig = {
   bodies: ['crank', 'rod', 'mount'],
   frame: ['fr-0', 'fr-1'],
-  platform: { ids: ['pl-0'], center: [0, 0, 150], home: { R: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], t: [0, 0, -2.4] } },
+  platform: { ids: ['pl-0'], center: [0, 0, 150], zero_placement: { R: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], t: [0, 0, -2.4] } },
   camera: { position: [0, 0, 40] },
   legs: [0, 1].map((i) => ({
     joints: [
@@ -29,7 +29,7 @@ const T = ({ R, t }) => ({ R: R.flat(), t });
 function oracle(r, pose, joints) {
   const place = new Map();
   for (const id of r.frame) place.set(id, T_ID);
-  const plate = compose(poseT(pose, r.platform.center), T(r.platform.home));
+  const plate = compose(poseT(pose, r.platform.center), T(r.platform.zero_placement));
   for (const id of r.platform.ids) place.set(id, plate);
   r.legs.forEach((g, i) => {
     let Tk = T_ID;
@@ -92,13 +92,12 @@ test('the robot id: rig_v1 unless the consumer names it (its runs and hello say 
   assert.equal(fromRigV1(rig), fromRigV1(rig));
 });
 
-test('the zero placement is zero_placement; the old home key is read only when zero_placement is absent', () => {
+test('the zero placement is zero_placement alone; a rig with only the old home key is refused', () => {
   const zp = { R: [[0, 1, 0], [-1, 0, 0], [0, 0, 1]], t: [1, 2, 3] };
   const { center, ids } = rig.platform;
   const named = { ...rig, platform: { ids, center, zero_placement: zp } };
   assert.deepEqual(fromRigV1(named).kin.base.home, { R: zp.R.flat(), t: zp.t });
-  const both = { ...rig, platform: { ids, center, zero_placement: zp, home: rig.platform.home } };
-  assert.deepEqual(fromRigV1(both).kin.base.home, { R: zp.R.flat(), t: zp.t }, 'zero_placement wins over the old key');
-  assert.deepEqual(fromRigV1(rig).kin.base.home, { R: rig.platform.home.R.flat(), t: rig.platform.home.t });
-  assert.throws(() => fromRigV1({ ...rig, platform: { ids, center } }), /neither zero_placement nor home/);
+  assert.deepEqual(fromRigV1(rig).kin.base.home, { R: rig.platform.zero_placement.R.flat(), t: rig.platform.zero_placement.t });
+  assert.throws(() => fromRigV1({ ...rig, platform: { ids, center } }), /no zero_placement/);
+  assert.throws(() => fromRigV1({ ...rig, platform: { ids, center, home: zp } }), /no zero_placement/, 'the old key is not read');
 });

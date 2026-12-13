@@ -25,9 +25,9 @@ export function fromRigV1(rig, id = 'rig_v1') {
   const known = cache.get(rig)?.get(id);
   if (known) return known;
   const n = rig.bodies.length;
-  // the zero placement: `zero_placement` is the name a rig writes now; `home` is the key a rig.json written before the rename carries
-  const zero = rig.platform.zero_placement ?? rig.platform.home;
-  if (!zero) throw new Error('rig v1: platform has neither zero_placement nor home (the CAD export\'s placement of the platform at pose 0)');
+  // the zero placement: the one key a rig writes (a rig.json built before the rename, with only `home`, is refused: rebuild it)
+  const zero = rig.platform.zero_placement;
+  if (!zero) throw new Error('rig v1: platform has no zero_placement (the CAD export\'s placement of the platform at pose 0; a rig.json with only the old `home` key: rebuild it)');
   const joints = [], bodies = [], mimics = [];
   const base = { name: 'base', parent: -1, attach: 'base', joint: null, ids: [...rig.platform.ids] };
   bodies.push(base);
