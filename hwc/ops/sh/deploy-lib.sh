@@ -14,6 +14,10 @@ say() { echo "deploy${svc:+[$svc]}: $*"; }
 # A release carries hwc's shell tools of the environment it was prepared with, `<release>/.hwc-ops`: what runs from a release (its launcher, a backup)
 # finds them there and never in another checkout's environment. It is not part of the commit, so the clean check skips it.
 dirty() { git -C "$1" status --porcelain -- . ':(exclude).hwc-ops'; }  # dirty <release dir>: what would make it serve a -dirty commit
+release_tools() {  # release_tools <release dir>: its .hwc-ops, copied from the hwc of the environment it runs in ($UV_PROJECT_ENVIRONMENT), not of whatever runs this
+  _rt=$(cd "$1" && uv run --frozen --no-sync hwc path ops 2>/dev/null)
+  [ -r "$_rt/ops-lib.sh" ] && rm -rf "$1/.hwc-ops" && cp -R "$_rt" "$1/.hwc-ops" || { say "the environment ${UV_PROJECT_ENVIRONMENT:-of $1} has no hwc shell tools (hwc path ops: '$_rt')"; return 1; }
+}
 prepare_cmd() {  # the line to run to get this sha ready: the project's own (deploy.prepare_hint, {sha12} filled in), else hwc's
   h=$(tget .deploy.prepare_hint)
   printf '%s' "${h:-hwc ops deploy --prepare-only {sha12}}" | sed "s|{sha12}|$sha12|g"

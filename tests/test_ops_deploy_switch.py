@@ -185,9 +185,14 @@ def test_a_prepare_leaves_the_environments_hwc_tools_in_the_release_and_neither_
     assert r.returncode == 0, r.stdout + r.stderr
 
 
-def test_a_release_without_the_tools_is_not_prepared(tmp_path):
+def test_a_release_prepared_before_the_tools_existed_still_switches_and_gets_them(tmp_path):
+    """A rollback target (`deploy.sh real <old sha>`) predates .hwc-ops: the switch copies them from its own environment, it never refuses for them."""
     repo(tmp_path, assets=ASSETS)
     assert prepare(tmp_path, "--build-assets").returncode == 0
-    subprocess.run(["rm", "-rf", str(tmp_path / "deploy" / f"arm-{sha12_of(tmp_path / 'repo')}" / ".hwc-ops")], check=True)
+    release = tmp_path / "deploy" / f"arm-{sha12_of(tmp_path / 'repo')}"
+    subprocess.run(["rm", "-rf", str(release / ".hwc-ops")], check=True)
+    before = len(calls(tmp_path))
     r = switch(tmp_path)
-    assert r.returncode == 3 and "no hwc tools" in r.stdout, r.stdout
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (release / ".hwc-ops" / "ops-lib.sh").read_bytes() == (SH / "ops-lib.sh").read_bytes()
+    assert all("UV_NO_SYNC=1" in c for c in calls(tmp_path)[before:] if c.startswith("uv ")), calls(tmp_path)[before:]  # (copying them syncs nothing)

@@ -148,8 +148,9 @@ if [ "$prepare" = 0 ]; then
   [ -x "$venv/bin/python" ] || notready "no environment $venv"
   marker=$(tget .assets.marker)
   [ -z "$marker" ] || [ -e "$staging/$marker" ] || notready "no $marker in $staging"
-  [ -r "$staging/.hwc-ops/ops-lib.sh" ] || notready "no hwc tools in $staging (.hwc-ops: an older prepare did not leave them)"
   export UV_PROJECT_ENVIRONMENT=$venv UV_NO_SYNC=1  # every uv call below uses the prepared environment and never changes it
+  # a release prepared before .hwc-ops existed (a rollback target) gets its tools now, from its own environment: a rollback is never refused for them
+  [ -r "$staging/.hwc-ops/ops-lib.sh" ] || release_tools "$staging" || notready "no hwc tools in $staging, and its environment has none to copy"
   gate "$staging"
   if [ -n "$(dirty "$staging")" ]; then
     say "$staging is not clean (git status): it would serve a -dirty commit"

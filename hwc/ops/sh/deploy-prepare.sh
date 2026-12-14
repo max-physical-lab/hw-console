@@ -23,8 +23,7 @@ if [ -n "$(dirty "$staging")" ]; then
   git -C "$staging" status --short -- . ':(exclude).hwc-ops' | head -n 20
   exit 7
 fi
-tools=$(cd "$staging" && uv run --frozen --no-sync hwc path ops 2>/dev/null)  # the tools of the environment just synced, not of whatever runs this prepare
-{ [ -r "$tools/ops-lib.sh" ] && rm -rf "$staging/.hwc-ops" && cp -R "$tools" "$staging/.hwc-ops"; } || { say "the environment $venv has no hwc shell tools (hwc path ops: '$tools')"; exit 1; }
+release_tools "$staging" || exit 1  # the tools of the environment just synced, not of whatever runs this prepare
 
 marker=$(tget .assets.marker)
 assets=none
