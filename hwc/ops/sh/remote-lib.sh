@@ -25,10 +25,11 @@ fi
 # A connection can die without a word (the far end gone, no FIN arrives): without a keepalive the call never returns. git's own ssh gets
 # the same one, so a push to the target ends too (a caller's own GIT_SSH_COMMAND is kept).
 _alive="-o ServerAliveInterval=30 -o ServerAliveCountMax=6"
-export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes -o ConnectTimeout=10 $_alive}"
+_mux="$HOME/.ssh/hwc-%C"  # the one connection per host (below)
+export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes -o ConnectTimeout=10 $_alive -o ControlMaster=no -o ControlPath='$_mux'}"
 ssh_() {
   ssh -o BatchMode=yes -o ConnectTimeout="${ssh_timeout:-10}" $_alive \
-    -o ControlMaster=auto -o ControlPath="$HOME/.ssh/hwc-%C" -o ControlPersist=60 "$@"
+    -o ControlMaster=auto -o ControlPath="$_mux" -o ControlPersist=60 "$@"
 }
 q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }  # one shell word, quotes and all
 

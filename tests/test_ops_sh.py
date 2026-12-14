@@ -178,3 +178,14 @@ def test_a_remote_runs_pushes_get_the_keepalive_its_ssh_calls_have(tmp_path):
     r = sh(["-c", script], tmp_path, env)
     assert r.returncode == 0 and "ServerAliveInterval=30" in r.stdout and "ServerAliveCountMax=6" in r.stdout, r.stderr
     assert sh(["-c", script], tmp_path, env | {"GIT_SSH_COMMAND": "my-ssh"}).stdout == "my-ssh"  # a caller's own is kept
+
+
+def test_a_remote_runs_pushes_go_over_the_connection_its_ssh_calls_opened(tmp_path):
+    """Without it every push of a run is a new handshake with the far machine."""
+    f = table(tmp_path)
+    script = f'tool=t; . "{SH}/remote-lib.sh"; ssh() {{ printf "%s " "$@"; }}; ssh_ host true; echo; printf %s "$GIT_SSH_COMMAND"'
+    r = sh(["-c", script], tmp_path, {"HWC_OPS_FILE": str(f), "GIT_SSH_COMMAND": ""})
+    calls, git = r.stdout.split("\n", 1)
+    path = next(w for w in calls.split() if w.startswith("ControlPath="))
+    assert path in git.replace("'", ""), r.stdout + r.stderr
+    assert "ControlMaster=no" in git  # git never leaves a master of its own behind, holding a push's output open
