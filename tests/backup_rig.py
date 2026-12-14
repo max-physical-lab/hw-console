@@ -23,6 +23,11 @@ FAKE = """#!/bin/sh
 d=$FAKE_DIR
 n=$(cat "$d/count" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$d/count"
 PATH=$FAKE_SAFE_PATH "$FAKE_REAL" "$@" 2>/dev/null  # (stdout passes on: backup.sh reads --out-format; openrsync runs `rsync --server` through PATH: the shim's own dir is not in it)
+if [ -s "$d/damage" ]; then : > "$d/damage.left"  # test hook: the paths listed in damage get a zero-filled tail (same size, same mtime) once they exist
+  while IFS= read -r p; do
+    if [ -f "$p" ]; then sz=$(wc -c < "$p"); touch -r "$p" "$p.ref"; head -c "$sz" /dev/zero > "$p"; touch -r "$p.ref" "$p"; rm -f "$p.ref"; else echo "$p" >> "$d/damage.left"; fi
+  done < "$d/damage"; mv "$d/damage.left" "$d/damage"
+fi
 f="$d/$n"; [ -e "$f" ] || f="$d/last"
 head -n 1 "$f" > "$d/rc"; tail -n +2 "$f" >&2
 exit "$(cat "$d/rc")"

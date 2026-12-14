@@ -28,6 +28,7 @@
 #   plat_mtime <file>    modification time, epoch seconds (0: missing)
 #   plat_size <file>     size in bytes (0: missing)
 #   plat_sha256 [file …] sha256sum or shasum -a 256 (whichever exists): "<sha256>  <file>" lines
+#   plat_sha256_nocache FILE  the same for one file, read without the page cache (macOS F_NOCACHE; Linux O_DIRECT)
 #   plat_clone [cp flags] <src> <dst>  recursive copy as APFS clones (macOS cp -c) or reflinks (GNU cp --reflink=auto): the same bytes, no extra
 #                        disk where the filesystem can; flags such as -H go before the paths
 #   plat_boottime        the machine's boot time, epoch seconds (macOS kern.boottime; Linux /proc/stat btime); empty when unknown
@@ -152,6 +153,13 @@ plat_size() {
 }
 plat_sha256() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$@"; else shasum -a 256 "$@"; fi
+}
+plat_sha256_nocache() {  # plat_sha256_nocache <file>: "<sha256>  <file>" from reads that skip the page cache (a copy just written is otherwise read back from memory, whatever the disk got)
+  if [ "$_plat" = darwin ]; then
+    perl -MDigest::SHA -e 'open(F, "<", $ARGV[0]) or exit 1; fcntl(F, 48, 1); binmode F; my $d = Digest::SHA->new(256); $d->addfile(\*F); printf "%s  %s\n", $d->hexdigest, $ARGV[0]' "$1"  # 48 = F_NOCACHE
+  else
+    dd if="$1" bs=1M iflag=direct 2> /dev/null | sha256sum | sed "s|-\$|$1|"  # O_DIRECT
+  fi
 }
 plat_clone() {  # macOS: cp -cR (APFS clone); Linux: cp -R --reflink=auto (falls back to a copy); extra arguments are cp's own flags
   if [ "$_plat" = darwin ]; then cp -cR "$@"; else cp -R --reflink=auto "$@"; fi

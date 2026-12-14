@@ -185,11 +185,31 @@ case $mirror in ''|-) ;; *)
         repaired=$((repaired + $(grep -c . "$out" || true)))
       done
     fi
-    : > "$nowlist"
+    : > "$nowlist"; stamp="$state/run/mirror-start.stamp"; : > "$stamp"
     for root in $roots; do
       rsync -rt --exclude 'run/' --exclude '*.part' --out-format='%n' "$root/" "$mirror/" > "$out" 2>> "$err" || mrc=$?
       grep -v '/$' "$out" >> "$nowlist" || true
     done
+    # Read back what this run just wrote, uncached, and mend it now: rsync -t exits 0 for a copy that came out with a zero-filled tail
+    # (hw-console#19), and a read through the page cache would only see what was written, not what the disk holds. A file the source
+    # changed after the copy began is skipped (its next copy is the next run's). The next run reads these again (above).
+    checked=0 differed=0 failed=0 names=
+    while IFS= read -r f; do
+      [ -n "$f" ] || continue
+      src=; for root in $roots; do [ -f "$root/$f" ] && { src=$root; break; }; done
+      [ -n "$src" ] && [ -f "$mirror/$f" ] || continue
+      [ ! "$src/$f" -nt "$stamp" ] || continue
+      [ "$f" != backup.log ] || continue  # this run is still writing it
+      want=$(plat_sha256 "$src/$f" 2> /dev/null | cut -d' ' -f1)
+      got=$(plat_sha256_nocache "$mirror/$f" 2> /dev/null | cut -d' ' -f1)
+      checked=$((checked + 1))
+      [ "$want" = "$got" ] && continue
+      differed=$((differed + 1)); [ "$differed" -gt 5 ] || names="$names $f"
+      if rm -f "$mirror/$f" && rsync -t "$src/$f" "$mirror/$f" 2>> "$err" < /dev/null && [ "$(plat_sha256_nocache "$mirror/$f" 2> /dev/null | cut -d' ' -f1)" = "$want" ]; then :
+      else failed=$((failed + 1)); fi
+    done < "$nowlist"
+    rm -f "$stamp"
+    [ "$checked" -eq 0 ] || note mirror-readback "$checked file(s) written this run read back from the cold mirror uncached, $differed differed and were copied again, $failed still differ${names:+ (}${names# }${names:+)}"
     mv -f "$nowlist" "$newlist"
     rm -f "$out" "$out.have" "$out.want"
     [ "$checked" -eq 0 ] || note mirror-verified "$checked file(s) of the previous run (and those retention mended) read on the cold mirror by content, $repaired differed"

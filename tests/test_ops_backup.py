@@ -254,3 +254,14 @@ def test_a_file_retention_had_to_mend_is_also_read_by_content_on_the_cold_mirror
     assert (dest / "board" / "b.json").read_text() == "b.json\n"  # retention mended the drive's copy
     assert (mirror / "board" / "b.json").read_text() == "b.json\n"  # and the cold mirror's copy followed by content
     assert any(s["step"] == "mirror-repaired" for s in steps(state))
+
+
+def test_a_copy_that_comes_out_zero_filled_is_read_back_uncached_and_mended_in_the_run_that_wrote_it(tmp_path):
+    state, dest, mirror, f = _mirror_rig(tmp_path)
+    (tmp_path / "plan" / "damage").write_text(f"{mirror}/records/a.raw.1\n")  # the fake rsync damages the mirror's copy right after writing it
+    r = run(tmp_path, BACKUP, table_file=f)
+    assert r.returncode == 0, r.stderr
+    assert (mirror / "records" / "a.raw.1").read_text() == "alpha\n"
+    (rb,) = [s for s in steps(state) if s["step"] == "mirror-readback"]
+    assert " 1 differed and were copied again, 0 still differ (records/a.raw.1)" in rb["msg"], rb
+    assert steps(state)[-1]["step"] == "done"
