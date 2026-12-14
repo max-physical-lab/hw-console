@@ -40,7 +40,7 @@ def shims(tmp: Path) -> str:
     bin_ = tmp / "bin"
     bin_.mkdir(exist_ok=True)
     fakes = {
-        "uv": f'case "$1" in sync) {SYNC};; esac',
+        "uv": f'case "$1" in sync) {SYNC};; run) echo "{SH}";; esac',  # (`uv run hwc path ops`: the tools of the environment)
         "launchctl": "exit 0",
         "curl": 'if [ -n "$ANSWER" ]; then echo "{\\"sha\\": \\"$ANSWER\\"}"; else exit 7; fi',
         "judge": 'echo "$FRESH_MSG" >&2; exit "${FRESH_RC:-0}"',

@@ -171,3 +171,23 @@ def test_a_failing_warm_up_is_said_and_logged_and_does_not_refuse_the_prepare(tm
     assert r.returncode == 0 and "warm_cmd exited 3" in r.stdout, r.stdout + r.stderr
     assert [p["rc"] for p in log_phases(tmp_path) if p["phase"] == "warm_failed"] == [3]
     assert any(c.startswith("warm-up") for c in calls(tmp_path))
+
+
+def test_a_prepare_leaves_the_environments_hwc_tools_in_the_release_and_neither_half_counts_them_as_dirt(tmp_path):
+    """What runs from a release (launcher, backup) finds hwc's shell tools in it, not in another checkout's environment."""
+    repo(tmp_path, assets=ASSETS)
+    assert prepare(tmp_path, "--build-assets").returncode == 0
+    release = tmp_path / "deploy" / f"arm-{sha12_of(tmp_path / 'repo')}"
+    assert (release / ".hwc-ops" / "ops-lib.sh").read_bytes() == (SH / "ops-lib.sh").read_bytes()
+    again = prepare(tmp_path, "--build-assets")  # (the release is staged already: the tools there are not dirt)
+    assert again.returncode == 0, again.stdout + again.stderr
+    r = switch(tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_a_release_without_the_tools_is_not_prepared(tmp_path):
+    repo(tmp_path, assets=ASSETS)
+    assert prepare(tmp_path, "--build-assets").returncode == 0
+    subprocess.run(["rm", "-rf", str(tmp_path / "deploy" / f"arm-{sha12_of(tmp_path / 'repo')}" / ".hwc-ops")], check=True)
+    r = switch(tmp_path)
+    assert r.returncode == 3 and "no hwc tools" in r.stdout, r.stdout

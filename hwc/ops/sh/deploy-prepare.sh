@@ -18,11 +18,13 @@ venv=$(venv_dir "$staging" "$deploys") || { say "no uv.lock in $staging"; exit 1
 export UV_PROJECT_ENVIRONMENT=$venv  # every uv call of this prepare (the sync, the judge, the build) uses the shared environment
 log preparing
 (cd "$staging" && uv sync --frozen -q) || { say "uv sync failed in $venv"; exit 1; }
-if [ -n "$(git -C "$staging" status --porcelain)" ]; then
+if [ -n "$(dirty "$staging")" ]; then
   say "$staging is not clean (git status): it would serve a -dirty commit"
-  git -C "$staging" status --short | head -n 20
+  git -C "$staging" status --short -- . ':(exclude).hwc-ops' | head -n 20
   exit 7
 fi
+tools=$(cd "$staging" && uv run --frozen --no-sync hwc path ops 2>/dev/null)  # the tools of the environment just synced, not of whatever runs this prepare
+{ [ -r "$tools/ops-lib.sh" ] && rm -rf "$staging/.hwc-ops" && cp -R "$tools" "$staging/.hwc-ops"; } || { say "the environment $venv has no hwc shell tools (hwc path ops: '$tools')"; exit 1; }
 
 marker=$(tget .assets.marker)
 assets=none

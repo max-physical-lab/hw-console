@@ -148,11 +148,12 @@ if [ "$prepare" = 0 ]; then
   [ -x "$venv/bin/python" ] || notready "no environment $venv"
   marker=$(tget .assets.marker)
   [ -z "$marker" ] || [ -e "$staging/$marker" ] || notready "no $marker in $staging"
+  [ -r "$staging/.hwc-ops/ops-lib.sh" ] || notready "no hwc tools in $staging (.hwc-ops: an older prepare did not leave them)"
   export UV_PROJECT_ENVIRONMENT=$venv UV_NO_SYNC=1  # every uv call below uses the prepared environment and never changes it
   gate "$staging"
-  if [ -n "$(git -C "$staging" status --porcelain)" ]; then
+  if [ -n "$(dirty "$staging")" ]; then
     say "$staging is not clean (git status): it would serve a -dirty commit"
-    git -C "$staging" status --short | head -n 20
+    git -C "$staging" status --short -- . ':(exclude).hwc-ops' | head -n 20
     exit 7
   fi
 

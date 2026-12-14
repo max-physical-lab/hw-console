@@ -11,6 +11,9 @@ log() {  # log <phase> [key json]...: one deploy.log line
     >> "$state/deploy.log"
 }
 say() { echo "deploy${svc:+[$svc]}: $*"; }
+# A release carries hwc's shell tools of the environment it was prepared with, `<release>/.hwc-ops`: what runs from a release (its launcher, a backup)
+# finds them there and never in another checkout's environment. It is not part of the commit, so the clean check skips it.
+dirty() { git -C "$1" status --porcelain -- . ':(exclude).hwc-ops'; }  # dirty <release dir>: what would make it serve a -dirty commit
 prepare_cmd() {  # the line to run to get this sha ready: the project's own (deploy.prepare_hint, {sha12} filled in), else hwc's
   h=$(tget .deploy.prepare_hint)
   printf '%s' "${h:-hwc ops deploy --prepare-only {sha12}}" | sed "s|{sha12}|$sha12|g"
