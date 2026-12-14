@@ -189,3 +189,30 @@ def test_a_remote_runs_pushes_go_over_the_connection_its_ssh_calls_opened(tmp_pa
     path = next(w for w in calls.split() if w.startswith("ControlPath="))
     assert path in git.replace("'", ""), r.stdout + r.stderr
     assert "ControlMaster=no" in git  # git never leaves a master of its own behind, holding a push's output open
+
+
+def test_each_remote_run_has_a_connection_of_its_own(tmp_path):
+    """One master for all the runs to a host shared sshd's MaxSessions (10) between them: the sessions past it were refused (hw-console#16)."""
+    f = table(tmp_path)
+    script = f'tool=t; . "{SH}/remote-lib.sh"; ssh() {{ printf "%s " "$@"; }}; ssh_ host true'
+    env = {"HWC_OPS_FILE": str(f), "GIT_SSH_COMMAND": ""}
+    paths = [next(w for w in sh(["-c", script], tmp_path, env).stdout.split() if w.startswith("ControlPath=")) for _ in range(2)]
+    assert paths[0] != paths[1] and all(len(p.split("=", 1)[1].replace("%C", "x" * 40)) < 90 for p in paths), paths
+
+
+def test_a_cleanup_with_no_ref_to_delete_is_not_a_failure(tmp_path):
+    """GNU xargs runs its command once on empty input, so `git update-ref -d` ran with no argument on every Linux node (hw-console#15)."""
+    bin = tmp_path / "bin"
+    bin.mkdir()
+    (bin / "xargs").write_text(  # GNU's: with no input the command runs once without arguments, unless -r
+        '#!/bin/sh\nr=0\nwhile [ "${1#-}" != "$1" ]; do [ "$1" = -r ] && r=1; shift; done\n'
+        'read -r l || { [ "$r" = 1 ] && exit 0; exec "$@"; }\nexec "$@" "$l"\n'
+    )
+    (bin / "git").write_text('#!/bin/sh\ncase "$1" in for-each-ref) exit 0 ;; update-ref) [ "$#" -gt 2 ] || exit 129 ;; esac\n')
+    for b in bin.iterdir():
+        b.chmod(0o755)
+    f = table(tmp_path, checkout_rel="co")
+    (tmp_path / "co").mkdir()
+    script = f'tool=t; . "{SH}/remote-lib.sh"; sh -c "$_cleanup_sh" sh /nonexistent id-1 "$repo"'
+    r = sh(["-c", script], tmp_path, {"HWC_OPS_FILE": str(f), "HOME": str(tmp_path), "PATH": f"{bin}:{os.environ['PATH']}"})
+    assert r.returncode == 0, r.stdout + r.stderr

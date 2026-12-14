@@ -19,13 +19,14 @@ if [ -z "$target" ]; then
   echo "${tool:-remote}: ${_hwc_pfx:+${_hwc_pfx}_}REMOTE is one of $(jq -r '.hosts | keys | join(" or ")' "$hwc_ops"), not '$target_name'" >&2
   exit 2
 fi
-# One connection per host serves every call of a run (and of runs at the same time): a run makes ~20 ssh calls, and a TCP+key handshake to a far
-# node is ~0.65 s each (measured to a Tokyo-region node: 14 of the run's 28 s of setup). The master lingers 60 s after its last call.
+# One connection per host and per run serves every call of that run: a run makes ~20 ssh calls, and a TCP+key handshake to a far
+# node is ~0.65 s each (measured to a Tokyo-region node: 14 of the run's 28 s of setup). The master lingers 60 s after its last call. Not one
+# for all the runs at once: sshd refuses sessions past its MaxSessions (10) on one connection, and 101 of 251 runs to one node in a day hit it.
 [ -d "$HOME/.ssh" ] || mkdir -m 700 "$HOME/.ssh"
 # A connection can die without a word (the far end gone, no FIN arrives): without a keepalive the call never returns. git's own ssh gets
 # the same one, so a push to the target ends too (a caller's own GIT_SSH_COMMAND is kept).
 _alive="-o ServerAliveInterval=30 -o ServerAliveCountMax=6"
-_mux="$HOME/.ssh/hwc-%C"  # the one connection per host (below)
+_mux="$HOME/.ssh/hwc-%C.$$"  # the one connection per host and run (this shell's pid; ssh keeps the whole socket path under 104 bytes)
 export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes -o ConnectTimeout=10 $_alive -o ControlMaster=no -o ControlPath='$_mux'}"
 ssh_() {
   ssh -o BatchMode=yes -o ConnectTimeout="${ssh_timeout:-10}" $_alive \
@@ -76,7 +77,7 @@ for g in $(for p in $(pgrep -f "$run(/| |\$)"); do ps -o pgid= -p "$p"; done | t
 done
 cd ~/"$repo" || exit 1
 { [ ! -e "$run" ] || git worktree remove --force "$run"; } || rc=1
-git for-each-ref --format='%(refname)' "refs/runs/$id" | xargs -n1 git update-ref -d || rc=1
+git for-each-ref --format='%(refname)' "refs/runs/$id" | xargs -r -n1 git update-ref -d || rc=1  # -r: GNU xargs runs the command once on empty input (a run with no ref yet); BSD already skips
 exit $rc
 SH
 )
