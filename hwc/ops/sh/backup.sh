@@ -22,7 +22,8 @@
 #      waits for it, never fails because of it: a drive that is not there or not the volume the sentinel names is a `mirror-skipped` line, an rsync
 #      error a `mirror-failed` line (backup.log), and the exit code is the same as without a mirror. Nothing reads the mirror but a person restoring.
 #      rsync -t cannot see a copy that came out damaged at the same size and mtime, so the files a run creates are listed (run/mirror-new.list) and the
-#      next run compares them by content (rsync -c) and copies again any that differ (`mirror-repaired` in backup.log).
+#      next run compares them by content (rsync -c -n) and copies again any that differ, each copy flushed to the drive before it takes its name
+#      (plat_copy_durable; `mirror-repaired` in backup.log). The run's own new files are flushed too (plat_fullsync) before they are read back.
 # A run that fails twice in a row (backup.log: the last two runs that ended, done or failed) calls backup.alert_cmd, a shell command the
 # table names, with BACKUP_ALERT_TEXT set (e.g. a `desk alert`): the hook belongs to the project, nothing here names one.
 # A missing cold drive is exit 3 (nothing is mirrored; the log rotation still ran); every run appends one line to backup.log in the state dir.
@@ -173,7 +174,7 @@ case $mirror in ''|-) ;; *)
     # longer vouches for them) and replaces any that differ: `mirror-repaired N` in backup.log. Each root is read only for the files it holds.
     out="$state/run/mirror-new.out"; newlist="$state/run/mirror-new.list"; nowlist="$state/run/mirror-new.now"
     roots="$state"; [ "$dest" = "$state" ] || roots="$dest $state"
-    repaired=0 checked=0
+    repaired=0 checked=0 failed_repair=0
     recheck="$state/run/mirror-recheck.list"
     if [ -s "$newlist" ] || [ -s "$recheck" ]; then
       cat "$newlist" "$recheck" 2>/dev/null | sort -u > "$out.want"
@@ -181,8 +182,13 @@ case $mirror in ''|-) ;; *)
       for root in $roots; do
         : > "$out.have"
         while IFS= read -r f; do [ -f "$root/$f" ] && printf '%s\n' "$f" >> "$out.have"; done < "$out.want"
-        rsync -rtc --files-from="$out.have" --out-format='%n' "$root/" "$mirror/" > "$out" 2>> "$err" || true
-        repaired=$((repaired + $(grep -c . "$out" || true)))
+        # rsync -n lists what differs by content; the copy itself is plat_copy_durable, not rsync: four files this step had re-copied with rsync (their
+        # drive birth time says so) were still zero-filled hours later (2026-12-15, cause not isolated), where a copy flushed to the drive first held.
+        rsync -rtcn --files-from="$out.have" --out-format='%n' "$root/" "$mirror/" > "$out" 2>> "$err" || true
+        while IFS= read -r f; do
+          [ -f "$root/$f" ] || continue
+          if plat_copy_durable "$root/$f" "$mirror/$f" 2>> "$err" < /dev/null; then repaired=$((repaired + 1)); else failed_repair=$((failed_repair + 1)); fi
+        done < "$out"
       done
     fi
     : > "$nowlist"; stamp="$state/run/mirror-start.stamp"; : > "$stamp"
@@ -190,10 +196,12 @@ case $mirror in ''|-) ;; *)
       rsync -rt --exclude 'run/' --exclude '*.part' --out-format='%n' "$root/" "$mirror/" > "$out" 2>> "$err" || mrc=$?
       grep -v '/$' "$out" >> "$nowlist" || true
     done
+    # Put this run's new files on the drive first (rsync closes them without it), then read them back.
+    while IFS= read -r f; do [ -f "$mirror/$f" ] && plat_fullsync "$mirror/$f" 2> /dev/null; done < "$nowlist"
     # Read back what this run just wrote, uncached, and mend it now: rsync -t exits 0 for a copy that came out with a zero-filled tail
     # (hw-console#19), and a read through the page cache would only see what was written, not what the disk holds. A file the source
     # changed after the copy began is skipped (its next copy is the next run's). The next run reads these again (above).
-    checked=0 differed=0 failed=0 names=
+    rb=0 differed=0 failed=0 names=
     while IFS= read -r f; do
       [ -n "$f" ] || continue
       src=; for root in $roots; do [ -f "$root/$f" ] && { src=$root; break; }; done
@@ -202,17 +210,17 @@ case $mirror in ''|-) ;; *)
       [ "$f" != backup.log ] || continue  # this run is still writing it
       want=$(plat_sha256 "$src/$f" 2> /dev/null | cut -d' ' -f1)
       got=$(plat_sha256_nocache "$mirror/$f" 2> /dev/null | cut -d' ' -f1)
-      checked=$((checked + 1))
+      rb=$((rb + 1))
       [ "$want" = "$got" ] && continue
       differed=$((differed + 1)); [ "$differed" -gt 5 ] || names="$names $f"
-      if rm -f "$mirror/$f" && rsync -t "$src/$f" "$mirror/$f" 2>> "$err" < /dev/null && [ "$(plat_sha256_nocache "$mirror/$f" 2> /dev/null | cut -d' ' -f1)" = "$want" ]; then :
+      if plat_copy_durable "$src/$f" "$mirror/$f" 2>> "$err" < /dev/null && [ "$(plat_sha256_nocache "$mirror/$f" 2> /dev/null | cut -d' ' -f1)" = "$want" ]; then :
       else failed=$((failed + 1)); fi
     done < "$nowlist"
     rm -f "$stamp"
-    [ "$checked" -eq 0 ] || note mirror-readback "$checked file(s) written this run read back from the cold mirror uncached, $differed differed and were copied again, $failed still differ${names:+ (}${names# }${names:+)}"
+    [ "$rb" -eq 0 ] || note mirror-readback "$rb file(s) written this run read back from the cold mirror uncached, $differed differed and were copied again, $failed still differ${names:+ (}${names# }${names:+)}"
     mv -f "$nowlist" "$newlist"
     rm -f "$out" "$out.have" "$out.want"
-    [ "$checked" -eq 0 ] || note mirror-verified "$checked file(s) of the previous run (and those retention mended) read on the cold mirror by content, $repaired differed"
+    [ "$checked" -eq 0 ] || note mirror-verified "$checked file(s) of the previous run (and those retention mended) read on the cold mirror by content, $repaired differed and were copied again, $failed_repair could not be"
     [ "$repaired" -eq 0 ] || note mirror-repaired "$repaired file(s) of the previous run differed by content and were copied again"
     # (exit 23/24 is a source that vanished while the copy went on: the next run has it)
     if [ "$mrc" -eq 0 ] || [ "$mrc" -eq 23 ] || [ "$mrc" -eq 24 ]; then note mirror-done "$dest and $state -> $mirror"

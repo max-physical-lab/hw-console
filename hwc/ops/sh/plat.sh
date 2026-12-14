@@ -29,6 +29,9 @@
 #   plat_size <file>     size in bytes (0: missing)
 #   plat_sha256 [file …] sha256sum or shasum -a 256 (whichever exists): "<sha256>  <file>" lines
 #   plat_sha256_nocache FILE  the same for one file, read without the page cache (macOS F_NOCACHE; Linux O_DIRECT)
+#   plat_fullsync FILE   make the drive hold the file's bytes now (macOS F_FULLFSYNC; Linux sync FILE): rsync closes a copy without that, and an exFAT
+#                        volume (a user-space driver on macOS) was seen keeping the last partial 32 KiB of new files out of the disk (hw-console#19)
+#   plat_copy_durable SRC DST  copy SRC to DST.part, plat_fullsync it, give it SRC's mtime, rename it over DST: a copy that is on the disk when it returns
 #   plat_clone [cp flags] <src> <dst>  recursive copy as APFS clones (macOS cp -c) or reflinks (GNU cp --reflink=auto): the same bytes, no extra
 #                        disk where the filesystem can; flags such as -H go before the paths
 #   plat_boottime        the machine's boot time, epoch seconds (macOS kern.boottime; Linux /proc/stat btime); empty when unknown
@@ -160,6 +163,16 @@ plat_sha256_nocache() {  # plat_sha256_nocache <file>: "<sha256>  <file>" from r
   else
     dd if="$1" bs=1M iflag=direct 2> /dev/null | sha256sum | sed "s|-\$|$1|"  # O_DIRECT
   fi
+}
+plat_fullsync() {  # plat_fullsync <file>
+  if [ "$_plat" = darwin ]; then
+    perl -e 'open(F, "+<", $ARGV[0]) or exit 1; fcntl(F, 51, 0) or exit 2' "$1"  # 51 = F_FULLFSYNC (flushes the drive's own cache as well)
+  else
+    sync "$1" 2> /dev/null || sync
+  fi
+}
+plat_copy_durable() {  # plat_copy_durable <src> <dst>
+  mkdir -p "$(dirname "$2")" && cp "$1" "$2.part" && plat_fullsync "$2.part" && touch -r "$1" "$2.part" && mv -f "$2.part" "$2"
 }
 plat_clone() {  # macOS: cp -cR (APFS clone); Linux: cp -R --reflink=auto (falls back to a copy); extra arguments are cp's own flags
   if [ "$_plat" = darwin ]; then cp -cR "$@"; else cp -R --reflink=auto "$@"; fi
