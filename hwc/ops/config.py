@@ -39,10 +39,11 @@ SERVICE_KEYS: dict[str, type] = {
 SECTIONS: dict[str, dict[str, type]] = {  # the insides of the sections the shell tools (hwc/ops/sh/) read; the others are their layers' own
     "assets": {"dirs": list, "marker": str, "fresh_cmd": str, "repair_cmd": str, "build_cmd": str, "clone_from": list},
     "deploy": {"gated": list, "gate_cmd": str, "check_cmd": str, "estimate_cmd": str, "live_cmd": str, "warm_cmd": str, "prepare_hint": str, "legacy": dict},
-    "backup": {"dest": str, "log_max_mb": int, "archive": dict, "alert_cmd": str, "retain": list, "volume": dict},
+    "backup": {"dest": str, "log_max_mb": int, "archive": dict, "alert_cmd": str, "retain": list, "volume": dict, "mirror": dict},
     "power": {"driving": list, "safe": list},  # the session's state words (hwc/serve/deployinfo.py power_words)
 }
 VOLUME_KEYS: dict[str, type] = {"sentinel": str}
+MIRROR_KEYS: dict[str, type] = {"dest": str, "sentinel": str}  # backup.mirror: a pure backup drive (backup.sh step 3)
 ARCHIVE_KEYS: dict[str, type] = {"globs": list, "local_h": int, "index": str}
 RETAIN_KEYS: dict[str, type] = {"glob": str, "older_than_days": int, "keep_newest": int, "cap_mb": int}
 RETAIN_RULES = ("older_than_days", "keep_newest", "cap_mb")  # exactly one per rule (retain.sh)
@@ -183,6 +184,8 @@ def _sections(d: Obj) -> list[Problem]:
                 out.append(Problem("backup.archive.globs", "must be a list of strings", '"globs": ["records/*.raw.*"]'))
         if name == "backup" and (vol := _obj(sec.get("volume"))) is not None:
             out += _typed("backup.volume", vol, VOLUME_KEYS, ("sentinel",))
+        if name == "backup" and (mir := _obj(sec.get("mirror"))) is not None:
+            out += _typed("backup.mirror", mir, MIRROR_KEYS, ("dest",))
         if name == "backup":
             out += _retain(sec.get("retain"))
     return out

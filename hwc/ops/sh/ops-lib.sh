@@ -88,8 +88,9 @@ ops_service_env() {
 # drive (an unmounted /Volumes/X that something created: copies would fill the boot disk), and a copied sentinel proves nothing, so where
 # diskutil exists the live Volume UUID of the sentinel's folder must be the one it names (a plain folder has none: refused). Without diskutil
 # (Linux) the sentinel's presence is all there is to check. A test puts a `diskutil` shim on PATH.
+# `ops_volume_why <sentinel>` checks that file instead (backup.mirror's drive: its own sentinel, `-` for none; no env override).
 ops_volume_why() {
-  _hwc_s=$(hwc_env BACKUP_VOLUME_SENTINEL "$(ops_path .backup.volume.sentinel)")
+  if [ $# -gt 0 ]; then _hwc_s=$1; else _hwc_s=$(hwc_env BACKUP_VOLUME_SENTINEL "$(ops_path .backup.volume.sentinel)"); fi
   case $_hwc_s in ''|-) return 0 ;; esac  # BACKUP_VOLUME_SENTINEL=- : a run to another destination (a test, a manual copy) names no drive
   [ -r "$_hwc_s" ] || { echo "the sentinel $_hwc_s is not there (the drive is not the one backup.volume names)"; return 1; }
   _hwc_want=$(jq -r '.volume_uuid // empty' "$_hwc_s" 2>/dev/null)

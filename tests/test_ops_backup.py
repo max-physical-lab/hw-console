@@ -172,3 +172,51 @@ def test_a_run_to_another_destination_can_name_no_drive(tmp_path):
     assert run(tmp_path, BACKUP, table_file=f).returncode == 3
     r = run(tmp_path, BACKUP, table_file=f, env={"HWC_BACKUP_VOLUME_SENTINEL": "-"})
     assert r.returncode == 0 and (dest / "records" / "a.raw.1").exists()
+
+
+def _mirror_rig(tmp_path, sentinel_uuid=UUID, live_uuid=UUID):
+    rig(tmp_path)
+    state, dest = state_tree(tmp_path)
+    mdrive = tmp_path / "cold"
+    mdrive.mkdir()
+    mirror = mdrive / "state"
+    sentinel = mdrive / ".volume.json"
+    sentinel.write_text(json.dumps({"volume_uuid": sentinel_uuid}))
+    shim = tmp_path / "bin" / "diskutil"
+    shim.write_text(f"#!/bin/sh\necho '   Volume UUID:               {live_uuid}'\n")
+    shim.chmod(0o755)
+    f = table(tmp_path, state, dest, mirror={"dest": str(mirror), "sentinel": str(sentinel)})
+    plan(tmp_path, "0\n")
+    return state, dest, mirror, f
+
+
+def test_the_cold_mirror_gets_what_retention_moved_and_what_stayed_and_is_never_read_by_the_run(tmp_path):
+    state, dest, mirror, f = _mirror_rig(tmp_path)
+    (dest / "records").mkdir(parents=True, exist_ok=True)
+    (dest / "records" / "moved.raw.9").write_text("moved earlier\n")  # on the destination only (retention put it there)
+    r = run(tmp_path, BACKUP, table_file=f)
+    assert r.returncode == 0, r.stderr
+    assert (mirror / "records" / "moved.raw.9").read_text() == "moved earlier\n" and (mirror / "records" / "a.raw.1").exists()
+    assert [s["step"] for s in steps(state)][-2:] == ["mirror-done", "done"]
+
+
+def test_a_cold_drive_that_is_missing_or_not_the_volume_never_changes_the_run_result(tmp_path):
+    state, dest, mirror, f = _mirror_rig(tmp_path, live_uuid="F96BDF82-0000-0000-0000-00000000FFFF")
+    r = run(tmp_path, BACKUP, table_file=f)
+    assert r.returncode == 0 and not mirror.exists() and (dest / "records" / "a.raw.1").exists()
+    assert [s["step"] for s in steps(state)][-2:] == ["mirror-skipped", "done"]
+    sub = tmp_path / "second"
+    sub.mkdir()
+    state, dest, mirror, f = _mirror_rig(sub)
+    (mirror.parent / ".volume.json").unlink()
+    assert run(sub, BACKUP, table_file=f).returncode == 0 and steps(state)[-2]["step"] == "mirror-skipped"
+
+
+def test_a_mirror_rsync_error_is_logged_and_the_run_still_ends_ok_and_the_table_checks_the_key(tmp_path):
+    state, dest, mirror, f = _mirror_rig(tmp_path)
+    plan(tmp_path, "0\n", "0\n", "11\n")  # the destination copy, the state mirror, then the mirror's first rsync fails
+    r = run(tmp_path, BACKUP, table_file=f)
+    assert r.returncode == 0 and "mirror-failed" in {s["step"] for s in steps(state)} and steps(state)[-1]["step"] == "done"
+    doc = json.loads(f.read_text())
+    doc["backup"]["mirror"] = {"sentinel": 1, "x": 2}
+    assert {p.where for p in config.check_ops(doc)} == {"backup.mirror.dest", "backup.mirror.sentinel", "backup.mirror.x"}

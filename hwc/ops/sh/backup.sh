@@ -17,10 +17,14 @@
 #      written over ARCHIVE_LOCAL_H (backup.archive.local_h, 24) h ago). What they name leaves the state dir only when the drive holds a copy
 #      whose hash is the manifest's line; that line goes to the ledger (backup.archive.index, else RETAINED.sha256; mirrored too) first, so the
 #      hash of every file the state dir let go outlives its local copy. The drive keeps every copy.
+#   3. the cold mirror (backup.mirror.dest, with its own backup.mirror.sentinel): a pure backup, decoupled from everything above. rsync -rt of the
+#      destination (what retention moved there) and then the state dir (its newer files win) into the mirror; never deletes there. The run never
+#      waits for it, never fails because of it: a drive that is not there or not the volume the sentinel names is a `mirror-skipped` line, an rsync
+#      error a `mirror-failed` line (backup.log), and the exit code is the same as without a mirror. Nothing reads the mirror but a person restoring.
 # A run that fails twice in a row (backup.log: the last two runs that ended, done or failed) calls backup.alert_cmd, a shell command the
 # table names, with BACKUP_ALERT_TEXT set (e.g. a `desk alert`): the hook belongs to the project, nothing here names one.
 # A missing cold drive is exit 3 (nothing is mirrored; the log rotation still ran); every run appends one line to backup.log in the state dir.
-# Knobs (HWC_<KEY> or <PREFIX>_<KEY>): STATE_DIR, BACKUP_DEST, BACKUP_LOG_MAX_MB, BACKUP_RSYNC_OPTS, BACKUP_RETRY_S, ARCHIVE_LOCAL_H.
+# Knobs (HWC_<KEY> or <PREFIX>_<KEY>): STATE_DIR, BACKUP_DEST, BACKUP_MIRROR_DEST (replaces backup.mirror.dest; `-` none), BACKUP_LOG_MAX_MB, BACKUP_RSYNC_OPTS, BACKUP_RETRY_S, ARCHIVE_LOCAL_H.
 set -u
 tool=backup
 here=$(cd "$(dirname "$0")" && pwd)
@@ -152,4 +156,20 @@ if [ "$(ops_get '((.backup.retain // []) + (.backup.archive.globs // [])) | leng
   ledger=$(ops_get '.backup.archive.index // "RETAINED.sha256"')
   if [ -f "$state/$ledger" ]; then mkdir -p "$(dirname "$dest/$ledger")" && rsync -t "$state/$ledger" "$dest/$ledger" || fail "the ledger $ledger"; fi
 fi
+
+# 3. the cold mirror (see the header): after retention, so a slow or missing drive never holds up what the state dir's disk depends on
+mirror=$(hwc_env BACKUP_MIRROR_DEST "$(ops_get .backup.mirror.dest)")
+case $mirror in ''|-) ;; *)
+  if [ ! -d "$(dirname "$mirror")" ]; then note mirror-skipped "$(dirname "$mirror") is not mounted"
+  elif ! why=$(ops_volume_why "$(ops_get .backup.mirror.sentinel)"); then note mirror-skipped "$why"
+  elif ! mkdir -p "$mirror"; then note mirror-failed "cannot create $mirror"
+  else
+    mrc=0
+    if [ "$dest" != "$state" ]; then rsync -rt --exclude 'run/' --exclude '*.part' "$dest/" "$mirror/" 2>> "$err" || mrc=$?; fi
+    rsync -rt --exclude 'run/' --exclude '*.part' "$state/" "$mirror/" 2>> "$err" || mrc=$?
+    # (exit 23/24 is a source that vanished while the copy went on: the next run has it)
+    if [ "$mrc" -eq 0 ] || [ "$mrc" -eq 23 ] || [ "$mrc" -eq 24 ]; then note mirror-done "$dest and $state -> $mirror"
+    else note mirror-failed "rsync exited $mrc ($dest and $state -> $mirror)"; fi
+  fi ;;
+esac
 note done ok
