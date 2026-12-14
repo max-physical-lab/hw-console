@@ -165,3 +165,10 @@ def test_a_missing_sentinel_is_a_skipped_run_and_the_table_checks_the_key(tmp_pa
     doc = json.loads(f.read_text())
     doc["backup"]["volume"] = {"sentinel": 3, "uuid": "x"}
     assert {p.where for p in config.check_ops(doc)} == {"backup.volume.sentinel", "backup.volume.uuid"}
+
+
+def test_a_run_to_another_destination_can_name_no_drive(tmp_path):
+    state, dest, f, sentinel = _volume(tmp_path, None)
+    assert run(tmp_path, BACKUP, table_file=f).returncode == 3
+    r = run(tmp_path, BACKUP, table_file=f, env={"HWC_BACKUP_VOLUME_SENTINEL": "-"})
+    assert r.returncode == 0 and (dest / "records" / "a.raw.1").exists()
