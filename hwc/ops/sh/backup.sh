@@ -174,7 +174,7 @@ case $mirror in ''|-) ;; *)
     # longer vouches for them) and replaces any that differ: `mirror-repaired N` in backup.log. Each root is read only for the files it holds.
     out="$state/run/mirror-new.out"; newlist="$state/run/mirror-new.list"; nowlist="$state/run/mirror-new.now"
     roots="$state"; [ "$dest" = "$state" ] || roots="$dest $state"
-    repaired=0 checked=0 failed_repair=0
+    repaired=0 checked=0 failed_repair=0; tm0=$(date +%s)
     recheck="$state/run/mirror-recheck.list"
     if [ -s "$newlist" ] || [ -s "$recheck" ]; then
       cat "$newlist" "$recheck" 2>/dev/null | sort -u > "$out.want"
@@ -191,13 +191,15 @@ case $mirror in ''|-) ;; *)
         done < "$out"
       done
     fi
-    : > "$nowlist"; stamp="$state/run/mirror-start.stamp"; : > "$stamp"
+    tm1=$(date +%s); : > "$nowlist"; stamp="$state/run/mirror-start.stamp"; : > "$stamp"
     for root in $roots; do
       rsync -rt --exclude 'run/' --exclude '*.part' --out-format='%n' "$root/" "$mirror/" > "$out" 2>> "$err" || mrc=$?
       grep -v '/$' "$out" >> "$nowlist" || true
     done
+    tm2=$(date +%s)
     # Put this run's new files on the drive first (rsync closes them without it), then read them back.
     while IFS= read -r f; do [ -f "$mirror/$f" ] && plat_fullsync "$mirror/$f" 2> /dev/null; done < "$nowlist"
+    tm3=$(date +%s)
     # Read back what this run just wrote, uncached, and mend it now: rsync -t exits 0 for a copy that came out with a zero-filled tail
     # (hw-console#19), and a read through the page cache would only see what was written, not what the disk holds. A file the source
     # changed after the copy began is skipped (its next copy is the next run's). The next run reads these again (above).
@@ -216,7 +218,8 @@ case $mirror in ''|-) ;; *)
       if plat_copy_durable "$src/$f" "$mirror/$f" 2>> "$err" < /dev/null && [ "$(plat_sha256_nocache "$mirror/$f" 2> /dev/null | cut -d' ' -f1)" = "$want" ]; then :
       else failed=$((failed + 1)); fi
     done < "$nowlist"
-    rm -f "$stamp"
+    rm -f "$stamp"; tm4=$(date +%s)
+    note mirror-timing "previous run's files by content ${checked} listed $((tm1 - tm0)) s; rsync of the new $(grep -c . "$nowlist" || true) files $((tm2 - tm1)) s; flush $((tm3 - tm2)) s; read-back of $rb files $((tm4 - tm3)) s"
     [ "$rb" -eq 0 ] || note mirror-readback "$rb file(s) written this run read back from the cold mirror uncached, $differed differed and were copied again, $failed still differ${names:+ (}${names# }${names:+)}"
     mv -f "$nowlist" "$newlist"
     rm -f "$out" "$out.have" "$out.want"
