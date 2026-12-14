@@ -22,7 +22,7 @@
 #      waits for it, never fails because of it: a drive that is not there or not the volume the sentinel names is a `mirror-skipped` line, an rsync
 #      error a `mirror-failed` line (backup.log), and the exit code is the same as without a mirror. Nothing reads the mirror but a person restoring.
 #      rsync -t cannot see a copy that came out damaged at the same size and mtime, so the files a run creates are listed (run/mirror-new.list) and the
-#      next run compares them by content (rsync -c -n) and copies again any that differ, each copy flushed to the drive before it takes its name
+#      next run compares them by content (rsync -rcn: checksums only, a different mtime alone is not listed) and copies again any that differ, each copy flushed to the drive before it takes its name
 #      (plat_copy_durable; `mirror-repaired` in backup.log). The run's own new files are flushed too (plat_fullsync) before they are read back.
 # A run that fails twice in a row (backup.log: the last two runs that ended, done or failed) calls backup.alert_cmd, a shell command the
 # table names, with BACKUP_ALERT_TEXT set (e.g. a `desk alert`): the hook belongs to the project, nothing here names one.
@@ -182,9 +182,9 @@ case $mirror in ''|-) ;; *)
       for root in $roots; do
         : > "$out.have"
         while IFS= read -r f; do [ -f "$root/$f" ] && printf '%s\n' "$f" >> "$out.have"; done < "$out.want"
-        # rsync -n lists what differs by content; the copy itself is plat_copy_durable, not rsync: four files this step had re-copied with rsync (their
+        # rsync -rcn lists what differs by content (no -t: an mtime-only difference is not a damaged copy); the copy itself is plat_copy_durable, not rsync: four files this step had re-copied with rsync (their
         # drive birth time says so) were still zero-filled hours later (2026-12-15, cause not isolated), where a copy flushed to the drive first held.
-        rsync -rtcn --files-from="$out.have" --out-format='%n' "$root/" "$mirror/" > "$out" 2>> "$err" || true
+        rsync -rcn --files-from="$out.have" --out-format='%n' "$root/" "$mirror/" > "$out" 2>> "$err" || true
         while IFS= read -r f; do
           [ -f "$root/$f" ] || continue
           if plat_copy_durable "$root/$f" "$mirror/$f" 2>> "$err" < /dev/null; then repaired=$((repaired + 1)); else failed_repair=$((failed_repair + 1)); fi

@@ -230,12 +230,14 @@ def test_a_mirror_copy_damaged_at_the_same_size_and_mtime_is_found_by_content_on
     st = damaged.stat()
     damaged.write_bytes(b"\0" * st.st_size)  # a zero-filled copy: rsync -t sees the same size and mtime
     os.utime(damaged, (st.st_atime, st.st_mtime))
+    prev = len(set((state / "run" / "mirror-new.list").read_text().split()))  # the files the first run created: what the second run must say it read
     plan(tmp_path, "0\n")
     r = run(tmp_path, BACKUP, table_file=f)
     assert r.returncode == 0, r.stderr
     assert damaged.read_text() == "alpha\n"
     assert any(s["step"] == "mirror-repaired" for s in steps(state)) and steps(state)[-1]["step"] == "done"
-    assert any(s["step"] == "mirror-verified" and "read on the cold mirror by content" in s["msg"] for s in steps(state))  # the step says it ran
+    (ver,) = [s for s in steps(state) if s["step"] == "mirror-verified"]
+    assert ver["msg"].startswith(f"{prev} file(s) of the previous run ") and ver["msg"].endswith(" 0 could not be"), ver  # (it once printed the read-back's own count)
 
 
 def test_a_file_retention_had_to_mend_is_also_read_by_content_on_the_cold_mirror(tmp_path):
