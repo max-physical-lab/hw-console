@@ -173,10 +173,11 @@ case $mirror in ''|-) ;; *)
     # longer vouches for them) and replaces any that differ: `mirror-repaired N` in backup.log. Each root is read only for the files it holds.
     out="$state/run/mirror-new.out"; newlist="$state/run/mirror-new.list"; nowlist="$state/run/mirror-new.now"
     roots="$state"; [ "$dest" = "$state" ] || roots="$dest $state"
-    repaired=0
+    repaired=0 checked=0
     recheck="$state/run/mirror-recheck.list"
     if [ -s "$newlist" ] || [ -s "$recheck" ]; then
       cat "$newlist" "$recheck" 2>/dev/null | sort -u > "$out.want"
+      checked=$(grep -c . "$out.want" || true)
       for root in $roots; do
         : > "$out.have"
         while IFS= read -r f; do [ -f "$root/$f" ] && printf '%s\n' "$f" >> "$out.have"; done < "$out.want"
@@ -191,6 +192,7 @@ case $mirror in ''|-) ;; *)
     done
     mv -f "$nowlist" "$newlist"
     rm -f "$out" "$out.have" "$out.want"
+    [ "$checked" -eq 0 ] || note mirror-verified "$checked file(s) of the previous run (and those retention mended) read on the cold mirror by content, $repaired differed"
     [ "$repaired" -eq 0 ] || note mirror-repaired "$repaired file(s) of the previous run differed by content and were copied again"
     # (exit 23/24 is a source that vanished while the copy went on: the next run has it)
     if [ "$mrc" -eq 0 ] || [ "$mrc" -eq 23 ] || [ "$mrc" -eq 24 ]; then note mirror-done "$dest and $state -> $mirror"

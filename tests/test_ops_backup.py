@@ -235,6 +235,7 @@ def test_a_mirror_copy_damaged_at_the_same_size_and_mtime_is_found_by_content_on
     assert r.returncode == 0, r.stderr
     assert damaged.read_text() == "alpha\n"
     assert any(s["step"] == "mirror-repaired" for s in steps(state)) and steps(state)[-1]["step"] == "done"
+    assert any(s["step"] == "mirror-verified" and "read on the cold mirror by content" in s["msg"] for s in steps(state))  # the step says it ran
 
 
 def test_a_file_retention_had_to_mend_is_also_read_by_content_on_the_cold_mirror(tmp_path):
