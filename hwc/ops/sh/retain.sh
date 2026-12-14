@@ -47,6 +47,7 @@ repair() {
   if hashes_to "$dest/$1" "$2"; then msg="the drive copy of $1 differed; copied again, hash checked"
   else msg="the drive copy of $1 differs and copying it again did not mend it"; fi
   echo "retain: $msg" >&2
+  printf '%s\n' "$1" >> "$state/run/mirror-recheck.list"  # the cold mirror's copy of it is as suspect: backup.sh step 3 reads it by content
   jq -nc --arg utc "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg msg "$msg" '{utc: $utc, step: "repair", msg: $msg}' >> "$state/backup.log"
 }
 

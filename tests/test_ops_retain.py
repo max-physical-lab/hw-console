@@ -84,6 +84,7 @@ def test_a_bad_drive_copy_is_copied_again_and_kept_beside_it(tmp_path):
     (bad,) = (dest / "board").glob("b.json.corrupt-*")
     assert bad.read_text() == "tampered\n"
     assert [s for s in steps(state) if s["step"] == "repair"]
+    assert (state / "run" / "mirror-recheck.list").read_text().split() == ["board/b.json"]  # the cold mirror reads it by content too
     run(tmp_path, RETAIN, ("--apply", str(state), str(dest)), table_file=f)
     assert not (state / "board" / "b.json").exists()
 

@@ -153,6 +153,7 @@ fi
 
 # 2. retention (retain.sh: backup.retain's rules, and backup.archive's globs as one more; each candidate is proven on the drive before it leaves,
 # its manifest line goes to the ledger first). The ledger is copied at once: the mirror above has already run.
+: > "$state/run/mirror-recheck.list"  # retain.sh adds every file whose drive copy it had to mend: the cold mirror's copy of it is as suspect
 if [ "$(ops_get '((.backup.retain // []) + (.backup.archive.globs // [])) | length')" != 0 ]; then
   sh "$here/retain.sh" --apply "$state" "$dest" || fail "retention (retain.sh) exited $?"
   ledger=$(ops_get '.backup.archive.index // "RETAINED.sha256"')
@@ -173,10 +174,12 @@ case $mirror in ''|-) ;; *)
     out="$state/run/mirror-new.out"; newlist="$state/run/mirror-new.list"; nowlist="$state/run/mirror-new.now"
     roots="$state"; [ "$dest" = "$state" ] || roots="$dest $state"
     repaired=0
-    if [ -s "$newlist" ]; then
+    recheck="$state/run/mirror-recheck.list"
+    if [ -s "$newlist" ] || [ -s "$recheck" ]; then
+      cat "$newlist" "$recheck" 2>/dev/null | sort -u > "$out.want"
       for root in $roots; do
         : > "$out.have"
-        while IFS= read -r f; do [ -f "$root/$f" ] && printf '%s\n' "$f" >> "$out.have"; done < "$newlist"
+        while IFS= read -r f; do [ -f "$root/$f" ] && printf '%s\n' "$f" >> "$out.have"; done < "$out.want"
         rsync -rtc --files-from="$out.have" --out-format='%n' "$root/" "$mirror/" > "$out" 2>> "$err" || true
         repaired=$((repaired + $(grep -c . "$out" || true)))
       done
@@ -187,7 +190,7 @@ case $mirror in ''|-) ;; *)
       grep -v '/$' "$out" >> "$nowlist" || true
     done
     mv -f "$nowlist" "$newlist"
-    rm -f "$out" "$out.have"
+    rm -f "$out" "$out.have" "$out.want"
     [ "$repaired" -eq 0 ] || note mirror-repaired "$repaired file(s) of the previous run differed by content and were copied again"
     # (exit 23/24 is a source that vanished while the copy went on: the next run has it)
     if [ "$mrc" -eq 0 ] || [ "$mrc" -eq 23 ] || [ "$mrc" -eq 24 ]; then note mirror-done "$dest and $state -> $mirror"

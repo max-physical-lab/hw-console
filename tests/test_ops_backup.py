@@ -235,3 +235,21 @@ def test_a_mirror_copy_damaged_at_the_same_size_and_mtime_is_found_by_content_on
     assert r.returncode == 0, r.stderr
     assert damaged.read_text() == "alpha\n"
     assert any(s["step"] == "mirror-repaired" for s in steps(state)) and steps(state)[-1]["step"] == "done"
+
+
+def test_a_file_retention_had_to_mend_is_also_read_by_content_on_the_cold_mirror(tmp_path):
+    state, dest, mirror, f = _mirror_rig(tmp_path)
+    board(state)
+    mirror_table = json.loads(f.read_text())["backup"]["mirror"]
+    assert run(tmp_path, BACKUP, table_file=f).returncode == 0  # no retention rule yet: b.json stays in the state dir
+    f = table(tmp_path, state, dest, retain=[{"glob": "board/*", "older_than_days": 14}], mirror=mirror_table)
+    for copy in (dest / "board" / "b.json", mirror / "board" / "b.json"):
+        st = copy.stat()
+        copy.write_text("XXXXXX\n")  # same size as "b.json\n", same mtime: rsync -t trusts both copies
+        os.utime(copy, (st.st_atime, st.st_mtime))
+    plan(tmp_path, "0\n")
+    r = run(tmp_path, BACKUP, table_file=f)
+    assert r.returncode == 0, r.stderr
+    assert (dest / "board" / "b.json").read_text() == "b.json\n"  # retention mended the drive's copy
+    assert (mirror / "board" / "b.json").read_text() == "b.json\n"  # and the cold mirror's copy followed by content
+    assert any(s["step"] == "mirror-repaired" for s in steps(state))
