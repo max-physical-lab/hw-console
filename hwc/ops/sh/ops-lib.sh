@@ -83,3 +83,18 @@ ops_service_env() {
   _hwc_hook=$(ops_root)/deploy/hooks/env.sh
   [ ! -r "$_hwc_hook" ] || { svc=$1 state=$2; . "$_hwc_hook"; }
 }
+# ops_volume_why: backup.volume.sentinel names a JSON file at the root of the drive ({"volume_uuid": "…"}, written when the volume was claimed).
+# Status 0 when the drive is that volume (or no sentinel is named); else 1 with the reason on stdout. A mount point's folder can exist without the
+# drive (an unmounted /Volumes/X that something created: copies would fill the boot disk), and a copied sentinel proves nothing, so where
+# diskutil exists the live Volume UUID of the sentinel's folder must be the one it names (a plain folder has none: refused). Without diskutil
+# (Linux) the sentinel's presence is all there is to check. A test puts a `diskutil` shim on PATH.
+ops_volume_why() {
+  _hwc_s=$(ops_path .backup.volume.sentinel)
+  [ -n "$_hwc_s" ] || return 0
+  [ -r "$_hwc_s" ] || { echo "the sentinel $_hwc_s is not there (the drive is not the one backup.volume names)"; return 1; }
+  _hwc_want=$(jq -r '.volume_uuid // empty' "$_hwc_s" 2>/dev/null)
+  [ -n "$_hwc_want" ] || { echo "the sentinel $_hwc_s has no volume_uuid"; return 1; }
+  command -v diskutil >/dev/null 2>&1 || return 0
+  _hwc_have=$(diskutil info "$(dirname "$_hwc_s")" 2>/dev/null | awk -F: '/Volume UUID/ { gsub(/ /, "", $2); print $2; exit }')
+  [ "$_hwc_have" = "$_hwc_want" ] || { echo "$(dirname "$_hwc_s") has Volume UUID '${_hwc_have:-none}', the sentinel names $_hwc_want"; return 1; }
+}

@@ -4,6 +4,9 @@ drive check; the retention runs after the mirror. Fixtures: tests/backup_rig.py.
 
 from __future__ import annotations
 
+import json
+
+from hwc.ops import config
 from tests.backup_rig import BACKUP, board, plan, rig, run, state_tree, steps, table
 
 
@@ -119,3 +122,46 @@ def test_the_backup_applies_its_retention_after_the_mirror(tmp_path):
         "retain" in {s["step"] for s in steps(state)}
         and steps(state)[-1]["step"] == "done"
     )
+
+
+UUID = "F96BDF82-0000-0000-0000-000000000001"
+
+
+def _volume(tmp_path, live_uuid: str | None):
+    """A drive folder with its sentinel, and a `diskutil` shim that answers `Volume UUID: <live_uuid>` (None: a plain folder, no answer)."""
+    rig(tmp_path)
+    state, dest = state_tree(tmp_path)
+    sentinel = tmp_path / "drive" / ".volume.json"
+    sentinel.write_text(json.dumps({"volume_uuid": UUID}))
+    shim = tmp_path / "bin" / "diskutil"
+    shim.write_text(
+        "#!/bin/sh\n" + (f"echo '   Volume UUID:               {live_uuid}'\n" if live_uuid else "exit 1\n")
+    )
+    shim.chmod(0o755)
+    f = table(tmp_path, state, dest, volume={"sentinel": str(sentinel)})
+    plan(tmp_path, "0\n")
+    return state, dest, f, sentinel
+
+
+def test_the_drive_must_be_the_volume_the_sentinel_names(tmp_path):
+    state, dest, f, _ = _volume(tmp_path, UUID)
+    assert run(tmp_path, BACKUP, table_file=f).returncode == 0 and (dest / "records" / "a.raw.1").exists()
+
+
+def test_a_folder_that_is_not_the_drive_is_never_written_to(tmp_path):
+    for live in ("F96BDF82-0000-0000-0000-00000000FFFF", None):  # another volume; a plain folder holding a copied sentinel
+        sub = tmp_path / str(live)
+        sub.mkdir()
+        state, dest, f, _ = _volume(sub, live)
+        r = run(sub, BACKUP, table_file=f)
+        assert r.returncode == 3 and not dest.exists(), (live, r.stdout, r.stderr)
+        assert "skipped" in [s["step"] for s in steps(state)]
+
+
+def test_a_missing_sentinel_is_a_skipped_run_and_the_table_checks_the_key(tmp_path):
+    state, dest, f, sentinel = _volume(tmp_path, UUID)
+    sentinel.unlink()
+    assert run(tmp_path, BACKUP, table_file=f).returncode == 3 and not dest.exists()
+    doc = json.loads(f.read_text())
+    doc["backup"]["volume"] = {"sentinel": 3, "uuid": "x"}
+    assert {p.where for p in config.check_ops(doc)} == {"backup.volume.sentinel", "backup.volume.uuid"}

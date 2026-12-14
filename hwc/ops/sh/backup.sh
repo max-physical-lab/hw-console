@@ -67,6 +67,7 @@ for f in "$state"/logs/*.log; do
 done
 
 [ -d "$(dirname "$dest")" ] || { note skipped "$(dirname "$dest") is not mounted"; exit 3; }
+why=$(ops_volume_why) || { note skipped "$why"; exit 3; }
 
 # 1. the manifest, then the mirror
 man="$state/MANIFEST.sha256"

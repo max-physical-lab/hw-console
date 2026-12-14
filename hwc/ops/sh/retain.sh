@@ -24,6 +24,7 @@ dest=${2:?usage: retain.sh [--apply|--dry-run] <state dir> <drive dir>}
 man="$state/MANIFEST.sha256"
 [ -r "$man" ] || { echo "retain: no $man (backup.sh writes it)" >&2; exit 2; }
 [ -d "$dest" ] || { echo "retain: $dest is not there: nothing is proven, nothing is removed" >&2; exit 3; }
+why=$(ops_volume_why) || { echo "retain: $why: nothing is proven, nothing is removed" >&2; exit 3; }
 tab=$(printf '\t')
 now=$(date +%s)
 local_h=$(hwc_env ARCHIVE_LOCAL_H "$(ops_get .backup.archive.local_h)"); local_h=${local_h:-24}
