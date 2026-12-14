@@ -13,11 +13,10 @@
 #        - one transient EINTR (macOS sandboxd wedged: every open of a protected path returned "open: Interrupted system call", 12-08..12-10,
 #          with the "unexpected end of file" it leaves in the sender, and exit 1): the mirror is run once more after BACKUP_RETRY_S (10) s.
 #      Any other error line, or any other exit code, fails the run;
-#   2. after a mirror that held: the closed records (backup.archive.globs under the state dir: raw files that grow large) last written over
-#      ARCHIVE_LOCAL_H (backup.archive.local_h, 24) h ago leave the state dir once their drive copy hashes to the manifest's line; the
-#      line goes on to backup.archive.index (mirrored too), so the hash of every record outlives its local copy. The records stay on the drive;
-#   3. after the archive, the retention rules of backup.retain run (retain.sh --apply): what they name leaves the state dir only when the
-#      drive holds a copy whose hash is the manifest's line. The drive keeps every copy.
+#   2. after a mirror that held, the retention rules (retain.sh --apply): backup.retain's, plus one for backup.archive.globs (closed records last
+#      written over ARCHIVE_LOCAL_H (backup.archive.local_h, 24) h ago). What they name leaves the state dir only when the drive holds a copy
+#      whose hash is the manifest's line; that line goes to the ledger (backup.archive.index, else RETAINED.sha256; mirrored too) first, so the
+#      hash of every file the state dir let go outlives its local copy. The drive keeps every copy.
 # A run that fails twice in a row (backup.log: the last two runs that ended, done or failed) calls backup.alert_cmd, a shell command the
 # table names, with BACKUP_ALERT_TEXT set (e.g. a `desk alert`): the hook belongs to the project, nothing here names one.
 # A missing cold drive is exit 3 (nothing is mirrored; the log rotation still ran); every run appends one line to backup.log in the state dir.
@@ -145,32 +144,11 @@ else
   note mirrored "$state -> $dest; $vanished file(s) vanished during the copy, not mirrored (rsync exited $rc, list in run/backup.vanished)"
 fi
 
-# 2. closed records: their drive copy is checked against the manifest, then the local copy goes
-globs=$(ops_get '(.backup.archive.globs // []) | join(" ")')
-index=$(ops_get .backup.archive.index)
-if [ -n "$globs" ] && [ -n "$index" ]; then
-  archived=0 kept=0
-  cutoff=$(( $(date +%s) - $(hwc_env ARCHIVE_LOCAL_H "$(ops_get .backup.archive.local_h)" | sed 's/^$/24/') * 3600 ))
-  mkdir -p "$(dirname "$state/$index")"
-  for g in $globs; do
-    for f in "$state"/$g; do
-      [ -f "$f" ] || continue
-      rel=${f#"$state"/}
-      [ "$(plat_mtime "$f")" -lt "$cutoff" ] || continue
-      line=$(awk -v p="$rel" 'substr($0, 67) == p { print; exit }' "$man")  # "<64 hex>  <path>": the path field, matched whole
-      [ -n "$line" ] || { kept=$((kept + 1)); continue; }
-      if [ "$(plat_sha256 "$dest/$rel" 2>/dev/null | cut -d' ' -f1)" = "${line%%  *}" ]; then
-        printf '%s\n' "$line" >> "$state/$index" && rm -f "$f" && archived=$((archived + 1))
-      else
-        kept=$((kept + 1))
-      fi
-    done
-  done
-  [ "$archived" -eq 0 ] && [ "$kept" -eq 0 ] || note archive "$archived record(s) archived to $dest (hash checked), $kept kept"
-fi
-
-# 3. retention (retain.sh: the rules of backup.retain, each candidate proven on the drive before it leaves)
-if [ "$(ops_get '(.backup.retain // []) | length')" != 0 ]; then
+# 2. retention (retain.sh: backup.retain's rules, and backup.archive's globs as one more; each candidate is proven on the drive before it leaves,
+# its manifest line goes to the ledger first). The ledger is copied at once: the mirror above has already run.
+if [ "$(ops_get '((.backup.retain // []) + (.backup.archive.globs // [])) | length')" != 0 ]; then
   sh "$here/retain.sh" --apply "$state" "$dest" || fail "retention (retain.sh) exited $?"
+  ledger=$(ops_get '.backup.archive.index // "RETAINED.sha256"')
+  if [ -f "$state/$ledger" ]; then mkdir -p "$(dirname "$dest/$ledger")" && rsync -t "$state/$ledger" "$dest/$ledger" || fail "the ledger $ledger"; fi
 fi
 note done ok

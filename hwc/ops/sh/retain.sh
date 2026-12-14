@@ -1,6 +1,10 @@
 #!/bin/sh
-# hwc ops retain [--apply|--dry-run] <state dir> <drive dir>: the retention rules of the table's backup.retain. Dry run by default: it prints
-# what each rule would remove, the bytes, and why the rest stays; nothing is removed. --apply (backup.sh's last job) removes what the rules name.
+# hwc ops retain [--apply|--dry-run] <state dir> <drive dir>: the retention rules of the table's backup.retain, plus the one rule the globs of
+# backup.archive stand for ({"glob": <the globs>, "older_than_days": 0}: closed records leave once proven, after archive.local_h hours).
+# Dry run by default: it prints what each rule would remove, the bytes, and why the rest stays; nothing is removed. --apply (backup.sh's last
+# job) removes what the rules name. The one way a file leaves the state dir for the drive: its manifest line goes to the ledger
+# (backup.archive.index, else RETAINED.sha256 in the state dir; the mirror copies it) BEFORE the removal, so the hash of every file the state
+# dir let go outlives its local copy (the manifest drops a line when its file is gone). A ledger line that cannot be written stops that removal.
 # A rule is {"glob": "<shell glob under the state dir>"} with one of: "older_than_days": N (its entries not changed for N days),
 # "keep_newest": N (its entries beyond the N newest by mtime), "cap_mb": N (its files, oldest first, until their total is N MiB).
 # An entry is a file or a directory (then every file under it is judged). Nothing changed within ARCHIVE_LOCAL_H (24) h is removed, whatever the
@@ -81,7 +85,7 @@ entry_total() {
 emit() { printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$4" "$5" >> "$lines"; }
 
 # each rule, one JSON object per line; its entries (oldest first) are judged, the verdicts go to $lines
-jq -c '(.backup.retain // [])[]' "$hwc_ops" | {
+jq -c '((.backup.retain // []) + (if ((.backup.archive.globs // []) | length) > 0 then [{glob: (.backup.archive.globs | join(" ")), older_than_days: 0}] else [] end))[]' "$hwc_ops" | {
   n=0
   while IFS= read -r rule; do
     n=$((n + 1))
@@ -133,10 +137,19 @@ awk -F'\t' '
     print "total to remove: " tb + 0 " bytes"
   }' "$lines" | sort
 
+# ledger_add <entry>: the manifest line of every file of the entry, appended to the ledger (before the entry goes)
+ledger_add() {
+  if [ -d "$state/$1" ]; then (cd "$state" && find "$1" -type f); else printf '%s\n' "$1"; fi > "$files"
+  while IFS= read -r f; do awk -v p="$f" 'substr($0, 67) == p { print; exit }' "$man"; done < "$files" >> "$state/$ledger"
+}
+
 if [ -n "$apply" ]; then
+  ledger=$(ops_get '.backup.archive.index // "RETAINED.sha256"')
+  mkdir -p "$(dirname "$state/$ledger")"
   removed=0 freed=0 failed=0
   while IFS="$tab" read -r verdict rule e bytes reason; do
     [ "$verdict" = remove ] || continue
+    ledger_add "$e" || { failed=$((failed + 1)); continue; }
     if [ -d "$state/$e" ]; then rm -rf "$state/$e"; else rm -f "$state/$e"; fi
     if [ -e "$state/$e" ]; then failed=$((failed + 1)); else removed=$((removed + 1)); freed=$((freed + bytes)); fi
   done < "$lines"
