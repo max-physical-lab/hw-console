@@ -65,6 +65,28 @@ def test_retention_apply_removes_only_the_proven_and_logs_it(tmp_path):
     )
 
 
+def test_a_bad_drive_copy_is_copied_again_and_kept_beside_it(tmp_path):
+    rig(tmp_path)
+    state, dest = state_tree(tmp_path)
+    board(state)
+    f = mirror_and_tamper(
+        tmp_path, state, dest, [{"glob": "board/*", "older_than_days": 14}]
+    )
+    run(tmp_path, RETAIN, ("--dry-run", str(state), str(dest)), table_file=f)
+    assert (
+        dest / "board" / "b.json"
+    ).read_text() == "tampered\n"  # a dry run writes nothing
+    r = run(tmp_path, RETAIN, ("--apply", str(state), str(dest)), table_file=f)
+    assert r.returncode == 0, r.stderr
+    assert (state / "board" / "b.json").exists()  # not removed by the run that mends it
+    assert (dest / "board" / "b.json").read_text() == "b.json\n"
+    (bad,) = (dest / "board").glob("b.json.corrupt-*")
+    assert bad.read_text() == "tampered\n"
+    assert [s for s in steps(state) if s["step"] == "repair"]
+    run(tmp_path, RETAIN, ("--apply", str(state), str(dest)), table_file=f)
+    assert not (state / "board" / "b.json").exists()
+
+
 def test_keep_newest_and_the_24_hour_guard(tmp_path):
     rig(tmp_path)
     state, dest = state_tree(tmp_path)

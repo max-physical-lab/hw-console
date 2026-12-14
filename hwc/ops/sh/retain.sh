@@ -29,11 +29,29 @@ lines="$state/run/retain.lines"  # one line per entry judged: verdict, rule, ent
 files="$state/run/retain.files"  # the files of the entry being judged
 : > "$lines"
 
+# hashes_to <file> <sha256>
+hashes_to() { [ "$(plat_sha256 "$1" 2>/dev/null | cut -d' ' -f1)" = "$2" ]; }
+
+# repair <rel> <sha256>: the drive copy differs while the file here is still what the manifest says. The mirror compares size and time only, so
+# it would never copy it again. The bad copy stays beside it; the entry itself is judged again by the next run.
+repair() {
+  hashes_to "$state/$1" "$2" || return 0
+  bad="$dest/$1.corrupt-$(date -u +%Y%m%dT%H%M%SZ)"
+  [ ! -e "$dest/$1" ] || mv "$dest/$1" "$bad" || return 0
+  mkdir -p "$(dirname "$dest/$1")" && cp "$state/$1" "$dest/$1" && touch -r "$state/$1" "$dest/$1"
+  if hashes_to "$dest/$1" "$2"; then msg="the drive copy of $1 differed; copied again, hash checked"
+  else msg="the drive copy of $1 differs and copying it again did not mend it"; fi
+  echo "retain: $msg" >&2
+  jq -nc --arg utc "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg msg "$msg" '{utc: $utc, step: "repair", msg: $msg}' >> "$state/backup.log"
+}
+
 # proven <rel>: the file has its manifest line and its drive copy hashes to it
 proven() {
   line=$(awk -v p="$1" 'substr($0, 67) == p { print; exit }' "$man")  # "<64 hex>  <path>": the path field, matched whole
   [ -n "$line" ] || return 1
-  [ "$(plat_sha256 "$dest/$1" 2>/dev/null | cut -d' ' -f1)" = "${line%%  *}" ]
+  hashes_to "$dest/$1" "${line%%  *}" && return 0
+  [ -z "$apply" ] || repair "$1" "${line%%  *}"
+  return 1
 }
 
 # judge <entry>: sets verdict (remove|keep), bytes (its files' total) and reason
