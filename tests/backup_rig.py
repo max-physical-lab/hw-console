@@ -22,7 +22,7 @@ MB = 1048576
 FAKE = """#!/bin/sh
 d=$FAKE_DIR
 n=$(cat "$d/count" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$d/count"
-PATH=$FAKE_SAFE_PATH "$FAKE_REAL" "$@" >/dev/null 2>&1  # (openrsync runs `rsync --server` through PATH: the shim's own dir is not in it)
+PATH=$FAKE_SAFE_PATH "$FAKE_REAL" "$@" 2>/dev/null  # (stdout passes on: backup.sh reads --out-format; openrsync runs `rsync --server` through PATH: the shim's own dir is not in it)
 f="$d/$n"; [ -e "$f" ] || f="$d/last"
 head -n 1 "$f" > "$d/rc"; tail -n +2 "$f" >&2
 exit "$(cat "$d/rc")"

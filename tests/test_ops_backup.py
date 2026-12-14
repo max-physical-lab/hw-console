@@ -5,6 +5,7 @@ drive check; the retention runs after the mirror. Fixtures: tests/backup_rig.py.
 from __future__ import annotations
 
 import json
+import os
 
 from hwc.ops import config
 from tests.backup_rig import BACKUP, board, plan, rig, run, state_tree, steps, table
@@ -220,3 +221,17 @@ def test_a_mirror_rsync_error_is_logged_and_the_run_still_ends_ok_and_the_table_
     doc = json.loads(f.read_text())
     doc["backup"]["mirror"] = {"sentinel": 1, "x": 2}
     assert {p.where for p in config.check_ops(doc)} == {"backup.mirror.dest", "backup.mirror.sentinel", "backup.mirror.x"}
+
+
+def test_a_mirror_copy_damaged_at_the_same_size_and_mtime_is_found_by_content_on_the_next_run_and_replaced(tmp_path):
+    state, dest, mirror, f = _mirror_rig(tmp_path)
+    assert run(tmp_path, BACKUP, table_file=f).returncode == 0
+    damaged = mirror / "records" / "a.raw.1"
+    st = damaged.stat()
+    damaged.write_bytes(b"\0" * st.st_size)  # a zero-filled copy: rsync -t sees the same size and mtime
+    os.utime(damaged, (st.st_atime, st.st_mtime))
+    plan(tmp_path, "0\n")
+    r = run(tmp_path, BACKUP, table_file=f)
+    assert r.returncode == 0, r.stderr
+    assert damaged.read_text() == "alpha\n"
+    assert any(s["step"] == "mirror-repaired" for s in steps(state)) and steps(state)[-1]["step"] == "done"

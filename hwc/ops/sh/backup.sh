@@ -21,6 +21,8 @@
 #      destination (what retention moved there) and then the state dir (its newer files win) into the mirror; never deletes there. The run never
 #      waits for it, never fails because of it: a drive that is not there or not the volume the sentinel names is a `mirror-skipped` line, an rsync
 #      error a `mirror-failed` line (backup.log), and the exit code is the same as without a mirror. Nothing reads the mirror but a person restoring.
+#      rsync -t cannot see a copy that came out damaged at the same size and mtime, so the files a run creates are listed (run/mirror-new.list) and the
+#      next run compares them by content (rsync -c) and copies again any that differ (`mirror-repaired` in backup.log).
 # A run that fails twice in a row (backup.log: the last two runs that ended, done or failed) calls backup.alert_cmd, a shell command the
 # table names, with BACKUP_ALERT_TEXT set (e.g. a `desk alert`): the hook belongs to the project, nothing here names one.
 # A missing cold drive is exit 3 (nothing is mirrored; the log rotation still ran); every run appends one line to backup.log in the state dir.
@@ -165,8 +167,28 @@ case $mirror in ''|-) ;; *)
   elif ! mkdir -p "$mirror"; then note mirror-failed "cannot create $mirror"
   else
     mrc=0
-    if [ "$dest" != "$state" ]; then rsync -rt --exclude 'run/' --exclude '*.part' "$dest/" "$mirror/" 2>> "$err" || mrc=$?; fi
-    rsync -rt --exclude 'run/' --exclude '*.part' "$state/" "$mirror/" 2>> "$err" || mrc=$?
+    # rsync -t trusts size and mtime, so a copy that came out damaged (a zero-filled tail: the first mirror run, 2026-12-14, hw-console#18) is never
+    # seen again. The files THIS run creates are listed (run/mirror-new.list); the next run re-reads them by content (rsync -c, when the page cache no
+    # longer vouches for them) and replaces any that differ: `mirror-repaired N` in backup.log. Each root is read only for the files it holds.
+    out="$state/run/mirror-new.out"; newlist="$state/run/mirror-new.list"; nowlist="$state/run/mirror-new.now"
+    roots="$state"; [ "$dest" = "$state" ] || roots="$dest $state"
+    repaired=0
+    if [ -s "$newlist" ]; then
+      for root in $roots; do
+        : > "$out.have"
+        while IFS= read -r f; do [ -f "$root/$f" ] && printf '%s\n' "$f" >> "$out.have"; done < "$newlist"
+        rsync -rtc --files-from="$out.have" --out-format='%n' "$root/" "$mirror/" > "$out" 2>> "$err" || true
+        repaired=$((repaired + $(grep -c . "$out" || true)))
+      done
+    fi
+    : > "$nowlist"
+    for root in $roots; do
+      rsync -rt --exclude 'run/' --exclude '*.part' --out-format='%n' "$root/" "$mirror/" > "$out" 2>> "$err" || mrc=$?
+      grep -v '/$' "$out" >> "$nowlist" || true
+    done
+    mv -f "$nowlist" "$newlist"
+    rm -f "$out" "$out.have"
+    [ "$repaired" -eq 0 ] || note mirror-repaired "$repaired file(s) of the previous run differed by content and were copied again"
     # (exit 23/24 is a source that vanished while the copy went on: the next run has it)
     if [ "$mrc" -eq 0 ] || [ "$mrc" -eq 23 ] || [ "$mrc" -eq 24 ]; then note mirror-done "$dest and $state -> $mirror"
     else note mirror-failed "rsync exited $mrc ($dest and $state -> $mirror)"; fi
