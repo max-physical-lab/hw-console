@@ -236,7 +236,7 @@ def _index_line(f: Path) -> dict[str, str]:
     return entry
 
 
-def _entry(f: Path, known: Callable[[str], Mapping[str, Any] | None] | None) -> dict[str, str]:
+def index_entry(f: Path, known: Callable[[str], Mapping[str, Any] | None] | None = None) -> dict[str, str]:
     """A run file's index line: from `known` (the producer's record of the run, its manifest: `label`, `kind`) when it has one, else from
     the file itself (_index_entry: parsed). A known record is the one the producer wrote with the file, so the same line either way."""
     fields = None if known is None else known(f.stem)
@@ -251,11 +251,11 @@ def _entry(f: Path, known: Callable[[str], Mapping[str, Any] | None] | None) -> 
 
 def write_index(directory: str | Path, known: Callable[[str], Mapping[str, Any] | None] | None = None) -> list[dict[str, str]]:
     """<directory>/index.json: [{name, label}] of every run file there, newest first (the replay page's list). `known(name)`: the run's
-    record kept by its producer (its label and kind), or None: the file is then parsed (_entry). A file that is not JSON, or not an object,
+    record kept by its producer (its label and kind), or None: the file is then parsed (index_entry). A file that is not JSON, or not an object,
     does not stop the others: it is listed with `invalid` (the reason), which the page shows disabled. The index is written whole or not at
     all, its temporary its own per writer (two servers, one directory; a page fetching it meanwhile never reads half of it)."""
     d = Path(directory)
     files = sorted((f for f in d.glob("*.json") if f.name != "index.json"), key=lambda f: f.stat().st_mtime, reverse=True)
-    index = [_entry(f, known) for f in files]
+    index = [index_entry(f, known) for f in files]
     durable.replace_file(d / "index.json", json.dumps(index).encode(), fullsync=False)
     return index
