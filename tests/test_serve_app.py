@@ -175,6 +175,26 @@ def test_a_dead_session_is_replaced_and_the_server_going_closes_the_pages(biped)
     asyncio.run(go())
 
 
+def test_a_fatal_session_whose_thread_is_still_ending_is_replaced_on_the_next_join(biped):
+    """A session goes fatal on its own thread, which ends a moment later: a page joining in between must not be kept on the dead session
+    (stewart-platform-2-0#1452: its hello refused, and the hub held it as live for good)."""
+    app, _ = serving(biped)
+
+    async def go():
+        async with TestClient(TestServer(app)) as c:
+            ws = await c.ws_connect("/ws")
+            await msg(ws, ofType("hello"))
+            first = toy(app)
+            await ws.close()
+            first.fatal = True  # died; its thread has not ended yet
+            assert first.thread.is_alive()
+            ws = await c.ws_connect("/ws")
+            await msg(ws, ofType("hello"))
+            assert toy(app) is not first and not first.thread.is_alive()
+            await ws.close()
+    asyncio.run(go())
+
+
 def test_the_prewarm_builds_before_any_page_and_parks(biped):
     app, _ = serving(biped, prewarm=True)
 

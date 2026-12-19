@@ -50,7 +50,7 @@ class Session(Protocol):
     hello (a fresh one answering a `scene` message: `to` the page), frames, refused, error."""
 
     gate: Gate  # shut while no page watches or the user paused: the thread parks
-    thread: threading.Thread  # its liveness is what "the session died" means
+    thread: threading.Thread  # it died when this ended or it is `fatal` (its thread may still be ending then)
     still: dict | None  # the frame it parked on, paused: a page joining sees it
     fatal: bool  # died: nothing of it is kept
 
@@ -162,7 +162,7 @@ class Hub:
     async def _ready(self) -> None:
         """A live session, running (paused until a page joins); a dead one replaced."""
         loop = asyncio.get_running_loop()
-        if self.live is not None and not self.live.thread.is_alive():  # died (fatal): start anew
+        if self.live is not None and (self.live.fatal or not self.live.thread.is_alive()):  # died: start anew
             live, self.live = self.live, None
             await _stopped(live)
             if self.config.discard is not None:
