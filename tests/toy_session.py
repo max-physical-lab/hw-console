@@ -79,7 +79,8 @@ class ToySession:
                     raise ValueError("; ".join(f"{p.where}: {p.message}" for p in problems))
                 q = self.scene.q()
                 for n, v in (msg["q"].items() if isinstance(msg["q"], dict) else zip(self.scene.names, msg["q"], strict=True)):
-                    q[self.scene.names.index(n)] = v
+                    idx = self.scene.names.index(n)
+                    q[idx] = wire.joint_values([v], [self.scene.joint_types[idx]], to_wire=False)[0]
                 self.scene.set_q(q)
             elif kind == "reset":
                 self.scene.reset()

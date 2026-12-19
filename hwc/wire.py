@@ -43,10 +43,19 @@ def hello(robot: Mapping[str, Any], *, rate: Mapping[str, float], mode: str, mod
     return msg | extra
 
 
+def joint_values(values: Sequence[float], types: Sequence[str], *, to_wire: bool) -> list[float]:
+    """Convert joint coordinates between SI (m/rad) and wire (mm/rad)."""
+    if len(values) != len(types):
+        raise ValueError("joint values and types must have the same length")
+    factor = 1000.0 if to_wire else 0.001
+    return [float(value) * (factor if kind == "slide" else 1.0)
+            for value, kind in zip(values, types, strict=True)]
+
+
 def frame(t: float, w: float, q: Sequence[float], *, mode: str, p_m: Sequence[float] | None = None,
           quat: Sequence[float] | None = None, pose: Sequence[float] | None = None, paused: bool = False,
           k: float = 1.0, rt: float | None = None, **extra: Any) -> dict[str, Any]:
-    """One frame. q in rad; a free base as p_m (metres, converted to mm here) + quat [w,x,y,z];
+    """One frame. q in rad for hinges and mm for slides; a free base as p_m (metres, converted to mm here) + quat [w,x,y,z];
     an euler6 base as `pose` already in wire units (mm, deg); a fixed base: none of them."""
     msg: dict[str, Any] = {"type": "frame", "t": round(float(t), 4), "w": round(float(w), 3), "q": [round(float(x), 5) for x in q],
                            "mode": mode, "paused": paused, "k": k}

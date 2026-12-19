@@ -113,3 +113,19 @@ def test_unknown_scene_and_bad_project_are_errors(biped, tmp_path):
     (root / "arm.xml").write_text("<mujoco><worldbody><body name='other'><joint name='j'/><geom size='1'/></body></worldbody></mujoco>")
     with pytest.raises(ConfigError, match="'base' is not a body"):
         Scene(load_project(root))
+
+
+def test_mixed_hinge_slide_frame_and_targets_use_wire_units(tmp_path):
+    root = copy_fixture("zoo", tmp_path / "zoo")
+    scene = Scene(load_project(root))
+    slide = scene.names.index("slide_y")
+    hinge = next(i for i, kind in enumerate(scene.joint_types) if kind == "hinge")
+    q = scene.q()
+    q[slide], q[hinge] = .0123, .25
+    scene.set_q(q)
+    frame = scene.frame(mode="hold")
+    assert frame["q"][slide] == pytest.approx(12.3)
+    assert frame["q"][hinge] == pytest.approx(.25)
+    decoded = wire.joint_values(frame["q"], scene.joint_types, to_wire=False)
+    assert decoded[slide] == pytest.approx(.0123)
+    assert decoded[hinge] == pytest.approx(.25)

@@ -14,11 +14,11 @@ export function makeBar(parent, { title, send, scenes = [] }) {
   const opt = (parentEl, label, onclick, cls = '') => { const b = el('button', `opt ${cls}`, label, { type: 'button' }); b.onclick = onclick; parentEl.append(b); return b; };
 
   const sim = section('SIM');
-  const pause = opt(sim, 'Pause', () => send({ type: 'pause' }), 'pause');
+  const pause = opt(sim, 'Pause', () => send({ type: 'pause', on: !pause.classList.contains('on') }), 'pause');
   opt(sim, 'Reset', () => send({ type: 'reset' }));
   const rates = RATES.map((k) => opt(sim, `${k}×`, () => send({ type: 'timescale', k })));
   const modeSec = section('MODE'), sceneSec = section('SCENE'), powerSec = section('POWER');
-  const power = opt(powerSec, 'On', () => send({ type: 'power', power: power.classList.contains('on') ? 'off' : 'on' }));
+  const power = opt(powerSec, 'On', () => send({ type: 'power', action: power.classList.contains('on') ? 'release' : 'enable' }));
   let modeBtns = new Map(), sceneBtns = new Map(), scene = null, timer = /** @type {any} */ (0);
 
   function fill(map, sec, items, type, key) {

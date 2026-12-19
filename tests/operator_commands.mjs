@@ -1,0 +1,15 @@
+import { Window } from 'happy-dom';
+const win = new Window();
+globalThis.document = /** @type {any} */ (win.document);
+const { makeBar } = await import('../hwc/web/operator/bar.js');
+const sent = [];
+const bar = makeBar(document.body, { title: 'test', send: m => sent.push(m) });
+const click = label => [...bar.root.querySelectorAll('button')].find(b => b.textContent === label).click();
+bar.hello({modes: [], paused: false, power: 'on'});
+click('Pause');
+bar.state({paused: true, power: 'on'});
+click('Pause');
+click('Power on');
+bar.state({paused: false, power: 'off'});
+click('Power off');
+process.stdout.write(JSON.stringify(sent));

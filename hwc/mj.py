@@ -45,6 +45,7 @@ class Scene:
             raise ConfigError("hwc.json", problems)
         self.model, self.data = m, mujoco.MjData(m)
         self.names = [j.name for j in s.joints]
+        self.joint_types = [j.type for j in s.joints]
         ids = [mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, n) for n in self.names]
         self.qadr = np.array([m.jnt_qposadr[i] for i in ids], dtype=int)
         self.vadr = np.array([m.jnt_dofadr[i] for i in ids], dtype=int)
@@ -68,7 +69,7 @@ class Scene:
         return int(self.qadr[i]), int(self.vadr[i])
 
     def reset(self, q: Any = None) -> None:
-        """qpos0, then the home file's pose where the project has one; `q` (rad, wire order) overrides the joints."""
+        """qpos0, then home; `q` in SI (hinge radians, slide metres) overrides joints in wire order."""
         mujoco.mj_resetData(self.model, self.data)
         home, _ = read_home(self.project.home) if self.project.home else (None, [])
         if home:
@@ -109,7 +110,7 @@ class Scene:
         t = float(self.data.time if t is None else t)
         b = self.base_m()
         base = {} if b is None else {"p_m": b[0].tolist(), "quat": b[1].tolist()}
-        return wire.frame(t, t if w is None else w, self.q().tolist(), mode=mode, **base, **kw)
+        return wire.frame(t, t if w is None else w, wire.joint_values(self.q().tolist(), self.joint_types, to_wire=True), mode=mode, **base, **kw)
 
     def step(self, n: int = 1) -> None:
         mujoco.mj_step(self.model, self.data, nstep=n)
