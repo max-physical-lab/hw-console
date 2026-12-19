@@ -120,3 +120,23 @@ HWC_UPDATE=1 uv run pytest           # re-record tests/golden/ after an intended
 ```
 
 Consumers pin hwc by git rev: `[tool.uv.sources] hwc = { git = "https://github.com/max-physical-lab/hw-console", rev = "<sha>" }`. Rules for contributors: `CLAUDE.md`.
+
+### Position-drive operator
+
+Serve `hwc.serve.WEB / "operator/position/control.html"` at `/control.html` with
+`hwc.serve.app.make_app`, local three.js under `/three/`, built files under
+`/assets/` and `/operator.json` returning a title, optional viewer home
+`view: [azimuth, elevation, distance_mm, [x_mm,y_mm,z_mm]]` and optional
+`panels: ["now","targets","tracking"]` for initial visibility. User layout is
+remembered per title. The page is a simulation client. It owns orbit, view cube,
+window placement, controls and measured readouts. It never advances physics.
+
+The host supplies the usual hwc/1 hello plus `controls`, an ordered list of
+`{name,joint,min,max,unit}` for driven scalar joints, and frames with `actual`
+and `target` arrays in that same order, plus power, paused, k and t. Units are
+mm and rad. The page sends named joint targets so passive viewer joints need no
+commands. The host owns validation, mapping and dynamics. These extra fields
+are specific to this page, not requirements for existing hwc/1 clients.
+For a custom operator import `viewCube(v, orbit)` from `hwc/operator/viewcube.js`
+and use `hwc/look/viewcube.css`. Camera and keyboard handlers are disposed
+with the returned handle's dispose method.

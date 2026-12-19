@@ -1,6 +1,6 @@
 // The operator page for one robot, the common part: the line to the host (link.js), the top bar (bar.js), the robot drawn from the
 // host's frames, an orbit camera that follows a walker. What is the robot's own goes in through the hooks:
-//   startOperator({ title, scenes, follow, view, onHello(h, ctx), onFrame(m, ctx), onMessage(m, ctx), onGround(x, y, page), setup(ctx, bar, link), ...boot options })
+//   startOperator({ title, scenes, follow, view, onHello(h, ctx), onFrame(m, ctx), onMessage(m, ctx), onGround(x, y, page), setup(ctx, bar, link, { cam, viewSection, followButton }), ...boot options })
 // onGround: a click on the floor, in world mm (what it means is the robot's: a walker goes there). A frame's `nav` ([[x, y] mm …], the host's waypoints) is drawn as rings.
 // The host is the only controller: this page sends commands ({type: ...}) and draws what comes back. A host that switches scene
 // says a fresh hello; the page reloads then (the scene's static parts are chosen at boot). The scene boots as the first hello says.
@@ -14,7 +14,18 @@ import { makeProps } from './props.js';
 export async function startOperator({ title = document.title, scenes = [], follow = true, view = null, onHello = (..._a) => {}, onFrame = (..._a) => {},
   onMessage = (..._a) => {}, onGround = null, setup = async (..._a) => {}, status = null, ...bootOptions } = {}) {
   let views = null, ctx = null, bar = null, link = null, first = null, scene = null, props = null, markers = null, last = null, overview = null, cam = null;
+  let pending = null; // Keep the still frame when a paused session joins during asset loading.
   const ready = new Promise((resolve) => { first = resolve; });
+  let initialized = false;
+  function draw(m) {
+    if (!initialized) { pending = m; return; }
+    ctx.drawn.place(m.q, m.base);
+    last = m;
+    props.frame(m);
+    markers.show(m.nav ?? []);
+    bar.state(m);
+    onFrame(m, ctx);
+  }
   link = makeLink({
     onHello: (h) => {
       if (scene !== null && h.scene !== scene) { location.reload(); return; }
@@ -25,15 +36,7 @@ export async function startOperator({ title = document.title, scenes = [], follo
       props?.hello(h);
       if (ctx) onHello(h, ctx);
     },
-    onFrame: (m) => {
-      if (!ctx) return;
-      ctx.drawn.place(m.q, m.base);
-      last = m;
-      props?.frame(m);
-      markers.show(m.nav ?? []);
-      bar.state(m);
-      onFrame(m, ctx);
-    },
+    onFrame: draw,
     onMessage: (m) => { if (m.type === 'refused') bar?.refused(m); else if (ctx) onMessage(m, ctx); },
     onState: (s) => { if (status) status.textContent = s === 'up' ? 'connected' : 'connecting…'; },
   });
@@ -65,10 +68,12 @@ export async function startOperator({ title = document.title, scenes = [], follo
   const top = bar.opt(sec, 'Overview', () => { if (!overview) return; setFollow(false); cam.look(-90, 89, { dist: overview[2], at: [overview[0], overview[1], 0] }); });
   views = (o) => { top.hidden = !o; };
   views(overview);
-  await setup(ctx, bar, link); // the page's own cards exist before the hello that fills them
+  await setup(ctx, bar, link, { cam, viewSection: sec, followButton: followBtn }); // the page's own cards exist before the hello that fills them
   bar.hello(h);
   props.hello(h);
   onHello(h, ctx);
+  initialized = true;
+  if (pending) { draw(pending); pending = null; }
   const page = { ctx, bar, link, cam, markers };
   if (onGround) groundClicks(v, (x, y) => onGround(x, y, page));
   /** @type {any} */ (window).operator = page; // for an agent with a browser tool to look at (window.twin's counterpart on this page)

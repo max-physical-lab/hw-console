@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>hw-console</title>
+<link rel="stylesheet" href="/hwc/look/tokens.css">
+<link rel="stylesheet" href="/hwc/look/components.css">
+<link rel="stylesheet" href="/hwc/look/kinds.css">
+<link rel="stylesheet" href="/hwc/look/desk.css">
+<link rel="stylesheet" href="/hwc/look/topbar.css">
+<link rel="stylesheet" href="/hwc/look/viewcube.css">
+<link rel="stylesheet" href="/hwc/operator/position/control.css">
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/","hwc/":"/hwc/"}}</script>
+</head>
+<body>
+<details class="sys" id="components"><summary>▦ Components</summary></details>
+<main class="desk"></main>
+<div id="status" class="sys">Connecting…</div>
+<script type="module" >
+import {startPositionOperator} from 'hwc/operator/position/control.js';
+await startPositionOperator();
+</script>
+</body></html>

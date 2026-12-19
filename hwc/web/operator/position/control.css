@@ -1,0 +1,41 @@
+#components,#status {position:fixed;z-index:45;left:12px;top:12px;border-radius:10px;padding:8px 12px}
+#components summary {display:block;cursor:pointer;font-weight:600}
+#components label {display:flex;gap:8px;padding:6px 0;cursor:pointer}
+#components label:first-of-type {margin-top:8px}
+#status {left:50%;transform:translateX(-50%);top:48%;max-width:80vw}
+.topbar.sys {left:auto;right:12px;width:345px;display:grid;justify-content:stretch;padding:0;border-left:3px solid var(--sky);overflow:hidden}
+.topbar h1,.topbar .sec {padding:8px 10px;margin:0;gap:4px}
+.topbar .sec + .sec,.topbar .sec {border:0;margin:0;padding-left:10px;border-top:1px solid var(--sys-line)}
+.topbar h1::before {content:"SIM";background:var(--sky);color:var(--bg-edge);width:auto;height:auto;padding:3px 7px;border-radius:5px;letter-spacing:.1em}
+.topbar h1 output {margin-left:auto;color:var(--ink-muted);font-size:11px}
+.topbar .sec b {min-width:40px}
+.topbar .opt {padding:0 5px}
+.win {width:278px;max-width:calc(100vw - 24px)}
+.win .head,.win .grip {cursor:grab;touch-action:none;user-select:none}
+.win .body {overflow:auto;gap:8px}
+#targets {left:12px;bottom:12px}
+#tracking {right:12px;top:calc(var(--bar-bottom) + 15px);width:345px;max-height:calc(100% - var(--bar-bottom) - 32px)}
+#now {left:12px;top:76px;width:235px}
+.reading {display:flex;justify-content:space-between;gap:6px;align-items:center}
+.reading strong {font-size:17px;color:var(--sky)}
+.win table {width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;text-align:right}
+.win th {color:var(--panel-muted);font-weight:400}
+.win td,.win th {padding:4px 0}
+.win td:first-child,.win th:first-child {text-align:left}
+.win td:nth-child(3) {color:var(--sky)}
+.win td {border-top:1px solid var(--panel-line)}
+@media(max-width:900px),(max-height:560px){
+  #now {top:56px;width:190px}
+  #tracking {top:auto;bottom:12px;max-height:42vh}
+  #targets {max-height:44vh}
+}
+@media(max-width:660px){
+  #now,#tracking,#targets {left:12px;top:auto;bottom:10px;max-height:34vh;width:calc(100vw - 24px)}
+  .viewcube {display:none}
+  .topbar.sys {top:10px;width:calc(100vw - 150px);min-width:155px}
+  .topbar h1 {flex-wrap:wrap}
+  .topbar .sec {padding:3px 6px}
+  .topbar .sec > b {display:none}
+  .topbar .opt {font-size:10px}
+  .topbar .sec:has(.pause) .opt:nth-child(n+4) {display:none}
+}

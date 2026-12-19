@@ -35,3 +35,6 @@ body:has(> .viewcube) { --right-bottom: calc(var(--space-5) + var(--cube-box) + 
 .viewcube .triad .z { stroke: var(--axis-z); fill: var(--axis-z); }
 .viewcube > .btn { position: absolute; right: 0; bottom: 0; padding: 1px var(--space-3) 2px; line-height: 1.1; pointer-events: auto;
   background: var(--sys); border-color: var(--sys-line); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+
+.viewcube .cube { transform: var(--cube-t, none); }
+.viewcube .face { transform: var(--face-t, none); }
