@@ -5,8 +5,10 @@
 #   0. logs over backup.log_max_mb (20) in logs/*.log are copied to .1 (.1 -> .2 -> .3) and truncated (launchd holds them open with
 #      O_APPEND). Before the drive check: the rotation is local and must not wait for the drive;
 #   1. the mirror: rsync -rt (local to local: macOS's openrsync copies locally, it cannot push to a host) of everything but run/ (owner
-#      files, sockets) and *.part, to the destination; MANIFEST.sha256 in the state dir is brought up to date first (files changed since the
-#      last one are hashed again; gone ones dropped) and goes with it. Two kinds of rsync error line are not failures:
+#      files, sockets) and *.part, to the destination; MANIFEST.sha256 in the state dir is brought up to date first and goes with it: hashed are
+#      the files newer than it and the files it has no line for (put there with an old mtime: cp -p, rsync -t), gone ones are dropped. Its own
+#      mtime is when its listing began, so a file changed since then is newer than it. A line is sha256sum's: a path with a backslash or a
+#      newline has them as \\ and \n and its line starts with a backslash. Two kinds of rsync error line are not failures:
 #        - a source that vanished while the run goes on (a hub rotates its records during a long copy): openrsync's
 #          "rsync(PID): error: SRC: open (2) in CWD: No such file or directory" with exit 23 (GNU rsync: `file has vanished: "SRC"`,
 #          exit 24). Its line goes out of the manifest and into backup.log's count (measured on felix: exit 23 with 1 and with 16 vanished);
@@ -81,23 +83,27 @@ man="$state/MANIFEST.sha256"
 new="$state/run/MANIFEST.sha256.part"  # in run/: find below must not list the manifest's own temp files
 (
   cd "$state" || exit 1
-  if [ -e MANIFEST.sha256 ]; then
-    find . -type f ! -path './run/*' ! -name '*.part' ! -name MANIFEST.sha256 -newer MANIFEST.sha256 -print | sed 's|^\./||' > "$new.changed"
-  else
-    find . -type f ! -path './run/*' ! -name '*.part' ! -name MANIFEST.sha256 -print | sed 's|^\./||' > "$new.changed"
-  fi
-  { [ ! -e MANIFEST.sha256 ] || cat MANIFEST.sha256; } | while IFS= read -r line; do
-    p=${line#*  }
-    [ -f "$p" ] && ! grep -qxF "$p" "$new.changed" && printf '%s\n' "$line"
-  done > "$new"
+  tree() { find . -type f ! -path './run/*' ! -name '*.part' ! -name MANIFEST.sha256 "$@" -print0 | perl -0pe 's|^\./||; s|\\|\\\\|g; s|\n|\\n|g; s|\0\z|\n|'; }  # one path a line
+  old=MANIFEST.sha256; [ -e "$old" ] || old=/dev/null
+  touch "$new.start"
+  tree > "$new.tree"
+  tree -newer "$old" > "$new.newer"
+  # the lines of the files that are still there and not newer stay; every other file of the tree is to be hashed
+  LC_ALL=C awk 'BEGIN { todo = ARGV[1] ".todo"; printf "" > todo }
+    FILENAME == ARGV[1] { hash[$0] = 0; next }
+    FILENAME == ARGV[2] { hash[$0] = 1; next }
+    { p = substr($0, 67 + ($0 ~ /^\\/)); if ((p in hash) && !hash[p]) { print; delete hash[p] } }
+    END { for (p in hash) print p > todo }' "$new.tree" "$new.newer" "$old" > "$new" || exit 1
   hashed=0 gone=0
   while IFS= read -r p; do
-    if h=$(plat_sha256 "$p" 2>/dev/null); then printf '%s\n' "$h" >> "$new"; hashed=$((hashed + 1))
-    elif [ -e "$p" ]; then echo "backup: cannot hash $p" >&2; exit 1  # unreadable: the mirror would fail on it too
+    f=$p esc=
+    case $p in *\\*) f=$(printf '%b.' "$p"); f=${f%.} esc=\\ ;; esac  # (the dot keeps a newline at the end of the name)
+    if h=$(plat_sha256 "./$f" 2>/dev/null); then h=${h#\\}; printf '%s%s  %s\n' "$esc" "${h%% *}" "$p" >> "$new"; hashed=$((hashed + 1))
+    elif [ -e "./$f" ]; then echo "backup: cannot hash $p" >&2; exit 1  # unreadable: the mirror would fail on it too
     else gone=$((gone + 1)); fi  # removed after the listing: no line for it (the next run would drop it anyway)
-  done < "$new.changed"
-  sort -k2 "$new" > "$new.sorted" && mv -f "$new.sorted" MANIFEST.sha256
-  rm -f "$new" "$new.changed"
+  done < "$new.tree.todo"
+  sort -k2 "$new" > "$new.sorted" && touch -r "$new.start" "$new.sorted" && mv -f "$new.sorted" MANIFEST.sha256 || exit 1
+  rm -f "$new" "$new".*
   echo "$hashed $gone"
 ) > "$state/run/backup.hashed" || fail "the manifest"
 read -r hashed gone < "$state/run/backup.hashed"
@@ -141,9 +147,8 @@ if [ "$vanished" -gt 0 ]; then
   # the manifest hashed them before their copy: their lines go, and the drive's copy of the manifest follows
   (
     cd "$state" || exit 1
-    while IFS= read -r line; do
-      grep -qxF "${line#*  }" "$gone_list" || printf '%s\n' "$line"
-    done < MANIFEST.sha256 > "$state/run/MANIFEST.sha256.vanished" && mv -f "$state/run/MANIFEST.sha256.vanished" MANIFEST.sha256
+    LC_ALL=C awk 'NR == FNR { gone[$0]; next } !(substr($0, 67 + ($0 ~ /^\\/)) in gone)' "$gone_list" MANIFEST.sha256 > "$new" &&
+      touch -r MANIFEST.sha256 "$new" && mv -f "$new" MANIFEST.sha256
   ) && rsync -t "$man" "$dest/" || fail "the manifest after vanished sources"
 fi
 if [ "$vanished" -eq 0 ]; then
