@@ -8,7 +8,6 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 import time
 from pathlib import Path
 
@@ -96,9 +95,9 @@ def test_every_name_a_file_can_have_gets_one_line_that_shasum_reads(ran):
         old(state / "d\nir" / name, name)
     assert again() == 2 * len(ODD)
     assert again() == 0 and verified(state) == 2 + 2 * len(ODD)
-    if sys.platform == "linux":  # (shasum: the sha256sum of Ubuntu 26.04, uutils, does not read the escapes GNU's writes; not tried on macOS)
-        r = subprocess.run(["shasum", "-a", "256", "--check", "--strict", "MANIFEST.sha256"], cwd=state, capture_output=True, text=True)
-        assert r.stdout.count(": OK") == 2 + 2 * len(ODD) and "improperly" not in r.stderr, r.stderr
+    # (shasum, not sha256sum: Ubuntu 26.04's, uutils, does not read the escapes GNU's writes)
+    r = subprocess.run(["shasum", "-a", "256", "--check", "--strict", "MANIFEST.sha256"], cwd=state, capture_output=True, text=True)
+    assert r.stdout.count(": OK") == 2 + 2 * len(ODD) and "improperly" not in r.stderr, r.stderr
     (state / "new\nline.json").write_text("changed")
     (state / "back\\slash").unlink()
     assert again() == 1 and verified(state) == 1 + 2 * len(ODD)
