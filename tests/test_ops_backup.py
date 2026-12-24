@@ -8,7 +8,7 @@ import json
 import os
 
 from hwc.ops import config
-from tests.backup_rig import BACKUP, board, plan, rig, run, state_tree, steps, table
+from tests.backup_rig import BACKUP, UUID, board, mirror_rig, plan, rig, run, state_tree, steps, table
 
 
 def test_a_vanished_source_is_left_out_of_the_manifest_and_the_run_is_ok(tmp_path):
@@ -125,9 +125,6 @@ def test_the_backup_applies_its_retention_after_the_mirror(tmp_path):
     )
 
 
-UUID = "F96BDF82-0000-0000-0000-000000000001"
-
-
 def _volume(tmp_path, live_uuid: str | None):
     """A drive folder with its sentinel, and a `diskutil` shim that answers `Volume UUID: <live_uuid>` (None: a plain folder, no answer)."""
     rig(tmp_path)
@@ -175,24 +172,8 @@ def test_a_run_to_another_destination_can_name_no_drive(tmp_path):
     assert r.returncode == 0 and (dest / "records" / "a.raw.1").exists()
 
 
-def _mirror_rig(tmp_path, sentinel_uuid=UUID, live_uuid=UUID):
-    rig(tmp_path)
-    state, dest = state_tree(tmp_path)
-    mdrive = tmp_path / "cold"
-    mdrive.mkdir()
-    mirror = mdrive / "state"
-    sentinel = mdrive / ".volume.json"
-    sentinel.write_text(json.dumps({"volume_uuid": sentinel_uuid}))
-    shim = tmp_path / "bin" / "diskutil"
-    shim.write_text(f"#!/bin/sh\necho '   Volume UUID:               {live_uuid}'\n")
-    shim.chmod(0o755)
-    f = table(tmp_path, state, dest, mirror={"dest": str(mirror), "sentinel": str(sentinel)})
-    plan(tmp_path, "0\n")
-    return state, dest, mirror, f
-
-
 def test_the_cold_mirror_gets_what_retention_moved_and_what_stayed_and_is_never_read_by_the_run(tmp_path):
-    state, dest, mirror, f = _mirror_rig(tmp_path)
+    state, dest, mirror, f = mirror_rig(tmp_path)
     (dest / "records").mkdir(parents=True, exist_ok=True)
     (dest / "records" / "moved.raw.9").write_text("moved earlier\n")  # on the destination only (retention put it there)
     r = run(tmp_path, BACKUP, table_file=f)
@@ -202,19 +183,19 @@ def test_the_cold_mirror_gets_what_retention_moved_and_what_stayed_and_is_never_
 
 
 def test_a_cold_drive_that_is_missing_or_not_the_volume_never_changes_the_run_result(tmp_path):
-    state, dest, mirror, f = _mirror_rig(tmp_path, live_uuid="F96BDF82-0000-0000-0000-00000000FFFF")
+    state, dest, mirror, f = mirror_rig(tmp_path, live_uuid="F96BDF82-0000-0000-0000-00000000FFFF")
     r = run(tmp_path, BACKUP, table_file=f)
     assert r.returncode == 0 and not mirror.exists() and (dest / "records" / "a.raw.1").exists()
     assert [s["step"] for s in steps(state)][-2:] == ["mirror-skipped", "done"]
     sub = tmp_path / "second"
     sub.mkdir()
-    state, dest, mirror, f = _mirror_rig(sub)
+    state, dest, mirror, f = mirror_rig(sub)
     (mirror.parent / ".volume.json").unlink()
     assert run(sub, BACKUP, table_file=f).returncode == 0 and steps(state)[-2]["step"] == "mirror-skipped"
 
 
 def test_a_mirror_rsync_error_is_logged_and_the_run_still_ends_ok_and_the_table_checks_the_key(tmp_path):
-    state, dest, mirror, f = _mirror_rig(tmp_path)
+    state, dest, mirror, f = mirror_rig(tmp_path)
     plan(tmp_path, "0\n", "0\n", "11\n")  # the destination copy, the state mirror, then the mirror's first rsync fails
     r = run(tmp_path, BACKUP, table_file=f)
     assert r.returncode == 0 and "mirror-failed" in {s["step"] for s in steps(state)} and steps(state)[-1]["step"] == "done"
@@ -224,7 +205,7 @@ def test_a_mirror_rsync_error_is_logged_and_the_run_still_ends_ok_and_the_table_
 
 
 def test_a_mirror_copy_damaged_at_the_same_size_and_mtime_is_found_by_content_on_the_next_run_and_replaced(tmp_path):
-    state, dest, mirror, f = _mirror_rig(tmp_path)
+    state, dest, mirror, f = mirror_rig(tmp_path)
     assert run(tmp_path, BACKUP, table_file=f).returncode == 0
     damaged = mirror / "records" / "a.raw.1"
     st = damaged.stat()
@@ -241,7 +222,7 @@ def test_a_mirror_copy_damaged_at_the_same_size_and_mtime_is_found_by_content_on
 
 
 def test_a_file_retention_had_to_mend_is_also_read_by_content_on_the_cold_mirror(tmp_path):
-    state, dest, mirror, f = _mirror_rig(tmp_path)
+    state, dest, mirror, f = mirror_rig(tmp_path)
     board(state)
     mirror_table = json.loads(f.read_text())["backup"]["mirror"]
     assert run(tmp_path, BACKUP, table_file=f).returncode == 0  # no retention rule yet: b.json stays in the state dir
@@ -259,7 +240,7 @@ def test_a_file_retention_had_to_mend_is_also_read_by_content_on_the_cold_mirror
 
 
 def test_a_copy_that_comes_out_zero_filled_is_read_back_uncached_and_mended_in_the_run_that_wrote_it(tmp_path):
-    state, dest, mirror, f = _mirror_rig(tmp_path)
+    state, dest, mirror, f = mirror_rig(tmp_path)
     (tmp_path / "plan" / "damage").write_text(f"{mirror}/records/a.raw.1\n")  # the fake rsync damages the mirror's copy right after writing it
     r = run(tmp_path, BACKUP, table_file=f)
     assert r.returncode == 0, r.stderr

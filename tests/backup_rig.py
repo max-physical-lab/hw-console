@@ -18,6 +18,7 @@ RETAIN = SH / "retain.sh"
 REAL_RSYNC = shutil.which("rsync") or "/usr/bin/rsync"
 DAY = 86400
 MB = 1048576
+UUID = "F96BDF82-0000-0000-0000-000000000001"
 
 FAKE = """#!/bin/sh
 d=$FAKE_DIR
@@ -134,3 +135,20 @@ def board(state: Path) -> None:
         os.utime(
             state / "board" / name, (time.time() - 30 * DAY, time.time() - 30 * DAY)
         )
+
+
+def mirror_rig(tmp_path: Path, sentinel_uuid: str = UUID, live_uuid: str = UUID) -> tuple[Path, Path, Path, Path]:
+    """A state dir, its destination and a cold mirror on another drive: (state, dest, mirror, table)."""
+    rig(tmp_path)
+    state, dest = state_tree(tmp_path)
+    mdrive = tmp_path / "cold"
+    mdrive.mkdir()
+    mirror = mdrive / "state"
+    sentinel = mdrive / ".volume.json"
+    sentinel.write_text(json.dumps({"volume_uuid": sentinel_uuid}))
+    shim = tmp_path / "bin" / "diskutil"
+    shim.write_text(f"#!/bin/sh\necho '   Volume UUID:               {live_uuid}'\n")
+    shim.chmod(0o755)
+    f = table(tmp_path, state, dest, mirror={"dest": str(mirror), "sentinel": str(sentinel)})
+    plan(tmp_path, "0\n")
+    return state, dest, mirror, f

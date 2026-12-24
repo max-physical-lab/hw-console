@@ -14,7 +14,10 @@
 #          exit 24). Its line goes out of the manifest and into backup.log's count (measured on felix: exit 23 with 1 and with 16 vanished);
 #        - one transient EINTR (macOS sandboxd wedged: every open of a protected path returned "open: Interrupted system call", 12-08..12-10,
 #          with the "unexpected end of file" it leaves in the sender, and exit 1): the mirror is run once more after BACKUP_RETRY_S (10) s.
-#      Any other error line, or any other exit code, fails the run;
+#      Any other error line, or any other exit code, fails the run.
+#      Last, a copy that lacks nothing gets COMPLETE_TO: one line, the UTC time this run began to list the state dir. Every file closed before it
+#      is in the copy, but for run/ and *.part (a record still being written); whether anything happened later, the copy cannot say. A run that
+#      lost a source leaves the line as it was: the file may have been renamed after rsync listed its folder. It is written to copies only;
 #   2. after a mirror that held, the retention rules (retain.sh --apply): backup.retain's, plus one for backup.archive.globs (closed records last
 #      written over ARCHIVE_LOCAL_H (backup.archive.local_h, 24) h ago). What they name leaves the state dir only when the drive holds a copy
 #      whose hash is the manifest's line; that line goes to the ledger (backup.archive.index, else RETAINED.sha256; mirrored too) first, so the
@@ -26,6 +29,7 @@
 #      rsync -t cannot see a copy that came out damaged at the same size and mtime, so the files a run creates are listed (run/mirror-new.list) and the
 #      next run compares them by content (rsync -rcn: checksums only, a different mtime alone is not listed) and copies again any that differ, each copy flushed to the drive before it takes its name
 #      (plat_copy_durable; `mirror-repaired` in backup.log). The run's own new files are flushed too (plat_fullsync) before they are read back.
+#      The destination's COMPLETE_TO follows when every file did.
 # A run that fails twice in a row (backup.log: the last two runs that ended, done or failed) calls backup.alert_cmd, a shell command the
 # table names, with BACKUP_ALERT_TEXT set (e.g. a `desk alert`): the hook belongs to the project, nothing here names one.
 # A missing cold drive is exit 3 (nothing is mirrored; the log rotation still ran); every run appends one line to backup.log in the state dir.
@@ -81,9 +85,10 @@ why=$(ops_volume_why) || { note skipped "$why"; exit 3; }
 # 1. the manifest, then the mirror
 man="$state/MANIFEST.sha256"
 new="$state/run/MANIFEST.sha256.part"  # in run/: find below must not list the manifest's own temp files
+began=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 (
   cd "$state" || exit 1
-  tree() { find . -type f ! -path './run/*' ! -name '*.part' ! -name MANIFEST.sha256 "$@" -print0 | perl -0pe 's|^\./||; s|\\|\\\\|g; s|\n|\\n|g; s|\0\z|\n|'; }  # one path a line
+  tree() { find . -type f ! -path './run/*' ! -name '*.part' ! -name MANIFEST.sha256 ! -path ./COMPLETE_TO "$@" -print0 | perl -0pe 's|^\./||; s|\\|\\\\|g; s|\n|\\n|g; s|\0\z|\n|'; }  # one path a line
   old=MANIFEST.sha256; [ -e "$old" ] || old=/dev/null
   touch "$new.start"
   tree > "$new.tree"
@@ -116,7 +121,7 @@ gone_list="$state/run/backup.vanished"
 # known kind), eintr (transient open EINTR lines) and eof (the sender's "unexpected end of file" that follows them).
 mirror_once() {
   rc=0
-  rsync -rt $(hwc_env BACKUP_RSYNC_OPTS) --exclude 'run/' --exclude '*.part' "$state/" "$dest/" 2> "$err" || rc=$?
+  rsync -rt $(hwc_env BACKUP_RSYNC_OPTS) --exclude 'run/' --exclude '*.part' --exclude /COMPLETE_TO "$state/" "$dest/" 2> "$err" || rc=$?
   cat "$err" >&2
   : > "$gone_list"
   vanished=0 other=0 eintr=0 eof=0
@@ -152,6 +157,7 @@ if [ "$vanished" -gt 0 ]; then
   ) && rsync -t "$man" "$dest/" || fail "the manifest after vanished sources"
 fi
 if [ "$vanished" -eq 0 ]; then
+  printf '%s\n' "$began" > "$dest/COMPLETE_TO.part" && mv -f "$dest/COMPLETE_TO.part" "$dest/COMPLETE_TO" || fail "cannot write $dest/COMPLETE_TO"
   note mirrored "$state -> $dest"
 else
   note mirrored "$state -> $dest; $vanished file(s) vanished during the copy, not mirrored (rsync exited $rc, list in run/backup.vanished)"
@@ -198,7 +204,7 @@ case $mirror in ''|-) ;; *)
     fi
     tm1=$(date +%s); : > "$nowlist"; stamp="$state/run/mirror-start.stamp"; : > "$stamp"
     for root in $roots; do
-      rsync -rt --exclude 'run/' --exclude '*.part' --out-format='%n' "$root/" "$mirror/" > "$out" 2>> "$err" || mrc=$?
+      rsync -rt --exclude 'run/' --exclude '*.part' --exclude /COMPLETE_TO --out-format='%n' "$root/" "$mirror/" > "$out" 2>> "$err" || mrc=$?
       grep -v '/$' "$out" >> "$nowlist" || true
     done
     tm2=$(date +%s)
@@ -233,6 +239,9 @@ case $mirror in ''|-) ;; *)
     # (exit 23/24 is a source that vanished while the copy went on: the next run has it)
     if [ "$mrc" -eq 0 ] || [ "$mrc" -eq 23 ] || [ "$mrc" -eq 24 ]; then note mirror-done "$dest and $state -> $mirror"
     else note mirror-failed "rsync exited $mrc ($dest and $state -> $mirror)"; fi
+    if [ $((mrc + failed + failed_repair)) -eq 0 ] && [ -f "$dest/COMPLETE_TO" ]; then
+      plat_copy_durable "$dest/COMPLETE_TO" "$mirror/COMPLETE_TO" || note mirror-failed "cannot write $mirror/COMPLETE_TO"
+    fi
   fi ;;
 esac
 note done ok
