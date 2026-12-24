@@ -89,15 +89,15 @@ def test_retention_lets_go_of_a_file_that_had_no_line(ran, tmp_path):
     assert "raw-keep/kept.raw" in (state / "RETAINED.sha256").read_text()
 
 
-def test_every_name_a_file_can_have_gets_one_line_that_sha256sum_reads(ran):
+def test_every_name_a_file_can_have_gets_one_line_that_shasum_reads(ran):
     state, _, again = ran
     for name in ODD:
         old(state / name, name)
         old(state / "d\nir" / name, name)
     assert again() == 2 * len(ODD)
     assert again() == 0 and verified(state) == 2 + 2 * len(ODD)
-    if sys.platform == "linux":  # (GNU's reads its own escapes)
-        r = subprocess.run(["sha256sum", "--check", "--strict", "MANIFEST.sha256"], cwd=state, capture_output=True, text=True)
+    if sys.platform == "linux":  # (shasum: the sha256sum of Ubuntu 26.04, uutils, does not read the escapes GNU's writes; not tried on macOS)
+        r = subprocess.run(["shasum", "-a", "256", "--check", "--strict", "MANIFEST.sha256"], cwd=state, capture_output=True, text=True)
         assert r.stdout.count(": OK") == 2 + 2 * len(ODD) and "improperly" not in r.stderr, r.stderr
     (state / "new\nline.json").write_text("changed")
     (state / "back\\slash").unlink()
