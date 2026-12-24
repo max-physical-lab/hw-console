@@ -6,7 +6,7 @@
                   "sim": {"host": "main", "port": 8730, "bind": "tailnet", "label": "com.example.sim"}}}
 
 Required: schema, project, slug, hosts, services. Optional: env_prefix (default: the slug upper-cased), repo, checkout_rel, state_dir,
-deploy_dir, output_dir, launchd_prefix, jobs, allow, and the sections assets, deploy, backup (the shell tools of hwc/ops/sh read them) and power (hwc.serve.deployinfo's state words), all checked here,
+deploy_dir, output_dir, launchd_prefix, jobs, allow, and the sections assets, deploy, backup (the shell tools of hwc/ops/sh read them) and power (hwc.serve.deployinfo's state words, and whether a released machine holds its pose), all checked here,
 and compute, cloud, pipelines (the layers that read them check their insides). An unknown key is a problem, so a typo is not silently ignored; the contract only grows.
 
 `accept` names the older schemas a consumer still reads while it moves to this one (a table of hosts, services, jobs and allow): they need
@@ -40,7 +40,7 @@ SECTIONS: dict[str, dict[str, type]] = {  # the insides of the sections the shel
     "assets": {"dirs": list, "marker": str, "fresh_cmd": str, "repair_cmd": str, "build_cmd": str, "clone_from": list},
     "deploy": {"gated": list, "gate_cmd": str, "check_cmd": str, "estimate_cmd": str, "live_cmd": str, "warm_cmd": str, "prepare_hint": str, "legacy": dict},
     "backup": {"dest": str, "log_max_mb": int, "archive": dict, "alert_cmd": str, "retain": list, "volume": dict, "mirror": dict},
-    "power": {"driving": list, "safe": list},  # the session's state words (hwc/serve/deployinfo.py power_words)
+    "power": {"driving": list, "safe": list, "release_holds_pose": bool},  # the session's state words (hwc/serve/deployinfo.py power_words); release_holds_pose()
 }
 VOLUME_KEYS: dict[str, type] = {"sentinel": str}
 MIRROR_KEYS: dict[str, type] = {"dest": str, "sentinel": str}  # backup.mirror: a pure backup drive (backup.sh step 3)
@@ -253,3 +253,9 @@ def load_ops(path: Path | str | None = None, *, accept: Sequence[str] = ()) -> d
 def env_prefix(ops: Mapping[str, Any]) -> str:
     """The project's environment prefix: env_prefix, else the slug upper-cased ('' when the table has neither)."""
     return str(ops.get("env_prefix") or str(ops.get("slug", "")).upper().replace("-", "_"))
+
+
+def release_holds_pose(ops: Mapping[str, Any]) -> bool:
+    """Whether the machine stays where it is once its motors are released, by a command or by the device itself when its link goes quiet: the
+    table's `power.release_holds_pose`. Only a literal true says so; a table that does not declare it is a machine that may fall (an arm does)."""
+    return (_obj(ops.get("power")) or {}).get("release_holds_pose") is True

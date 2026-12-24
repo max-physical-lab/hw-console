@@ -108,6 +108,10 @@ run_app(app, host="127.0.0.1", port=8710)                        # web.run_app w
 
 `Config.build(emit)` returns a `Session` (`hwc/serve/app.py`; `tests/toy_session.py` is the smallest one). Call `run_app`, not `web.run_app`: aiohttp's own shutdown timeout is not the Config's.
 
+Whether a machine stays where it is once its motors are released (by a command, or by the device itself when its link goes quiet) is a fact each project declares: `"power": {"release_holds_pose": true}` in `deploy/ops.json`.
+Not declared is false, a machine that may fall: `hwc ops gate real` then refuses a restart while the machine's state is not known, and a `release` needs control and waits its turn, as any command that drives.
+A session speaking hwc/1 passes the same fact on, to its `Inbox` too: `Config(build=…, policy=hwc_policy(release_holds_pose(ops)))` (`hwc.serve.policy`, `hwc.ops.config`).
+
 A recording is `hwc.run/1` (`hwc/run.py`): `make` builds the document (`q` and `extra` may be numpy arrays: kept as arrays until written), `write`/`read` check it (NaN refused, old formats refused with a fix), `write_index(dir)` writes `index.json` (`[{name, label}]`, newest first; a file that is truncated or not an object is listed with `invalid: why`, shown disabled, and does not stop the rest; written atomically). The replay page (`hwc/web/replay/page.js`, `startReplay`) plays a directory of them on the robot with the tree FK; `player.js` interpolates between samples: numbers linearly, quaternions the short way, a euler6 pose's angles the short way (deg), strings/booleans/objects step, `q` is never wrapped. A recording whose `robot_hash` differs from the loaded build's plays with a warning.
 
 ## Develop

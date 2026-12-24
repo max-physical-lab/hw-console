@@ -11,7 +11,7 @@ SECTIONS = {
     "assets": {"dirs": ["web/assets"], "marker": "web/assets/rig.json", "fresh_cmd": "uv run check", "build_cmd": "make assets", "clone_from": ["a"]},
     "deploy": {"gated": ["real"], "gate_cmd": "uv run hwc ops gate", "check_cmd": "true", "estimate_cmd": "true", "live_cmd": "true", "legacy": {"sim": "arm-live"}},
     "backup": {"dest": "/Volumes/x/arm", "log_max_mb": 50, "archive": {"globs": ["links/*.raw.*"], "local_h": 12, "index": "links/ARCHIVED.sha256"}},
-    "power": {"driving": ["live"], "safe": ["off"]},
+    "power": {"driving": ["live"], "safe": ["off"], "release_holds_pose": True},
 }
 
 
@@ -39,6 +39,8 @@ def test_the_example_sections_are_well_formed():
         ("backup", {"archive": {"globs": [1]}}, "backup.archive.globs", "list of strings"),
         ("power", {"driving": "live"}, "power.driving", "expected list"),
         ("power", {"safe": [0]}, "power.safe", "list of strings"),
+        ("power", {"release_holds_pose": "yes"}, "power.release_holds_pose", "expected bool"),
+        ("power", {"release_holds_pose": 1}, "power.release_holds_pose", "expected bool"),
         ("power", {"typo": 1}, "power.typo", "unknown key"),
     ],
 )

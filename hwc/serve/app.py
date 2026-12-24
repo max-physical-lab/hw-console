@@ -9,7 +9,7 @@ What it does (a consumer's server in ~40 lines):
   executor (seconds: a page asking `/ws?progress=1` is told the steps, hwc.serve.warming), and parks while no page is
   connected (a reload finds it as it was; hwc.serve.gate, ~0 CPU) or while the user paused it; a session whose thread died
   is replaced by the next page. The consumer may keep a parked or stopped session on disk (`Config.keep` / `discard`).
-- In: the pages' JSON commands, one page driving at a time (hwc.serve.lease; Stop, Release, Pause are every page's), a
+- In: the pages' JSON commands, one page driving at a time (hwc.serve.lease; Stop and Pause are every page's; Release: hwc.serve.policy), a
   message at most `max_msg`. Out: warming, hello (+ `you`, this page's id), frames, error, and to the page that sent a command
   only, whatever the session emits with `to: <page id>` (refused, a fresh hello). A page whose connection is backed up past
   `backlog` bytes skips frames (never anything else); a fatal error closes every page's socket (they reconnect to a new

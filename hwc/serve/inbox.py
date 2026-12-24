@@ -1,6 +1,6 @@
 """The pages' commands on their way to the session's thread, bounded so that a flood cannot delay a Stop.
 
-- Urgent commands (Stop, Release: `Policy.urgent`) go around the queue: the session thread takes them before anything
+- Urgent commands (Stop: `Policy.urgent`) go around the queue: the session thread takes them before anything
   queued, at its next pass. What drives the machine (`Policy.drives`) and waited before one must not act after it: it is
   dropped and its page told; the rest (the timescale, the answers to a page) is left in its turn.
 - A page's coalesced command (`Policy.coalesced`: a slider's targets) replaces the one of that page still waiting: a

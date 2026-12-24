@@ -4,14 +4,16 @@ before it (re)loads a unit. One gate, one form:
     hwc ops gate <service> [--url U] [--force-human REASON]       (a consumer's own wrapper adds rules: `main(..., extra_rules=...)`)
     exit 0 ok | 2 refused; stdout: one JSON line {svc, ok, code, msg}
 
-A restart is safe in any power state: the hub stops the drives on SIGTERM, the device stops them itself shortly after its link goes quiet
-(a hung or killed owner), and a released machine holds where it is. So the owner service (`real`) is refused only when its /api/deploy
-says `energized` is true (hwc/serve/deployinfo.py, the one predicate): the drives are on, a session is in use, and a restart would end
-it under whoever runs it. So is a machine with its drives off that a client drove within its `claim` window (the `claim` fact: who, `idle_s`
-since its last taken command, `ttl_s` it is held for; a multi-step bench flow has gaps between commands, #14); a person overrides that with `--force-human` and the reason, which the deploy log keeps. A power state that is
-not known (an owner that does not answer, a launchd query that fails, an answer without `energized`) passes, named by its code in the
-log: it was a person's gate once, and it blocked deploys with the motor power off. The names come from the ops table (services with a
-launchd `label`); a name with no rule is refused (`no_rule`), never a KeyError. stdlib only."""
+A restart releases the motors: the hub stops the drives on SIGTERM, or the device does itself shortly after its link goes quiet (a hung or
+killed owner). Whether the machine then stays where it is, is its own fact, declared in the ops table (`power.release_holds_pose`,
+hwc/ops/config.py; not declared: it may fall). The owner service (`real`) is refused when its /api/deploy says `energized` is true
+(hwc/serve/deployinfo.py, the one predicate): the drives are on, a session is in use, and a restart would end it under whoever runs it.
+So is a machine with its drives off that a client drove within its `claim` window (the `claim` fact: who, `idle_s` since its last taken
+command, `ttl_s` it is held for; a multi-step bench flow has gaps between commands, #14). A power state that is not known (an owner that
+does not answer, a launchd query that fails, an answer without `energized`) passes for a machine declared to hold its pose, named by its
+code in the log (it was a person's gate once, and it blocked deploys with the motor power off); for any other it is refused, as its motors
+may be what holds it up. A person overrides a refusal with `--force-human` and the reason, which the deploy log keeps. The names come from
+the ops table (services with a launchd `label`); a name with no rule is refused (`no_rule`), never a KeyError. stdlib only."""
 
 from __future__ import annotations
 
@@ -23,9 +25,11 @@ import subprocess
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Mapping
+from functools import partial
 from typing import Any, cast
 
 from hwc.ops import endpoints
+from hwc.ops.config import release_holds_pose
 
 OK, REFUSED = 0, 2
 PID, NOT_LOADED, QUERY_FAILED = "pid", "not_loaded", "query_failed"
@@ -40,14 +44,21 @@ def _sim(info: Mapping[str, Any] | None, svc: str, label: LabelState | None) -> 
     return True, "ok", "the simulated machine: nothing physical to stop"
 
 
-def _real(info: Mapping[str, Any] | None, svc: str, label: LabelState | None) -> Verdict:
+def _unknown(code: str, what: str, stops: str, holds: bool) -> Verdict:
+    """A machine whose power is not known: restarted when it holds its pose once released, else refused."""
+    if holds:
+        return True, code, f"{what}: restarted ({stops})"
+    return False, code, f"{what}: its motors may be holding it up, and the ops table does not say it stays put without them (power.release_holds_pose: true): support it, then --force-human with the reason"
+
+
+def _real(info: Mapping[str, Any] | None, svc: str, label: LabelState | None, holds: bool = False) -> Verdict:
     if info is None:
         kind, pid = label or (QUERY_FAILED, None)  # (not asked: the same as a query that failed)
         if kind == PID:
-            return True, "owner_unreachable", f"the owner runs (pid {pid}) but does not answer: restarted (a quiet link stops the device)"
+            return _unknown("owner_unreachable", f"the owner runs (pid {pid}) but does not answer", "a quiet link stops the device", holds)
         if kind == NOT_LOADED:
             return True, "no_owner", "no real owner is running (launchd: not loaded)"
-        return True, "query_failed", "launchd did not say whether the owner runs and it does not answer: restarted (a quiet link stops the device)"
+        return _unknown("query_failed", "launchd did not say whether the owner runs and it does not answer", "a quiet link stops the device", holds)
     energized = info.get("energized")  # the hub's one predicate (hwc/serve/deployinfo.py); absent: its power is not known
     power: Mapping[str, Any] = info.get("power") or {}
     state: str | None = power.get("state")
@@ -55,7 +66,7 @@ def _real(info: Mapping[str, Any] | None, svc: str, label: LabelState | None) ->
     if energized is not True and (held := _claimed(info.get("claim"))):
         return False, "claimed", held
     if energized is None:
-        return True, "unknown_power", f"the real machine answers without its power (state {state or '?'}): restarted (SIGTERM stops the drives)"
+        return _unknown("unknown_power", f"the real machine answers without its power (state {state or '?'})", "SIGTERM stops the drives", holds)
     if energized is False:
         return True, "ok", f"the drives are off (state {state})"
     return False, "drives_on", f"the real machine is {state or 'unknown'} (drives {drives or '?'}): release it first"
@@ -90,7 +101,7 @@ def verdict(
     (label_state), asked only when `info` is None; `force_human`: a person's reason to override a refusal (an empty one is not a reason)."""
     if clash := sorted(set(extra_rules or {}) & set(RULES)):
         raise ValueError(f"extra_rules {clash} name built-in rules ({', '.join(RULES)}): a consumer adds rules for its other services, it does not replace the safety rule")
-    ok, code, msg = _rule(info, svc, label, ops, {**RULES, **(extra_rules or {})})
+    ok, code, msg = _rule(info, svc, label, ops, {**RULES, OWNER: partial(_real, holds=release_holds_pose(ops)), **(extra_rules or {})})
     if ok or force_human is None:
         return ok, code, msg
     if not force_human.strip():
@@ -121,7 +132,7 @@ def fetch(url: str, timeout: float = 3.0) -> dict[str, Any] | None:
 def label_state(label: str) -> LabelState:
     """launchd's answer for `label` in this user's domain. PID: loaded and running (rc 0 with a `pid = N` line). NOT_LOADED: only on
     launchctl's own rc 113 with "Could not find service". QUERY_FAILED: anything else (timeout, OSError, another rc, no pid line):
-    the gate cannot tell, so it refuses."""
+    the gate cannot tell."""
     try:
         r = subprocess.run(["launchctl", "print", f"gui/{os.getuid()}/{label}"], capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.SubprocessError):

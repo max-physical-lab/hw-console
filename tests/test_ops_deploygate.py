@@ -1,5 +1,6 @@
-"""hwc.ops.deploygate: may a service be (re)started now? The owner is refused only with its drives known on; a power state that is not known
-(no answer, a failed launchd query, an answer without `energized`) passes under its own code; a person overrides only with a reason."""
+"""hwc.ops.deploygate: may a service be (re)started now? The owner is refused with its drives known on; a power state that is not known (no
+answer, a failed launchd query, an answer without `energized`) passes only for a machine declared to hold its pose when released
+(`power.release_holds_pose`), under its own code; a person overrides only with a reason."""
 
 import json
 import subprocess
@@ -19,7 +20,9 @@ OPS = {
         "real": {"host": "main", "port": 8731, "bind": "tailnet", "label": "com.example.real"},
         "cam": {"host": "main", "port": 8751, "bind": "loopback", "label": "com.example.cam"},
     },
+    "power": {"release_holds_pose": True},
 }
+FALLS = {k: v for k, v in OPS.items() if k != "power"}  # nothing declared: a machine that may fall when its motors are released
 OFF6, ON6 = ["off"] * 6, ["on"] * 6
 NONE = (NOT_LOADED, None)
 
@@ -61,6 +64,39 @@ def v(inf, svc, force=None, label=None):
 )
 def test_verdict_table(svc, inf, label, ok, code):
     assert v(inf, svc, None, label)[:2] == (ok, code)
+
+
+UNKNOWN = [
+    (None, (PID, 4242), "owner_unreachable"),
+    (None, (QUERY_FAILED, None), "query_failed"),
+    (None, None, "query_failed"),
+    ({"power": {"state": "off", "drives": OFF6}}, NONE, "unknown_power"),
+    ({}, NONE, "unknown_power"),
+]
+
+
+@pytest.mark.parametrize(("inf", "label", "code"), UNKNOWN)
+@pytest.mark.parametrize("power", [None, {}, {"safe": ["off"]}, {"release_holds_pose": False}, {"release_holds_pose": "true"}, {"release_holds_pose": 1}])
+def test_a_machine_not_declared_to_hold_its_pose_is_not_restarted_while_its_state_is_unknown(power, inf, label, code):
+    """hw-console#25: only a literal true in the table says that a released machine stays where it is; an arm falls."""
+    ops = FALLS if power is None else FALLS | {"power": power}
+    ok, got, msg = verdict(inf, "real", None, label, ops)
+    assert (ok, got) == (False, code) and "power.release_holds_pose" in msg and "--force-human" in msg
+    assert verdict(inf, "real", "the arm rests on its stand", label, ops)[:2] == (True, f"forced:{code}")
+
+
+@pytest.mark.parametrize(
+    ("svc", "inf", "label", "ok", "code"),
+    [
+        ("sim", None, None, True, "ok"),
+        ("real", None, NONE, True, "no_owner"),  # nothing drives it: a start releases nothing
+        ("real", info("off", OFF6), NONE, True, "ok"),  # already released
+        ("real", info("on", ON6), NONE, False, "drives_on"),
+        ("cam", None, (PID, 1), True, "ok"),  # another service's own rule
+    ],
+)
+def test_a_machine_that_may_fall_is_judged_as_any_other_when_its_state_is_known(svc, inf, label, ok, code):
+    assert verdict(inf, svc, None, label, FALLS, {"cam": _cam})[:2] == (ok, code)
 
 
 def claimed(idle, ttl=120.0, who="bench", state="off", drives=OFF6):  # drives off, but a client drove it `idle` s ago (#14)
@@ -184,6 +220,11 @@ def test_hwc_ops_gate_is_the_cli(tmp_path, monkeypatch, capsys):
     assert hwc_main(["ops", "--file", str(f), "gate", "real"]) == 2 and '"drives_on"' in capsys.readouterr().out
     assert hwc_main(["ops", "--file", str(f), "gate", "real", "--force-human", "at the bench"]) == 0
     assert hwc_main(["ops", "--file", str(f), "gate", "cam"]) == 2  # no built-in rule for it
+    monkeypatch.setattr(gate, "fetch", lambda url, timeout=3.0: None)
+    monkeypatch.setattr(gate, "label_state", lambda label: (PID, 7))
+    assert hwc_main(["ops", "--file", str(f), "gate", "real"]) == 2 and '"owner_unreachable"' in capsys.readouterr().out  # not declared: it may fall
+    f.write_text(json.dumps(json.loads(f.read_text()) | {"power": {"release_holds_pose": True}}))
+    assert hwc_main(["ops", "--file", str(f), "gate", "real"]) == 0
 
 
 def test_extra_rules_add_rules_and_never_replace_a_built_in_one():

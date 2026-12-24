@@ -18,6 +18,7 @@ from hwc.serve.app import HUB, Config, make_app, run_app
 from hwc.serve.gate import Gate
 from hwc.serve.inbox import CAP, Inbox, refusal
 from hwc.serve.lease import LEASE, Lease
+from hwc.serve.policy import hwc_policy
 from tests.toy_session import ToySession
 
 
@@ -130,6 +131,9 @@ def test_one_page_drives_the_other_may_stop(biped):
             await b.send_json({"type": "targets", "q": [0, 0, 0, 0]})
             no = await msg(b, ofType("refused"))
             assert no["re"] == "targets" and "#1" in no["message"]  # whose it is
+            await b.send_json({"type": "power", "action": "release"})  # a machine may fall when released: the holder's (hw-console#25)
+            no = await msg(b, ofType("refused"))
+            assert no["re"] == "power" and "#1" in no["message"] and toy(app).power == "on"
             await b.send_json({"type": "power", "action": "stop"})  # every page's
             await msg(b, lambda m: m["type"] == "frame")
             assert toy(app).power == "stopped"
@@ -233,7 +237,7 @@ def test_a_stop_jumps_the_queue_and_a_targets_flood_coalesces():
 
 def test_lease_free_commands_and_a_silent_holder():
     now = [0.0]
-    lease = Lease(clock=lambda: now[0])
+    lease = Lease(hwc_policy(release_holds_pose=True), clock=lambda: now[0])
     go = {"type": "mode", "mode": "walk"}
     assert lease.refuses(1, go) is None
     lease.take(1, go)

@@ -1,10 +1,10 @@
 """Which commands a serve layer treats specially: a plain table, one per consumer.
 
 The queue (hwc.serve.inbox) and the lease (hwc.serve.lease) never look inside a command; they ask this table about its
-`(type, action)`. A consumer with its own command vocabulary passes its own `Policy`; HWC is the hwc/1 one
-(`mode`, `power`, `pause`, `timescale`, `targets`, `reset`, `scene`).
+`(type, action)`. A consumer with its own command vocabulary passes its own `Policy`; hwc_policy() is the hwc/1 one
+(`mode`, `power`, `pause`, `timescale`, `targets`, `reset`, `scene`), HWC its default: a machine that may fall when released.
 
-- urgent: `(type, action)` pairs that go around the queue (Stop, Release) and make what drove the machine before them moot;
+- urgent: `(type, action)` pairs that go around the queue (Stop) and make what drove the machine before them moot;
 - coalesced: types of which a page's earlier waiting one is replaced by its latest (a slider's targets);
 - drives: types that act on the machine, dropped when an urgent one came after them;
 - free: pairs every page may send, whoever holds the lease (stops, and what only answers its own page);
@@ -33,12 +33,19 @@ class Policy:
         return kind, act if kind in self.with_action else None
 
 
-_STOPS = frozenset({("power", "stop"), ("power", "release")})
-HWC = Policy(
-    urgent=_STOPS,
-    coalesced=frozenset({"targets"}),
-    drives=frozenset({"mode", "targets", "power", "reset", "scene"}),
-    free=_STOPS,
-    pausing=frozenset({("pause", None)}),
-    with_action=frozenset({"power"}),
-)
+def hwc_policy(release_holds_pose: bool = False) -> Policy:
+    """The hwc/1 table. `release_holds_pose`: the machine stays where it is once its motors are released (its ops table's fact,
+    hwc.ops.config.release_holds_pose(ops)): a Release is then a stop as Stop is, every page's and around the queue. Else it drives the
+    machine, which may fall: it needs the lease and waits its turn, behind the move to a supported pose sent before it."""
+    stops = frozenset({("power", "stop"), *([("power", "release")] if release_holds_pose else [])})
+    return Policy(
+        urgent=stops,
+        coalesced=frozenset({"targets"}),
+        drives=frozenset({"mode", "targets", "power", "reset", "scene"}),
+        free=stops,
+        pausing=frozenset({("pause", None)}),
+        with_action=frozenset({"power"}),
+    )
+
+
+HWC = hwc_policy()
