@@ -1,5 +1,6 @@
 """The live machine's threads ahead of batch work (macOS): the session thread and the server's loop ask for the
-user-interactive QoS class, scheduling priority 47 against 31 for an ordinary process. A computer that also runs
+user-interactive QoS class. In a process without a UI that is scheduling priority 37 against 31 for an ordinary process, the same
+as user-initiated (base priorities read with thread_info: M3 Air, macOS 26). A computer that also runs
 a user's suites and studies next to the live twin otherwise starves it (at load 180 on 8 cores a twin fell from 1.6x to
 0.85x real time). A no-op elsewhere, or where the call is refused."""
 

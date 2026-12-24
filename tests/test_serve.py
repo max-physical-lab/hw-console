@@ -14,6 +14,7 @@ from aiohttp.test_utils import TestClient, TestServer
 from yarl import URL
 
 from hwc import serve
+from hwc.serve import qos
 
 
 def _get(prefix: str, *paths: str) -> list[tuple[int, str | None, bytes]]:
@@ -79,3 +80,9 @@ def test_importing_qos_does_not_import_aiohttp():
     """A spawned worker imports hwc.serve.qos: the package must not drag aiohttp (~250 ms, ~25 MB) in with it."""
     code = "import sys, hwc.serve.qos, hwc.serve; assert 'aiohttp' not in sys.modules, 'aiohttp imported'; assert hwc.serve.WEB.is_dir()"
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_qos_states_the_priority_that_was_measured():
+    """The module's words are what a design leans on: the class is 6 levels above batch work in a process without a UI, not 16 (hw-console#21)."""
+    doc = " ".join((qos.__doc__ or "").split())
+    assert "priority 37 against 31 for an ordinary process" in doc and "47" not in doc
