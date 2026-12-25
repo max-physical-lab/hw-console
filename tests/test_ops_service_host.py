@@ -11,6 +11,8 @@ import subprocess
 import time
 from pathlib import Path
 
+import pytest
+
 from hwc import ops
 
 IP = "100.64.0.9"
@@ -33,10 +35,10 @@ TABLE = {
 }
 
 
-def service(tmp: Path) -> subprocess.Popen[str]:
+def service(tmp: Path, sample: str = "") -> subprocess.Popen[str]:
     """The wrapper on a toy project. `<tmp>/ip` there: the machine has the address. `<tmp>/up` there: the service answers."""
     for d in ("deploy/hooks", "state/env", "bin"):
-        (tmp / d).mkdir(parents=True)
+        (tmp / d).mkdir(parents=True, exist_ok=True)
     (tmp / "deploy/ops.json").write_text(json.dumps(TABLE))
     (tmp / "deploy/hooks/launch.sh").write_text("module=toy\nset --\n")
     (tmp / "state/env/sim.env").write_text(
@@ -47,6 +49,8 @@ def service(tmp: Path) -> subprocess.Popen[str]:
         "ifconfig": f"[ ! -e {tmp}/ip ] || echo 'inet {IP} netmask 0xffffffff'",
         "curl": f"[ -e {tmp}/ip ] && [ -e {tmp}/up ]",
         "gh": "exit 1",
+        # sample(1): $4 is the file of `sample <pid> 1 -file <file>`
+        "sample": sample or 'echo "stacks of $1" > "$4"',
     }
     for name, body in bodies.items():
         f = tmp / "bin" / name
@@ -103,3 +107,29 @@ def test_a_service_runs_on_while_its_address_is_gone_and_is_judged_again_once_it
         if p.poll() is None:
             p.send_signal(signal.SIGTERM)
             p.wait(timeout=20)
+
+
+@pytest.mark.parametrize("sample", ["", "exec sleep 60", "exit 1"], ids=["taken", "hangs", "fails"])
+def test_a_silent_service_is_pictured_and_stopped_whatever_the_picture_does(tmp_path, sample):
+    logs = tmp_path / "state/logs"
+    logs.mkdir(parents=True)
+    for i in range(6):
+        (logs / f"sim-silent-old{i}.txt").write_text("old\n")
+        os.utime(logs / f"sim-silent-old{i}.txt", (1000 + i, 1000 + i))
+    p = service(tmp_path, sample)
+    try:
+        time.sleep(4)  # (it has answered: the probe is armed)
+        (tmp_path / "up").unlink()
+        assert p.wait(timeout=30) == 70
+    finally:
+        if p.poll() is None:
+            p.send_signal(signal.SIGTERM)
+            p.wait(timeout=20)
+    run = (tmp_path / "state/crashes/sim.run").read_text()
+    assert "probe_missed=2" in run
+    report = next((tmp_path / "state/crashes").glob("report-*.md")).read_text()
+    assert "did not answer its probe for # s: stopped by the wrapper" in report
+    if not sample:
+        shot = Path(run.split("picture=")[1].split()[0])
+        assert shot.read_text().startswith("stacks of ") and shot.name in report
+        assert len(list(logs.glob("sim-silent-*.txt"))) == 5

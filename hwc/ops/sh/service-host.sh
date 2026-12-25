@@ -12,8 +12,9 @@
 #   4. run as a child (not exec: the crash reporter runs after it; <state>/crashes/<service>.run tells it this instance's start, where its
 #      lines begin in the error log and its pids). launchd's TERM/INT/HUP are passed on to it (the server stops its devices and closes), and a
 #      stop this way is no crash; a child still running STOP_GRACE_S (30 s) later is killed (KILL), as is one that stops answering its probe
-#      (the liveness probe below: status 70, a crash). What runs is the project's deploy/hooks/launch.sh, sourced with $svc, $ip, $port and
-#      $state set: it sets `module` (run as `uv run --frozen python -m $module`) and the arguments with `set --`.
+#      (the liveness probe below: status 70, a crash; before the TERM, where `sample` exists, one picture of its stacks goes to
+#      <state>/logs/<service>-silent-<utc>.txt, the newest 5 kept, and <svc>.run names it). What runs is the project's
+#      deploy/hooks/launch.sh, sourced with $svc, $ip, $port and $state set: it sets `module` (run as `uv run --frozen python -m $module`) and the arguments with `set --`.
 #      Exit status: 128+N with N a stop signal (1, 2, 15) = a stop, logged by crashreport.sh, never filed; any other non-zero status without a
 #      stop from launchd is a crash (a crash signal such as 134 or 139 included): crashreport.sh counts it and reports it to GitHub (crash /
 #      severity:high); 137 (KILLed after the stop grace) and 70 (stopped by the liveness probe) are crashes too. The status itself is passed
@@ -91,6 +92,18 @@ venv_for_service "$deploys" || { echo "no uv.lock in $(pwd -P): no shared enviro
 uv run --frozen python -m "$module" "$@" &
 child=$!
 echo "pid=$child" >> "$run"
+# picture: what the silent process is waiting for, while it still is. sample(1) gets PICTURE_S s and is then KILLed: it never holds up the stop
+picture() {
+  command -v sample >/dev/null 2>&1 || return 0
+  shot="$logs/$svc-silent-$(date -u +%Y%m%dT%H%M%SZ).txt"
+  sample "${py:-$child}" 1 -file "$shot" >/dev/null 2>&1 &
+  sp=$! left=$PICTURE_S
+  while kill -0 "$sp" 2>/dev/null && [ "$left" -gt 0 ]; do sleep 1; left=$((left - 1)); done
+  kill -KILL "$sp" 2>/dev/null
+  [ ! -s "$shot" ] || echo "picture=$shot" >> "$run"
+  ls -t "$logs/$svc"-silent-*.txt 2>/dev/null | tail -n +6 | while IFS= read -r old; do rm -f "$old"; done
+}
+PICTURE_S=5
 # the liveness probe: once the service has answered its probe (ops.json `probe`, as deploy.sh polls it), `most` misses in a row (every $every s)
 # stop it the same way, and the wrapper's status is 70 (EX_SOFTWARE): a crash, filed (a hub stopped answering at 100% CPU for 9 min unseen;
 # TERM did not stop it, launchd killed only this wrapper and the next server died on bind). A miss while the machine does not have the address says
@@ -114,6 +127,7 @@ while kill -0 "$child" 2>/dev/null; do
     echo "service-host: $svc has not answered $probe for $((fails * every)) s: stopping it (TERM, KILL after ${grace} s)" >&2
     wedged=1
     echo "probe_missed=$((fails * every))" >> "$run"
+    picture
     end_child
   fi
 done

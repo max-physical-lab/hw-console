@@ -6,7 +6,8 @@
 # opened it (<state>/crashes/issues.tsv: "<svc> <signature> <number>"), not a GitHub search: the search answers nothing for a flagged
 # organisation, and five issues came from one crash loop (#527-#531). A recorded issue that is closed takes a new one. Labels crash and
 # severity:high. The report: the fatal line (the service's log line whose event is "fatal"), the signature's basis with its numbers taken
-# out, for a stop by the liveness probe (<svc>.run: probe_missed) the run's last ERROR line with its age, the last 50 lines of the service's error log, the checkout's sha, the machine and the count.
+# out, the last 50 lines of the service's error log, the checkout's sha, the machine and the count; for a stop by the liveness probe
+# (<svc>.run: probe_missed) also the path of the picture and the run's last ERROR line with its age.
 # Only the crashed instance's own lines count (<state>/crashes/<svc>.run, written by service-host.sh); a KILL is attributed
 # to its sender (the wrapper's KILL, or jetsam from a JetsamEvent report in CRASH_DIAG_DIR naming one of the instance's pids).
 # No gh on PATH, or GitHub not answering: the report is written to <state>/crashes/report-<utc>-<svc>.md and this says so on stderr.
@@ -66,7 +67,7 @@ else  # (shorter than at the start: cut during the run, so what it holds is this
   scope="the whole log (cut during this run: shorter than at its start)"
 fi
 
-missed=$(field probe_missed | tail -n 1)
+missed=$(field probe_missed | tail -n 1) picture=$(sed -n 's/^picture=//p' "$runf" 2>/dev/null | tail -n 1)
 
 # A KILL (status 137) is never the process's own end, so the basis is who sent it: the wrapper (its stop grace ran out) or the kernel's
 # memory killer (a JetsamEvent report written during this run names one of its pids with a reason; macOS kills with SIGKILL). No record
@@ -131,6 +132,7 @@ report="$dir/report-$utc-$svc.md"
   printf -- '- host sha: `%s`, checkout `%s`\n- time: %s\n\n' "$sha" "$root" "$utc"
   [ "$signame" != KILL ] || printf 'Killed by signal KILL: %s%s.\n\n' "${killer:-no record names the sender}" "${detail:+ ($detail)}"
   if [ -n "$missed" ]; then
+    printf 'Picture of the silent process: `%s`\n\n' "${picture:-none taken}"
     age=$(printf '%s\n' "$error" | jq -r --argjson now "$now" '$now - (.ts | sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z") | fromdate) | floor' 2>/dev/null)
     printf 'Last ERROR line of this run (%s):\n```\n%s\n```\n\n' "${age:+$age s before this report}" "${error:-(none)}"
   fi
