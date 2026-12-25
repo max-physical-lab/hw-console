@@ -10,6 +10,7 @@
 # Linux locking: the file is opened and flock'ed on fd 9, and the lock is kept only while the path still names that inode. A holder that
 # removes the file (no -k) frees the old inode; a waiter that got that inode's lock sees the path gone or replaced and retries on the new
 # one, so two holders never overlap (flock locks belong to an inode, so a waiter on a removed one would otherwise run beside a newcomer).
+# When only the holder is killed: on Linux the command has inherited fd 9 and keeps the lock until it ends too; on Darwin lockf(1) lets go at once.
 # The one lock primitive: callers never spell flock or lockf themselves. PLAT_OS=linux (HWC_PLAT_OS, or <PREFIX>_PLAT_OS) forces the Linux
 # branch (tests); the prefix comes from the ops table (ops-lib.sh, beside this file), so a project's wrapper names HWC_OPS_FILE first.
 . "$(dirname "$0")/ops-lib.sh"

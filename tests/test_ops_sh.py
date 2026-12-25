@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import subprocess
 import time
 from pathlib import Path
@@ -93,7 +94,8 @@ def test_lockf_runs_the_command_and_a_held_lock_is_75(tmp_path):
     lock = tmp_path / "l.lock"
     assert lockf(tmp_path, str(lock), "true").returncode == 0
     assert lockf(tmp_path, str(lock), "sh", "-c", "exit 3").returncode == 3  # the command's status
-    holder = subprocess.Popen(["sh", str(SH / "lockf.sh"), "-k", str(lock), "sleep", "30"], env={**os.environ, "HWC_OPS_SH": str(SH)})
+    holder = subprocess.Popen(["sh", str(SH / "lockf.sh"), "-k", str(lock), "sleep", "30"], env={**os.environ, "HWC_OPS_SH": str(SH)},
+                              start_new_session=True)
     try:
         deadline = time.monotonic() + 10
         while True:  # the holder has the lock once a second taker is refused
@@ -103,9 +105,9 @@ def test_lockf_runs_the_command_and_a_held_lock_is_75(tmp_path):
             time.sleep(0.05)
         assert r.returncode == 75
     finally:
-        holder.kill()
+        os.killpg(holder.pid, signal.SIGKILL)  # the command too: on Linux it holds the lock as well
         holder.wait()
-    assert lockf(tmp_path, "-t", "0", str(lock), "true").returncode == 0  # released
+    assert lockf(tmp_path, "-t", "10", str(lock), "true").returncode == 0  # released
 
 
 def git(cwd: Path, *a: str) -> str:
