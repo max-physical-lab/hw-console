@@ -134,7 +134,7 @@ report="$dir/report-$utc-$svc.md"
   if [ -n "$missed" ]; then
     printf 'Picture of the silent process: `%s`\n\n' "${picture:-none taken}"
     age=$(printf '%s\n' "$error" | jq -r --argjson now "$now" '$now - (.ts | sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z") | fromdate) | floor' 2>/dev/null)
-    printf 'Last ERROR line of this run (%s):\n```\n%s\n```\n\n' "${age:+$age s before this report}" "${error:-(none)}"
+    printf 'Last ERROR line of this run%s:\n```\n%s\n```\n\n' "${age:+ ($age s before this report)}" "${error:-(none)}"
   fi
   printf 'Fatal line of this run:\n```\n%s\n```\n\n' "${fatal:-(none: this run logged no fatal line)}"
   [ -e "$errlog" ] || printf 'The error log does not exist: this service wrote nothing to it (its stderr went elsewhere: check its loop).\n\n'

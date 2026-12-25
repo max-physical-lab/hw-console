@@ -129,6 +129,7 @@ def test_a_silent_service_is_pictured_and_stopped_whatever_the_picture_does(tmp_
     assert "probe_missed=2" in run
     report = next((tmp_path / "state/crashes").glob("report-*.md")).read_text()
     assert "did not answer its probe for # s: stopped by the wrapper" in report
+    assert "Last ERROR line of this run:\n```\n(none)\n" in report
     if not sample:
         shot = Path(run.split("picture=")[1].split()[0])
         assert shot.read_text().startswith("stacks of ") and shot.name in report
