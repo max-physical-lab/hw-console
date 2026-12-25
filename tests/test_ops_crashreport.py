@@ -3,6 +3,7 @@
 loop). A fake `gh` on PATH records every call; no test touches GitHub."""
 
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -165,3 +166,16 @@ def test_offline_writes_the_report_and_files_nothing(world):
     assert calls(world) == ["gh repo view fake/crash-repo --json name"], calls(world)
     assert len(list((world["state"] / "crashes").glob("report-*.md"))) == 1
     assert record(world) == []  # nothing was filed, so nothing is recorded as filed
+
+
+def test_a_probe_stop_is_reported_as_one_not_as_an_old_error_line(world):
+    """One signature whatever the silence lasted; the old ERROR line stays in the body with its age."""
+    error = '{"ts": "2026-12-11T07:24:00.000+00:00", "level": "ERROR", "msg": "zerocheck failed"}'
+    (world["state"] / "crashes").mkdir()
+    for missed in (60, 70):
+        (world["state"] / "crashes" / "camd.run").write_text(f"start=1\nfrom=0\nprobe_missed={missed}\n")
+        assert crash(world, 70, error).returncode == 0
+    assert len({ln.split()[1] for ln in (world["state"] / "crashes" / "camd.crashes").read_text().splitlines()}) == 1
+    assert "--title crash: camd: camd did not answer its probe for 60 s: stopped by the wrapper " in "\n".join(calls(world))
+    text = next((world["state"] / "crashes").glob("report-*.md")).read_text()
+    assert re.search(r"Last ERROR line of this run \(\d+ s before this report\):\n```\n.*zerocheck failed", text)

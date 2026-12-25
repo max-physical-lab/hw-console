@@ -113,6 +113,7 @@ while kill -0 "$child" 2>/dev/null; do
   elif [ -n "$answered" ] && fails=$((fails + 1)) && [ "$fails" -ge "$most" ]; then
     echo "service-host: $svc has not answered $probe for $((fails * every)) s: stopping it (TERM, KILL after ${grace} s)" >&2
     wedged=1
+    echo "probe_missed=$((fails * every))" >> "$run"
     end_child
   fi
 done
