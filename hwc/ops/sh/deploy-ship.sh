@@ -4,7 +4,7 @@
 #                              $SHIP_REPO the checkout) adds what git does not hold and verifies it; COMMIT, the shell tools (.hwc-ops) and
 #                              release.sha256 go with it over ssh; the host checks it and names it <deploys>/<slug>-<sha12>
 #   <service> <sha|main>       the release's own deploy.sh switches on the host (a lost connection does not stop it); a live one is tagged here
-#   status                     the host's answer, against HEAD here
+#   status                     the host's answer, against HEAD here: this checkout's tools and hooks are sent to a temporary directory and removed
 hname=$(jq -r '[.hosts // {} | to_entries[] | select(.value.role == "primary") | .key][0] // empty' "$hwc_ops")
 [ -z "$svc" ] || hname=$(ops_svc "$svc" host)
 target=$(jq -r --arg h "$hname" '.hosts[$h].ssh // empty' "$hwc_ops")
@@ -18,11 +18,14 @@ release_deploy() {  # release_deploy <release dir> <arguments…>: that release'
   printf '%s' "$_cmd"
 }
 
-if [ -n "$status" ]; then
-  s=$(ops_services | cut -d'|' -f1); l=$(ops_svc "$s" link)
-  head12=$(git -C "$repo" rev-parse --short=12 HEAD)
-  cur=$deploys/${l:-$s}
-  remote "[ -r $(q "$cur/.hwc-ops/deploy.sh") ] || { echo 'deploy: nothing deployed by this tool yet'; exit 1; }; $(release_deploy "$cur" status "$head12")"
+if [ -n "$status" ]; then  # this checkout's tools and hooks read whatever runs there, whichever tool installed it; nothing is left behind
+  head=$(git -C "$repo" rev-parse HEAD)
+  tree=$(mktemp -d "${TMPDIR:-/tmp}/$slug-status.XXXXXX") || exit 1
+  trap 'rm -rf -- "${tree:?}"' EXIT
+  git -C "$repo" archive -o "$tree/commit.tar" "$head" -- deploy && mkdir "$tree/tools" && tar -xf "$tree/commit.tar" -C "$tree/tools" &&
+    cp -R "$here" "$tree/tools/.hwc-ops" || { say "cannot pack the status tools"; exit 1; }
+  there="HWC_SHIPPED=1 HWC_PLAT_MACHINE=$(q "$hname") HWC_OPS_FILE=\"\$d/deploy/ops.json\" sh \"\$d/.hwc-ops/deploy.sh\" status $(printf '%s' "$head" | cut -c1-12)"
+  COPYFILE_DISABLE=1 tar --no-xattrs -C "$tree/tools" -cf - . | remote "d=\$(mktemp -d) || exit 1; trap 'rm -rf -- \"\${d:?}\"' EXIT; tar -xf - -C \"\$d\" && $there"
   exit $?
 fi
 
@@ -36,7 +39,7 @@ if [ "$prepare" = 1 ]; then
   paths=$(tget '(.deploy.ship.paths // []) | join(" ")')
   pack=$(tget .deploy.ship.pack_cmd)
   mkdir "$tree/release" || exit 1
-  git -C "$repo" archive "$sha" -- $paths | tar -xf - -C "$tree/release" || { say "git archive failed"; exit 1; }
+  git -C "$repo" archive -o "$tree/commit.tar" "$sha" -- $paths && tar -xf "$tree/commit.tar" -C "$tree/release" || { say "git archive failed"; exit 1; }
   if [ -n "$pack" ] && ! (cd "$tree/release" && SHIP_REPO=$repo eval "$pack"); then
     say "the pack step refused: $pack"
     exit 4
@@ -45,7 +48,7 @@ if [ "$prepare" = 1 ]; then
   cp -R "$here" "$tree/release/.hwc-ops" || exit 1
   (cd "$tree/release" && find . -type f ! -name release.sha256 | LC_ALL=C sort | while IFS= read -r f; do plat_sha256 "$f"; done > release.sha256) || exit 1
   incoming=$deploys/.incoming-$sha12-$$
-  COPYFILE_DISABLE=1 tar -C "$tree/release" -cf - . |
+  COPYFILE_DISABLE=1 tar --no-xattrs -C "$tree/release" -cf - . |
     remote "mkdir -p $(q "$incoming") && tar -xf - -C $(q "$incoming") && HWC_INCOMING=$(q "$incoming") $(release_deploy "$incoming" --prepare-only "$sha12")"
   exit $?
 fi

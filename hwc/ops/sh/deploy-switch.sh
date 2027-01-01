@@ -48,6 +48,7 @@ notready() {  # notready <what is missing>: exit 3, logged, with the line that m
 [ -d "$staging" ] || notready "no worktree $staging"
 if [ -n "$shipped" ]; then  # a shipped release is its files and their checksums: no repository and no environment
   (cd "$staging" && plat_sha256 -c --status release.sha256) || { say "$staging was altered: its files do not match release.sha256"; exit 7; }
+  marker=  # its assets were packed and are covered by the checksums
   gate "$staging"
 else
   venv=$(venv_dir "$staging" "$deploys") || notready "no uv.lock in $staging"

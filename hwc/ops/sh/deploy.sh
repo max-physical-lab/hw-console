@@ -55,11 +55,12 @@ state=$(ops_state)
 shipped=$(hwc_env SHIPPED)  # set on the target of a shipped release (deploy-ship.sh)
 ship=  # this machine packs and sends: nothing runs or is locked here
 [ -n "$shipped" ] || ship=$(jq -r '.deploy.ship // empty' "$hwc_ops")
-[ -n "$ship" ] || mkdir -p "$state/run" "$state/logs"
+reads=; [ "${1:-}" != status ] || reads=1  # status writes nothing and takes no lock
+[ -n "$ship$reads" ] || mkdir -p "$state/run" "$state/logs"
 [ -z "$shipped" ] || trap '' HUP PIPE  # the connection that started it may go: the switch still finishes, or is undone
 prepare=0 lk=deploy
 if [ "${1:-}" = --prepare-only ]; then prepare=1 lk=prepare; shift; fi
-if [ -z "$ship${HWC_DEPLOY_LOCKED:-}" ]; then  # one at a time (-t 0: a second one says so at once instead of queueing)
+if [ -z "$ship$reads${HWC_DEPLOY_LOCKED:-}" ]; then  # one at a time (-t 0: a second one says so at once instead of queueing)
   HWC_DEPLOY_LOCKED=1 exec $(plat_lockf_cmd "$here") -k -t 0 "$state/run/$lk.lock" sh "$0" $( [ "$prepare" = 1 ] && echo --prepare-only ) "$@"
 fi
 services=$(ops_services)

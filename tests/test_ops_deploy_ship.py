@@ -25,7 +25,7 @@ case $verb in
 esac
 """
 # healthy when the unit runs the expected commit (a release carrying BROKEN starts its units on none)
-PROBE = """got=$(cut -c1-12 "$BENCH/units/api.service" 2>/dev/null) && [ "$got" = "$1" ] && echo "{\\"sha\\": \\"$1\\"}"
+PROBE = """got=$(cut -c1-12 "$BENCH/units/api.service" 2>/dev/null) && { [ -z "$1" ] || [ "$got" = "$1" ]; } && echo "{\\"sha\\": \\"$got\\"}"
 """
 GATE = """[ ! -e "$BENCH/powered" ] || { echo '{"ok": false, "code": "powered"}'; exit 2; }
 """
@@ -48,6 +48,7 @@ class Bench:
                        "probe_cmd": "sh deploy/probe.sh", "files_cmd": "sh deploy/files.sh", "reboot": ["boot/"]},
         }  # fmt: skip
         self.write("deploy/ops.json", json.dumps(table))
+        self.write("src/app", "app\n")
         self.write("deploy/gate.sh", GATE)
         self.write("deploy/probe.sh", PROBE)
         self.write("deploy/pack.sh", "echo packed > packed\n")
@@ -103,7 +104,8 @@ def test_a_first_deploy_switches_installs_and_a_second_restarts_nothing(bench):
     assert bench.linked() == f"toy-{sha}" and (bench.deploy / "current/packed").exists()
     assert bench.installed() == {f"etc/systemd/system/{API}": "[Install]\nv1\n"}
     assert f"enable {API}" in (bench.tmp / "calls").read_text() and "tagged deploy/" in r.stdout
-    assert bench.run("status").returncode == 0
+    seen = bench.run("status")
+    assert seen.returncode == 0 and sha in seen.stdout, seen.stdout + seen.stderr
     again = bench.run("robot", sha)
     assert "nothing restarted" in again.stdout and "stop" not in (bench.tmp / "calls").read_text()
 
