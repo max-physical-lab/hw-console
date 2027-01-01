@@ -54,6 +54,8 @@ test('a refusal says its words in the status line (role=alert) and a lock does n
   const b = bar();
   const lockLine = find(appended[0], (n) => cls(n, 'status') && n.getAttribute('role') === 'status');
   const sayLine = find(appended[0], (n) => cls(n, 'status') && n.getAttribute('role') === 'alert');
+  assert.equal(lockLine.textContent, 'waiting for the machine', 'no ready before the machine has answered');
+  b.lock(null);
   assert.equal(lockLine.textContent, 'ready');
   assert.equal(sayLine.hasAttribute('hidden'), false, 'both live nodes are in the tree at load (no hidden attribute)');
   assert.equal(sayLine.classList.contains('collapsed'), true, 'no refusal is said yet: the say line is collapsed, not hidden');
