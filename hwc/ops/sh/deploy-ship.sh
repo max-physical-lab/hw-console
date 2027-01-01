@@ -1,6 +1,6 @@
 # hwc ops deploy when the table has `deploy.ship` (sourced by deploy.sh on the machine that has the repository; not run): the services' host
 # builds and fetches nothing. The same three commands, run from any machine that reaches that host by ssh:
-#   --prepare-only <sha|main>  the commit (origin/main or behind it) is packed: `git archive` of ship.paths, then ship.pack_cmd (run in that tree,
+#   --prepare-only <sha|main>  the commit (one a pushed branch holds) is packed: `git archive` of ship.paths, then ship.pack_cmd (run in that tree,
 #                              $SHIP_REPO the checkout) adds what git does not hold and verifies it; COMMIT, the shell tools (.hwc-ops) and
 #                              release.sha256 go with it over ssh; the host checks it and names it <deploys>/<slug>-<sha12>
 #   <service> <sha|main>       the release's own deploy.sh switches on the host (a lost connection does not stop it); a live one is tagged here
@@ -31,7 +31,7 @@ fi
 
 fetch_resolve
 if [ "$prepare" = 1 ]; then
-  git -C "$repo" merge-base --is-ancestor "$sha" origin/main || { say "refused: $sha12 is not on origin/main"; exit 2; }
+  [ -n "$(git -C "$repo" branch -r --contains "$sha")" ] || { say "refused: $sha12 is on no pushed branch"; exit 2; }
   tree=$(mktemp -d "${TMPDIR:-/tmp}/$slug-ship.XXXXXX") || exit 1
   trap 'rm -rf -- "${tree:?}"' EXIT
   git -C "$repo" show "$sha:deploy/ops.json" > "$tree/.table" || { say "$sha12 has no deploy/ops.json: this tool cannot ship it"; exit 64; }
