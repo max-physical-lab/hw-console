@@ -99,3 +99,9 @@ def test_a_device_check_that_raises_does_not_keep_a_stop_from_the_machine(tmp_pa
     assert admission.admit_common(toy, {"type": "power", "action": "stop"}, A, "real", broken) is None
     with pytest.raises(RuntimeError):
         admission.admit_common(toy, dict(MOVE), A, "real", broken)
+
+
+def test_a_hold_without_why_is_a_refusal(tmp_path):
+    toy = Toy(tmp_path)
+    toy.page(A, hold="h1")
+    assert toy.send({"type": "hold"}) is False and "why" in toy.said[-1]["message"]

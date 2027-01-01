@@ -148,6 +148,8 @@ def admit_hold(live, msg: dict, page) -> str | None:
     lease, action, hid = live.lease, msg.get("action"), names_hold(live, page)
     if not hid:
         return f"hold: this connection names no hold (it connects with ?hold=<id>: {live.lease.holds.words.connects})"
+    if action is None and not (isinstance(msg.get("why"), str) and msg["why"]):
+        return "hold: say what the bench is for (why)"
     ttl = float(msg.get("ttl_s") or TTL_S)
     try:
         path, data = live.lease.holds.record_path(), None
