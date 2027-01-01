@@ -9,6 +9,7 @@ import pytest
 from hwc.serve.control import admission, bench, machine, reads
 from hwc.serve.control.holdrecord import FILE
 from hwc.serve.control.lease import LEASE
+from hwc.serve.control.stops import StopAdmission
 from hwc.serve.inbox import CAP, Inbox
 from hwc.serve.refused import Refused
 from tests.control_box import A, B, Toy
@@ -118,3 +119,23 @@ def test_reads_past_the_bound_are_refused_not_queued(tmp_path):
         assert [m["type"] for m in toy.said] == ["refused"]
     finally:
         gate.set()
+
+
+def test_a_stop_sent_while_one_runs_runs_again_and_both_pages_are_answered(tmp_path):
+    threads, ran, answered = [], [], []
+    stop = {"type": "power", "action": "stop"}
+
+    def run(msg):
+        ran.append(msg)
+        if len(ran) == 1:  # a second Stop, and a third that joins it, while the first runs
+            for page in (B, 3):
+                toy.stops.admit(page, "stop", True, stop, toy.policy.drives)
+                toy.stops.submit_stop("stop", page, stop)
+        return None
+
+    toy = Toy(tmp_path)
+    toy.stops = StopAdmission(run, lambda *a: None, threads.append, complete=lambda p, m: answered.append(p))
+    toy.stops.admit(1, "stop", True, stop, toy.policy.drives)
+    toy.stops.submit_stop("stop", A, stop)
+    threads[0]()
+    assert len(ran) == 2 and answered == [A, B, 3] and not toy.stops.pending()
