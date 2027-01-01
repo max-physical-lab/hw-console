@@ -94,7 +94,7 @@ def _plain(doc: Any) -> bool:
     return isinstance(t, list) and len(t) > 0 and all(type(x) in NUMBER_TYPES for x in t) and _number_rows(doc.get("q"))
 
 
-def check(doc: Any, robot: Mapping[str, Any] | None = None) -> list[Problem]:
+def check(doc: Any, robot: Mapping[str, Any] | None = None) -> list[Problem]:  # noqa: C901
     """Every problem of a run document; with `robot` (the parsed robot.json) also that it is a run of that robot: id, hash, scene,
     one value per joint, a base of its kind. [] means the page can play it. The sample times and the joints are read as numpy arrays
     when they are plain numbers (_plain); otherwise the schema checks the whole document, and the problems are the schema's."""

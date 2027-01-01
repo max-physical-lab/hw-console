@@ -25,7 +25,7 @@ def run(checks: Iterable[Check], facts: Facts | None = None) -> dict[str, Any]:
     for check in checks:
         try:
             problems += check(seen)
-        except Exception as e:  # noqa: BLE001 a check that crashes is the answer, not an escape
+        except Exception as e:  # a check that crashes is the answer, not an escape
             problems.append(f"{getattr(check, '__name__', 'a check')} does not run: {type(e).__name__}: {e}")
     return {"ok": not problems, "problems": problems, "facts": seen}
 
@@ -36,7 +36,7 @@ def imports(module: str) -> Check:
     def check(facts: Facts) -> list[str]:
         try:
             importlib.import_module(module)
-        except Exception as e:  # noqa: BLE001 any import failure is the answer
+        except Exception as e:  # any import failure is the answer
             return [f"{module} does not import: {type(e).__name__}: {e}"]
         return []
 

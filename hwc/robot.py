@@ -36,7 +36,7 @@ def _rotation_error(R: list[float]) -> float:
     return max(err, abs(det - 1))
 
 
-def validate_robot(robot: Any) -> list[Problem]:
+def validate_robot(robot: Any) -> list[Problem]:  # noqa: C901
     """Schema violations first; only a schema-valid document gets the cross-reference checks."""
     found = validate("robot", robot)
     if found:

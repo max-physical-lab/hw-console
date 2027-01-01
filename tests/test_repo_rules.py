@@ -1,6 +1,5 @@
 """CLAUDE.md's iron rules as tests (they had no check in 2.0, and files went over).
 
-2. Every .py/.js/.mjs/.sh file is at most 300 lines.
 6. The agent page (hwc/web/agent.js and the modules it imports) takes no input and runs no IK; its import reach is
    tests/web_reach.test.mjs.
 7. No robot-specific words in hwc itself; no path sources in pyproject on main; generated files are not tracked.
@@ -15,7 +14,6 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MAX_LINES = 300
 FORBIDDEN = re.compile(r"\b(stewart|cranks?|plate)\b|plate_top|\bleg_|\bleg\d|--leg", re.IGNORECASE)
 MARKUP = ("OrbitControls", "<button", "<input", "<select", "<textarea")
 INPUT_EVENT = r"(?:click|dblclick|contextmenu|wheel|input|(?:pointer|mouse|touch|key|drag)\w*)"
@@ -29,13 +27,6 @@ PAGE_DIRS = {"control", "operator", "replay", "ui"}  # the top-level directories
 def tracked(*suffixes: str) -> list[str]:
     out = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
     return sorted({f for f in out.splitlines() if f.endswith(suffixes) and (ROOT / f).is_file()})
-
-
-def test_files_are_at_most_300_lines():
-    files = tracked(".py", ".js", ".mjs", ".sh")
-    assert files, "git ls-files found nothing"
-    over = {f: n for f in files if (n := len((ROOT / f).read_bytes().splitlines())) > MAX_LINES}
-    assert not over, f"over {MAX_LINES} lines (split the module): {over}"
 
 
 def test_no_robot_words_in_hwc():

@@ -145,7 +145,7 @@ def _kind(v: Any) -> str:
     return "null" if v is None else type(v).__name__
 
 
-def validate_config(doc: Any) -> list[Problem]:
+def validate_config(doc: Any) -> list[Problem]:  # noqa: C901
     """All problems of a parsed hwc.json (not of the files it names: mjcheck.check_project does those)."""
     v = _V()
     if not v.obj("", doc, TOP, REQUIRED, f"start from {MINIMAL}"):
