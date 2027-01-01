@@ -10,7 +10,7 @@
 // it, and so does a non-finite frac (NaN, Infinity); a value that is not a number or null throws (setTick(undefined) too: it is not
 // omitted-means-null, pass null to hide). The tick is decorative (aria-hidden):
 // the text is the only accessible value. Writes are put-style: a text, width, tone or tick position that is the same is not written again.
-import { el, put } from './dom.js';
+import { el, put, putAttr } from './dom.js';
 import { describe, fail } from './errors.js';
 
 const TONE_CLASS = { '': '', ok: 'cool', warn: '', bad: 'alarm' };
@@ -67,16 +67,12 @@ export function meter({ label, tone = '', tick = null }) {
       if (fill.style.width !== width) fill.style.width = width;
       const cls = ['fill', TONE_CLASS[cur]].filter(Boolean).join(' ');
       if (fill.className !== cls) fill.className = cls;
-      if (finite) {
-        if (root.getAttribute('aria-valuenow') !== String(clamped)) root.setAttribute('aria-valuenow', String(clamped));
-      } else {
-        root.removeAttribute('aria-valuenow');
-      }
-      for (const [a, v] of /** @type {const} */ ([['aria-valuemin', '0'], ['aria-valuemax', '1'], ['aria-valuetext', text]])) {
-        if (finite) { if (root.getAttribute(a) !== v) root.setAttribute(a, v); } else root.removeAttribute(a);
-      }
-      root.setAttribute('role', finite ? 'meter' : 'img');
-      root.setAttribute('aria-label', finite ? label : `${label}: ${text}`);
+      putAttr(root, 'aria-valuenow', finite ? String(clamped) : null);
+      putAttr(root, 'aria-valuemin', finite ? '0' : null);
+      putAttr(root, 'aria-valuemax', finite ? '1' : null);
+      putAttr(root, 'aria-valuetext', finite ? text : null);
+      putAttr(root, 'role', finite ? 'meter' : 'img');
+      putAttr(root, 'aria-label', finite ? label : `${label}: ${text}`);
       put(val, text);
     },
     /** @param {number | null} frac */

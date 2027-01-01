@@ -87,6 +87,13 @@ export function fitChars(node, text) {
 /** @param {Node} node @param {string} text */
 export const put = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 
+/** Writes an attribute only when it changes; null takes it away. @param {Element} node @param {string} name @param {string | null} value */
+export const putAttr = (node, name, value) => {
+  if (node.getAttribute(name) === value) return;
+  if (value === null) node.removeAttribute(name);
+  else node.setAttribute(name, value);
+};
+
 // the attrs of a control whose own keys win: a key the kit sets (own) replaces the page's attrs of the same name; a null, undefined
 // or false own value leaves the page's attrs as they are. The page's class is not merged here (a builder appends it itself).
 /** @param {Attrs | null | undefined} attrs @param {Attrs} own @returns {Attrs} */
