@@ -104,7 +104,7 @@ export function makeConsole({ onGhost = null, onRate, feed, onReset, show, pause
       // the pictogram as a node: the machine's icons fn draws an SVG string, parsed here, never written as HTML
       const pic = (/** @type {string} */ name) => document.importNode(new DOMParser().parseFromString(/** @type {NonNullable<typeof icons>} */ (icons)(name, 15), 'image/svg+xml').documentElement, true);
       const tool = (/** @type {Tool} */ t) => el('span', { class: 'tool-l' }, icons ? pic(/** @type {string} */ (t.icon)) : null, el('span', { class: 'lbl' }, t.label));
-      const move = /** @type {Tool} */ (tools.find((t) => t.id === 'move'));
+      const move = tools.find((t) => t.id === 'move'); // a machine may have no drag tool
       // a press asks the router; the router's tool is what the choice shows (a refused press leaves it where it was)
       const s = seg({ options: tools.map((t) => ({ id: t.id, label: tool(t), title: t.title, refire: true })),
         size: 'sm', label: 'Tool', onChange: (id) => {
@@ -117,6 +117,8 @@ export function makeConsole({ onGhost = null, onRate, feed, onReset, show, pause
       toolBox.append(s.root);
       router.onTool((id, can) => {
         s.set(id);
+        if (!move)
+          return;
         s.button('move').classList.toggle('na', !can); // dim where the target cannot be dragged; still a press that says why
         s.retitle('move', can ? move.title : `Drag: ${router.reason() ?? 'not here'}`);
       });

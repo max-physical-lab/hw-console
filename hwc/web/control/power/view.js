@@ -30,7 +30,7 @@ export function makeView(rowOf, noMachine = []) {
   function machineView(f) {
     const state = /** @type {string} */ (f.board?.state), row = rowOf(state);
     if (noMachine.includes(state))
-      return { text: /** @type {{ word: string | null, tone: string | null }} */ (row).word, tone: /** @type {{ word: string | null, tone: string | null }} */ (row).tone };
+      return row ? { text: row.word, tone: row.tone } : UNKNOWN_VIEW;
     const p = { drives: [], ...f.host.power, state: stateOf(f) };
     return powerView(p, state === 'tripped' ? row : rowOf(p.state));
   }

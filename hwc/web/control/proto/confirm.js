@@ -28,6 +28,9 @@ let table = BUILT_IN_CONFIRM;
 
 /** The machine's own entries over the built-in ones: {key: {by, timeout, shown?, stop?, rearm?}} (set once, by the page). */
 export function setConfirmTable(/** @type {Record<string, Confirm>} */ t) {
+  const blind = Object.entries(t).filter(([, c]) => c.by === 'frame' && typeof c.shown !== 'function').map(([key]) => key);
+  if (blind.length)
+    throw new TypeError(`setConfirmTable: ${blind.join(', ')}: by 'frame' needs shown(frame, values), the test that says a frame shows the command done`);
   table = { ...BUILT_IN_CONFIRM, ...t };
 }
 
