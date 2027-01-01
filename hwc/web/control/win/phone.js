@@ -22,9 +22,10 @@ export const PHONE = '(max-width: 640px), (max-height: 520px)'; // portrait, or 
 
 // desk: the desk's root (.desk); bar: the top bar's root; onCover(): the
 // part of the screen the view has changed (it refits); groups: which windows (win-<id>) each half of the sheet
-// holds, in the order shown (plan.js phoneGroups of the machine's plan); key: where the sheet's place is remembered.
-/** @param {{ desk: HTMLElement, bar: HTMLElement, onCover: () => void, groups: Record<string, string[]>, key?: string }} o */
-export function phoneShell({ desk, bar, onCover, groups: GROUPS, key: KEY = 'hwc.phone' }) {
+// holds, in the order shown (plan.js phoneGroups of the machine's plan); key: where the sheet's place is remembered; over(): what else
+// lies over the view (the two-machine strip, control/juxtapose): the view is framed clear of it (sheet.js cover).
+/** @param {{ desk: HTMLElement, bar: HTMLElement, onCover: () => void, groups: Record<string, string[]>, key?: string, over?: () => (Element | null | undefined)[] }} o */
+export function phoneShell({ desk, bar, onCover, groups: GROUPS, key: KEY = 'hwc.phone', over = () => [] }) {
   if (!GROUPS || typeof GROUPS !== 'object')
     throw new TypeError('phoneShell: groups is required (phoneGroups(plan) from plan.js); fix: phoneShell({ ..., groups: phoneGroups(PLAN) })');
   const mq = window.matchMedia(PHONE), body = document.body;
@@ -162,6 +163,7 @@ export function phoneShell({ desk, bar, onCover, groups: GROUPS, key: KEY = 'hwc
     // the part of the screen the 3D view has (sheet.js cover), null: not a phone
     cover: () => (mq.matches ? cover({ W: window.innerWidth, H: window.innerHeight, sheet: h,
       barBottom: bar.classList.contains('open') ? 56 : bar.getBoundingClientRect().bottom,
-      column: desk.getBoundingClientRect().width }) : null),
+      column: desk.getBoundingClientRect().width,
+      over: /** @type {Element[]} */ (over().filter(Boolean)).map((e) => { const { y, height: h } = e.getBoundingClientRect(); return { y, h }; }) }) : null),
   };
 }

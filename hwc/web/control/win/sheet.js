@@ -26,10 +26,16 @@ export const dragged = (/** @type {number} */ from, /** @type {number} */ dy, /*
 // The part of a W × H screen the 3D view is framed in: {top, bottom, left, right} px covered.
 // Portrait: under the bar (its bottom, barBottom), above the sheet (sheet px high); on its side
 // (W > H): left of the window column (column px wide), under the bar too (the machine is as
-// tall as the screen at zoom 1: the machine went under the bar).
-/** @param {{ W: number, H: number, barBottom: number, sheet: number, column: number }} o */
-export function cover({ W, H, barBottom, sheet, column }) {
-  if (W > H)
-    return { top: barBottom + 8, bottom: 0, left: 0, right: column + 12 };
-  return { top: barBottom + 8, bottom: sheet, left: 0, right: 0 };
+// tall as the screen at zoom 1: the machine went under the bar). over: the boxes {y, h} of what else lies over the view (a strip);
+// one in the upper half of the screen takes the view's top down to its foot, one in the lower half brings the bottom up to its head.
+/** @param {{ W: number, H: number, barBottom: number, sheet: number, column: number, over?: { y: number, h: number }[] }} o */
+export function cover({ W, H, barBottom, sheet, column, over = [] }) {
+  const c = W > H ? { top: barBottom + 8, bottom: 0, left: 0, right: column + 12 } : { top: barBottom + 8, bottom: sheet, left: 0, right: 0 };
+  for (const { y, h } of over.filter((b) => b.h > 0)) {
+    if (y + h / 2 < H / 2)
+      c.top = Math.max(c.top, y + h + 8);
+    else
+      c.bottom = Math.max(c.bottom, H - y + 8);
+  }
+  return c;
 }
