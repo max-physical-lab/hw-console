@@ -43,7 +43,7 @@ SECTIONS: dict[str, dict[str, type]] = {  # the insides of the sections the shel
     "power": {"driving": list, "safe": list, "release_holds_pose": bool},  # the session's state words (hwc/serve/deployinfo.py power_words); release_holds_pose()
 }
 VOLUME_KEYS: dict[str, type] = {"sentinel": str}
-MIRROR_KEYS: dict[str, type] = {"dest": str, "sentinel": str}  # backup.mirror: a pure backup drive (backup.sh step 3)
+MIRROR_KEYS: dict[str, type] = {"dest": str, "sentinel": str}  # backup.mirror: a pure backup drive (backup-mirror.sh)
 ARCHIVE_KEYS: dict[str, type] = {"globs": list, "local_h": int, "index": str}
 RETAIN_KEYS: dict[str, type] = {"glob": str, "older_than_days": int, "keep_newest": int, "cap_mb": int}
 RETAIN_RULES = ("older_than_days", "keep_newest", "cap_mb")  # exactly one per rule (retain.sh)
