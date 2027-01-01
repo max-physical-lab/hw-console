@@ -23,9 +23,9 @@ const stored = () => {
 };
 
 /** @param {any} app the page's app: {v, parts, drawn} (shared/boot.js)
- * @param {{ here?: Pick<typeof hubTarget, 'port' | 'origin'>, hubs?: () => Promise<any>, open?: (url: string) => WebSocket, now?: () => number, came?: (f: object) => number | undefined }} [o] */
+ * @param {{ here?: Pick<typeof hubTarget, 'port' | 'origin'>, hubs?: () => Promise<any>, open?: (url: string) => WebSocket, now?: () => number, came?: (f: object) => number | undefined, changed?: () => void }} [o] */
 export function juxtapose(app, { here = hubTarget, hubs = () => getJson(`${here.origin()}/api/hubs`, { signal: AbortSignal.timeout(policy.hub.settle) }),
-  open, now = () => performance.now(), came = arrivedAt } = {}) {
+  open, now = () => performance.now(), came = arrivedAt, changed = () => {} } = {}) {
   const { v } = app;
   const saved = stored();
   let myName = '', on = false, restore = !!saved.on, distance = Number.isFinite(saved.d) ? Math.min(MAX, Math.max(0, saved.d)) : DEFAULT;
@@ -63,9 +63,11 @@ export function juxtapose(app, { here = hubTarget, hubs = () => getJson(`${here.
   }
 
   // ---- the camera widens to hold both, and returns ----
+  // how much a width fills what the view has of the screen (v.free: operator/camera.js frameIn)
+  const screen = () => v.camera.projectionMatrix.elements[0] / (v.free ?? 1);
   function frameCamera(/** @type {number} */ d) {
     // how much farther back than for one machine: enough for both across this screen (a phone's is narrow), at least a little
-    across = v.camera.projectionMatrix.elements[0];
+    across = screen();
     const reach = d ? Math.max(1 + 0.3 * d, (1 + d) * width * 0.6 * across / v.homeView[2]) : 1;
     const move = side.clone().multiplyScalar((d - held) * width / 2), arm = v.camera.position.clone().sub(v.target);
     v.target.add(move);
@@ -171,7 +173,7 @@ export function juxtapose(app, { here = hubTarget, hubs = () => getJson(`${here.
   function tick() {
     if (state === 'live' && now() - theirs.heard() > OLD_MS && !theirs.newest()?.paused) state = 'old';
     if (!line && now() - asked >= policy.hub.poll) find(); // nobody answered, or the page moved while it asked
-    if (there2 && across !== v.camera.projectionMatrix.elements[0]) stand(); // the screen changed (turned, refitted)
+    if (there2 && across !== screen()) stand(); // the screen changed (turned, refitted)
     draw();
   }
 
@@ -182,6 +184,7 @@ export function juxtapose(app, { here = hubTarget, hubs = () => getJson(`${here.
     button.set(on);
     keep();
     strip.hidden = !on;
+    changed(); // the strip covers a part of the view, or no more
     // Home (operator/camera.js) goes to the view that holds what is on screen
     v.framed = on ? (/** @type {any} */ at, /** @type {number} */ dist) => [at.clone().addScaledVector(side, held * width / 2), dist * back] : null;
     if (!on) {
@@ -231,7 +234,7 @@ export function juxtapose(app, { here = hubTarget, hubs = () => getJson(`${here.
 
   return {
     toggle: el('div', { class: 'vline' }, el('b', {}, 'Compare'), button.root),
-    strip,
+    strip, // lies over the view: a page gives it to its desk's band()
     set,
     /** the page's own machine: its hello (the line may have moved to another hub, or the session be new) */
     hello(/** @type {any} */ h) {

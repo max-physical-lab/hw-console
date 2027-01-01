@@ -31,7 +31,9 @@ export function ghostBodies(v, parts, bodies, { token: tok = '--stage-ghost', na
     return g; // the display model's geometry as it is: a coarser copy here cost a simplifier pass at every page load (#488)
   };
   const material = new THREE.MeshStandardMaterial({ color: token(tok), roughness: 0.4, metalness: 0,
-    transparent: true, opacity: OPACITY, depthWrite: false });
+    transparent: true, opacity: OPACITY, depthWrite: false,
+    // behind the solid part where the two lie on each other (at rest): else the two surfaces fight. A ghost that differs still shows.
+    polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
   const root = new THREE.Group(), groups = /** @type {Record<string, import('three').Group>} */ ({});
   root.name = name;
   const groupOf = (/** @type {string | undefined} */ key) => {

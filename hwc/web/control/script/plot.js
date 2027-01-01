@@ -64,9 +64,9 @@ export function makePlot(what = 'the routine', none = 'no routine compiled') {
         g.globalAlpha = 1;
       }
       g.fillStyle = css('--ink');
-      g.fillText(AXES[a], PAD, mid + 3);
+      g.fillText(AXES[a], PAD, mid - 3); // the name over its range: side by side a long name runs into it
       g.fillStyle = ink;
-      g.fillText(`±${num(peak, 2)} ${UNITS[a]}`, PAD + 28, mid + 3);
+      g.fillText(`±${num(peak, 2)} ${UNITS[a]}`, PAD, mid + 11);
     }
     g.fillStyle = ink;
     for (const f of [0, 0.5, 1]) {

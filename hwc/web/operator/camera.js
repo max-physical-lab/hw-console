@@ -92,7 +92,8 @@ export function centerBetweenDocks(v, left, right, bottom) {
 // win/phone.js; a desk: win/uncovered.js), or null (the whole screen).
 // The projection center moves to that part's center, and the zoom fits the
 // machine to it (portrait: to its width). -> refit(smooth), for when it
-// changes; smooth: eased there (a window moved), else at once (a drag).
+// changes; smooth: eased there (a window moved), else at once (a drag). v.free:
+// the share of the screen's width that part has (control/juxtapose fits two machines into it).
 export function frameIn(v, cover) {
   let at = null, moving = 0; // where the view is: {dx, dy, zoom}
   const put = (to) => {
@@ -107,6 +108,7 @@ export function frameIn(v, cover) {
     const w = window.innerWidth, h = window.innerHeight;
     const c = cover() ?? { top: 0, bottom: 0, left: 0, right: 0 };
     const rw = Math.max(1, w - c.left - c.right), rh = Math.max(1, h - c.top - c.bottom);
+    v.free = rw / w;
     const to = { dx: (c.right - c.left) / 2, dy: (c.bottom - c.top) / 2, zoom: zoomFor(rw, rh, h) };
     cancelAnimationFrame(moving);
     if (!smooth || !at || still())

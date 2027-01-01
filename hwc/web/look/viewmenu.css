@@ -6,6 +6,7 @@
 .viewpop .vline + .vline { border-top: 1px solid var(--sys-line); }
 .viewpop .vline > b { width: 52px; font: var(--weight-strong) var(--text-label) var(--font-mono); letter-spacing: 0.12em; color: var(--ink-muted); text-transform: uppercase; }
 .viewpop input[type=range] { --thumb-size: 11px; --thumb-fill: var(--ink); --thumb-ring: var(--card); --track-h: 3px; flex: 1; --track: var(--ink-muted); }
+.viewpop .vline > output { white-space: nowrap; } /* "6.0 s" is one word */
 .viewpop .help { border-top: 1px solid var(--sys-line); padding-top: var(--space-2); }
 .viewpop .help summary { cursor: pointer; font: var(--weight-strong) var(--text-ui-s) var(--font-mono); color: var(--ink-muted); }
 .viewpop .help h3 { margin: var(--space-3) 0 var(--space-1); font: var(--weight-strong) var(--text-label) var(--font-mono);
