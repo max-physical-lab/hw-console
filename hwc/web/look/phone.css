@@ -55,6 +55,8 @@ body.phone .win :is(.btn, button):not(.lights *), body.phone .win select { min-h
 body.phone .win .seg.dark button { min-height: 30px; }
 
 /* Stop (control/win/stopdock.js): over everything but the word about a locked press, above the keyboard and the home indicator */
+body.phone:has(> .stopdock) [data-stop] { display: none; } /* the dock is the one Stop: it presses this one */
+body.phone:has(> .stopdock) [data-stop] { display: none; } /* the dock is the one Stop: it presses this one */
 .stopdock { position: fixed; left: 0; right: 0; bottom: var(--kb, 0px); z-index: var(--z-stop); box-sizing: border-box;
   padding: var(--space-2) var(--space-3) calc(var(--space-2) + env(safe-area-inset-bottom)); background: var(--sys);
   border-top: 1px solid var(--sys-line); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }

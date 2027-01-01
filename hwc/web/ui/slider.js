@@ -55,7 +55,7 @@
 // - log -> linear (or back) without rebuilding: the scale reads a host state; change it and call span(lo, hi) (the ends stay).
 // - retitle(title): the own title of the range and of the box (lock.js); the box's unit title is replaced by it. The output's
 //   title (readout 'output') is set to it too.
-import { el, ownAttrs, put } from './dom.js';
+import { el, ownAttrs, put, fitChars } from './dom.js';
 import { describe, fail } from './errors.js';
 import { checkTitle, lockArg, lockNode, retitleNode } from './lock.js';
 import { mapOf } from './scale.js';
@@ -176,10 +176,12 @@ export function slider({ label, unit = '', min, max, step, value = 0, onInput = 
   let typing = false; // the box holds text the user is typing: a repaint leaves it until the entry settles
   /** the box and the <output> show the value in effect; the range's text follows */
   const showNum = () => {
-    if (box && !typing) box.value = String(cur);
-    if (out) put(out, text);
+    if (box && !typing) { box.value = String(cur); fitChars(box, box.value); }
+    if (out) { put(out, text); fitChars(out, text); }
     range.setAttribute('aria-valuetext', text.trim());
   };
+  for (const end of [box && min, box && max]) if (typeof end === 'number') fitChars(/** @type {HTMLElement} */ (box), String(end));
+  if (num) fitChars(num, box ? String(cur) : text);
   const paintRange = () => { range.value = pos(cur); seen = +range.value; };
   const paint = () => { paintRange(); showNum(); };
   const commitChange = () => { if (cur !== committed) { committed = cur; onChange?.(cur); } };

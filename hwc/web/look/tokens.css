@@ -15,13 +15,13 @@
   --font-ui: var(--font-mono);
   --weight-regular: 400;
   --weight-strong: 600;
-  --text-ui: 12.5px;    /* body, buttons, the bar's options */
-  --text-ui-s: 11.5px;  /* field labels, notes, hints */
-  --text-data: 11px;    /* mono: numbers, panels, tables */
-  --text-label: 10px;   /* mono caps: titles; wide readouts; chart axes */
-  --text-big: 19px;     /* mono: the headline reading of a panel */
-  --text-micro: 8px;    /* mono: the lights' glyphs, the cube's faces */
-  --text-chart: var(--text-label); /* read by canvas code (replay/plot.js, control/chart/timechart.js) */
+  --text-ui: 0.78125rem;    /* body, buttons, the bar's options */
+  --text-ui-s: 0.71875rem;  /* field labels, notes, hints */
+  --text-data: 0.6875rem;    /* mono: numbers, panels, tables */
+  --text-label: 0.625rem;   /* mono caps: titles; wide readouts; chart axes */
+  --text-big: 1.1875rem;     /* mono: the headline reading of a panel */
+  --text-micro: 0.5rem;    /* mono: the lights' glyphs, the cube's faces */
+  --text-chart: 10px; /* read by canvas code (replay/plot.js, control/chart/timechart.js) */
   --radius-control: 7px;
   --radius-field: 6px;
   --radius-chip: 4px;
@@ -39,7 +39,7 @@
   --fold-ease: cubic-bezier(0.4, 0, 0.2, 1);
   --disabled-opacity: 0.45;
   --hit: 24px;          /* the smallest pointer target (WCAG 2.2, 2.5.8) */
-  --text-input: 16px;   /* a phone's field: under 16 px iOS zooms the whole page on focus */
+  --text-input: 1rem;   /* a phone's field: under 16 px iOS zooms the whole page on focus */
   --mark-size: 7px;     /* a title's mark (kinds.css) */
   --dock-w: 300px;      /* the right dock */
   --dock-w-wide: 324px; /* the bottom dock's right edge, clear of the right dock */

@@ -136,7 +136,7 @@
 .card, .panel, .win, .field, .row, .check { min-width: 0; overflow-wrap: break-word; }
 select, .field > select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
 .seg button, .seg-b { min-width: 0; max-width: 100%; }
-.seg-b { overflow: hidden; text-overflow: ellipsis; }
+.seg-b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0 2px; }
 
 /* the pill (.opt): a choice in a bar (the topbar's, or shape 'pill' of ui/controls.js button), its states in one place.
@@ -179,15 +179,17 @@ select, .field > select { max-width: 100%; min-width: 0; text-overflow: ellipsis
 /* ---------- fields ---------- */
 /* the label column is minmax(40px, auto): a long label widens it and the range gives way (an accepted trade-off: a label is never cut,
    and a narrow card gives the range the rest) */
-.row { display: grid; grid-template-columns: minmax(40px, auto) minmax(0, 1fr) 58px; gap: var(--space-3); align-items: center; margin: 3px 0; }
+.row { display: grid; grid-template-columns: minmax(40px, auto) minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; margin: 3px 0; }
 .row label { color: var(--ink-muted); font-size: var(--text-ui-s); }
 /* a slider with readout none: its range spans the value column too (the row keeps its three columns for the others) */
 .row.no-readout > input[type=range] { grid-column: 2 / -1; }
-/* a slider's output (readout 'output'): one line, clipped, so the row keeps its height as the value changes */
+/* a number is never cut: its column is as wide as the longest text it has shown (--ch, ui/dom.js fitChars), 58 px at least */
+.row > :is(input[type=number], output) { width: max(58px, calc(var(--ch, 0) * 1ch + 26px)); }
 input[type=number], .field > input[type=text], .field > input[type=search], select { font: var(--text-data) var(--font-mono); color: var(--ink); background: var(--field);
   border: 1px solid var(--field-line); border-radius: var(--radius-field); padding: var(--space-1); width: 100%; box-sizing: border-box; }
 select { font: var(--text-ui-s) var(--font-ui); width: auto; }
-.field { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin: var(--space-2) 0; }
+.field { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin: var(--space-2) 0; }
+.field > input[type=number] { width: auto; flex: 1 1 calc(var(--ch, 4) * 1ch + 26px); } /* a long label sends it below, whole */
 .field > span { color: var(--ink-muted); font-size: var(--text-ui-s); }
 .check { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) 0; font-size: var(--text-ui-s); }
 .note { font-size: var(--text-ui-s); margin: var(--space-2) 0; min-height: 0; }
@@ -229,9 +231,11 @@ progress { height: 7px; accent-color: var(--accent); }
 
 /* the ui kit's table (hwc/web/ui/table.js): a light data table; its numeric columns (.n) right-aligned, tabular */
 .ui-table .n { text-align: right; font-variant-numeric: tabular-nums; }
+.ui-table td.n { white-space: nowrap; } /* a number never breaks */
+:is(.card, .panel, .win > .body):has(> .ui-table) { overflow-x: auto; } /* a table too wide for its box scrolls in it: no word or number is broken */
 .ui-table { width: 100%; border-collapse: collapse; font: var(--text-ui-s) var(--font-mono); color: var(--ink); }
 .ui-table th, .ui-table td { padding: var(--space-1) var(--space-2); text-align: left; font-weight: var(--weight-regular);
-  border-bottom: 1px solid var(--card-line); overflow-wrap: anywhere; }
+  border-bottom: 1px solid var(--card-line); overflow-wrap: break-word; }
 .ui-table thead th, .ui-table th[scope="row"] { color: var(--ink-muted); font-size: var(--text-label); }
 /* on a dark panel the same table takes the panel's inks */
 .panel .ui-table thead th, .panel .ui-table th[scope="row"] { color: var(--panel-muted); }
@@ -257,7 +261,9 @@ table.grid { table-layout: fixed; }
 table.grid tr:first-child > :first-child { width: var(--label, 8ch); }
 table.grid td, table.grid th { white-space: pre; overflow: hidden; text-overflow: ellipsis; } /* never a cut digit */
 .big { font: var(--weight-strong) var(--text-big)/1.2 var(--font-mono); letter-spacing: -0.01em; font-variant-numeric: tabular-nums;
-  white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+  white-space: pre-wrap; overflow-wrap: break-word; } /* too long for its box, the unit goes to the next line: a number is never cut */
+/* a table cell nothing has filled: the one look of "no value yet" (ui/format.js UNKNOWN) */
+.ui-table td:empty::before, table.grid td:empty::before { content: '–'; color: var(--ink-muted); }
 .line, .meter .val { white-space: pre; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .line { height: 1lh; } /* empty, it keeps its line; a newline in it stays clipped */
 .keep1, .keep2, .keep3 { display: -webkit-box; -webkit-box-orient: vertical;

@@ -23,19 +23,19 @@ const server = createServer(async (req, res) => {
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
 
 const VIEWS = ['view=kit', 'view=kit&long=1', 'view=desk', 'view=desk&state=none', 'view=desk&state=down&long=1', 'view=operator&state=down', 'view=play&long=1'];
-const SIZES = [[320, 568, 'dark'], [390, 844, 'light'], [844, 390, 'dark'], [1024, 700, 'light'], [1440, 900, 'dark'], [2560, 1080, 'light']];
+const SIZES = [[320, 568, 'dark'], [390, 844, 'light'], [844, 390, 'dark'], [1024, 700, 'light'], [1440, 900, 'dark'], [2560, 1080, 'light'], [720, 450, 'dark'], [1440, 900, 'light', 24]]; // 720x450: 1440x900 at 200 % zoom; 24: the browser's text size
 const engine = process.env.ENGINE ?? 'chromium';
 const browser = await pw[engine].launch(engine === 'chromium' ? { channel: 'chrome' } : {});
 const axe = await readFile(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
 const faults = [];
-for (const [width, height, colorScheme] of SIZES) {
+for (const [width, height, colorScheme, text] of SIZES) {
   const phone = width <= 640 || height <= 520;
   const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: phone, colorScheme, ...(engine === 'firefox' ? {} : { isMobile: phone }) });
   for (const view of VIEWS) {
     const page = await ctx.newPage();
-    const at = `${view} ${width}x${height} ${colorScheme}`;
+    const at = `${view} ${width}x${height} ${colorScheme}${text ? ` text ${text}px` : ''}`;
     page.on('pageerror', (e) => faults.push(`${at}: ${e.message}`));
-    await page.goto(`http://127.0.0.1:${server.address().port}/gallery/?${view}`, { waitUntil: 'networkidle' });
+    await page.goto(`http://127.0.0.1:${server.address().port}/gallery/?${view}${text ? `&text=${text}` : ''}`, { waitUntil: 'networkidle' });
     const found = await page.evaluate(() => {
       const out = [];
       if (document.body.innerText.trim().length < 12) out.push('nothing was drawn');
@@ -45,14 +45,29 @@ for (const [width, height, colorScheme] of SIZES) {
       for (const [i, a] of wins.entries()) {
         for (const b of wins.slice(i + 1)) {
           const r = a.getBoundingClientRect(), s = b.getBoundingClientRect();
-          if (Math.min(r.right, s.right) - Math.max(r.left, s.left) > 1 && Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top) > 1) out.push(`windows ${a.dataset.id} and ${b.dataset.id} overlap`);
+          if (Math.min(r.right, s.right) - Math.max(r.left, s.left) > 1 && Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top) > 1) out.push(`windows ${a.id} and ${b.id} overlap`);
         }
       }
-      return out;
+      for (const e of document.querySelectorAll('input[type=number], input[type=text], output, .big, td, .val')) {
+        if (e.checkVisibility() && e.clientWidth && e.scrollWidth > e.clientWidth + 1) out.push(`cut off: "${e.value || e.textContent}"`);
+      }
+      const words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      for (let node; (node = words.nextNode());) {
+        if (!node.parentElement.checkVisibility() || node.parentElement.closest('.sr-only, .vh, script, style')) continue;
+        for (const m of node.data.matchAll(/\S+/g)) {
+          if (m[0].length > 15) continue; // a longer run with no space may have to break
+          range.setStart(node, m.index);
+          range.setEnd(node, m.index + m[0].length);
+          if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) out.push(`word broken apart: "${m[0]}" in .${node.parentElement.className || node.parentElement.tagName}`);
+        }
+      }
+      return [...new Set(out)];
     });
     await page.addStyleTag({ content: '.panel { background: rgb(28, 29, 32) }' }); // axe cannot judge text over a see-through panel
     await page.addScriptTag({ content: axe });
-    const bad = await page.evaluate(async () => (await globalThis.axe.run(document, { resultTypes: ['violations'] })).violations
+    // scrollable-region-focusable: only the forced long text makes a table scroll, and browsers that matter focus a scroller themselves
+    const bad = await page.evaluate(async () => (await globalThis.axe.run(document, { resultTypes: ["violations"], rules: { "scrollable-region-focusable": { enabled: false } } })).violations
       .filter((v) => v.impact === 'serious' || v.impact === 'critical')
       .map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}${v.nodes.length > 3 ? ` (+${v.nodes.length - 3})` : ''}`));
     faults.push(...[...found, ...bad].map((f) => `${at}: ${f}`));

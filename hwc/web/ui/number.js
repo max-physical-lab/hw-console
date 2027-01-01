@@ -14,7 +14,7 @@
 // arrow-key hint, a typed value is kept as typed (clamped to [min, max] unless overflow). overflow: true keeps a typed or set value
 // outside [min, max] (the grid still applies with snap) and passes it to onChange; the default clamps. attrs: the box's (class, id,
 // aria-*, data-*; the kit's type, min, max, step and value win over attrs of the same name; no on* listeners).
-import { el, checkAttrs, ownAttrs } from './dom.js';
+import { el, checkAttrs, ownAttrs, fitChars } from './dom.js';
 import { fail, describe } from './errors.js';
 import { captionOf, labelOf } from './fields.js';
 import { checkEnds, checkFn, checkNumber, checkStep, clampTo, fitTo, quantize } from './value.js';
@@ -48,8 +48,10 @@ export function numberField({ label, unit = '', min, max, step, value = 0, onCha
     type: 'number', min, max, step: step ?? 'any', value: String(cur), title: unit || null, 'aria-label': lab.hidden ? lab.text : null,
   }));
   let typing = false; // the box holds text the user is typing: a repaint leaves it until the entry settles
-  const paint = () => { if (!typing) input.value = String(cur); };
-  const settleBox = () => { typing = false; input.value = String(cur); };
+  const show = () => { input.value = String(cur); fitChars(input, input.value); };
+  const paint = () => { if (!typing) show(); };
+  const settleBox = () => { typing = false; show(); };
+  fitChars(input, String(cur));
   input.addEventListener('input', () => { typing = true; });
   input.addEventListener('blur', settleBox);
   input.addEventListener('change', () => {

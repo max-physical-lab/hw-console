@@ -59,7 +59,7 @@ export function shrinkable(ctx) {
 /** @param {Ctx} ctx @param {number} top */
 export function lay(ctx, top) {
   const c = ctx.cur(), m = (/** @type {string[]} */ ids) => /** @type {Win[]} */ (ids.map((id) => ctx.wins.get(id)).filter((w) => w && !w.root.hidden))
-    .map((w) => ({ id: w.id, w: w.id === c.fill && w.size !== 'c' ? w.widths[w.size] : box(w.root).w, h: tall(w), min: ctx.registry.layoutOf(w.id)?.squeeze }));
+    .map((w) => ({ id: w.id, w: w.id === c.fill && w.size !== 'c' ? w.widths[w.size] : box(w.root).w, shut: w.size === 'c', h: tall(w), min: ctx.registry.layoutOf(w.id)?.squeeze }));
   const listed = new Set([...c.left, ...c.right, ...c.bottom]), rest = (/** @type {string} */ k) => ctx.shown().filter((w) => !listed.has(w.id) && w.kind === k).map((w) => w.id);
   return defaults(ctx.view(), { left: m([...c.left, ...rest('card')]), right: m([...c.right, ...rest('panel')]), bottom: m(c.bottom), fill: c.fill, top });
 }

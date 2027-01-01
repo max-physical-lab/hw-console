@@ -1,6 +1,6 @@
 // Every shared component in its states, on a toy two-axis machine, with nothing behind it. Serve the repository root
 // (uv run python -m http.server 8799) and open /gallery/. ?view=kit (default) | desk | operator; the look follows the system's;
-// ?state=on|off|fault|none|down (desk, operator); ?long=1: long words and numbers everywhere a page can carry them.
+// ?text=24: a large browser text size; ?state=on|off|fault|none|down (desk, operator); ?long=1: long words and numbers everywhere a page can carry them.
 import * as ui from 'hwc/ui/index.js';
 import { makeBar } from 'hwc/operator/bar.js';
 import { makeConsole } from 'hwc/control/console.js';
@@ -16,6 +16,7 @@ import { phoneShell } from 'hwc/control/win/phone.js';
 
 const q = new URLSearchParams(location.search);
 const view = q.get('view') ?? 'kit', state = q.get('state') ?? 'on';
+if (q.has('text')) document.documentElement.style.fontSize = `${q.get('text')}px`; // the browser's text size setting
 const LONG = 'Extraordinarily-long unbroken_name_of_an_axis_1234567890 with a translated sentence that keeps going';
 const word = (s) => (q.has('long') ? `${s} ${LONG}` : s);
 const { el } = await import('hwc/ui/dom.js');
@@ -28,8 +29,10 @@ function kit() {
   const busy = ui.button('Saving', () => {});
   busy.setAttribute('aria-busy', 'true');
   const rows = q.has('long') ? Array.from({ length: 20 }, (_, i) => `axis ${i} ${LONG}`) : ['pan', 'tilt'];
-  const table = ui.table({ columns: [{ key: 't', label: word('Target'), numeric: true }, { key: 'a', label: 'Actual', numeric: true }], rows, label: 'drives' });
+  const table = ui.table({ columns: [{ key: 't', label: word('Target'), num: true }, { key: 'a', label: 'Actual', num: true }], rows, label: 'drives' });
   const opts = [{ id: 'a', label: word('One') }, { id: 'b', label: 'Two' }, { id: 'c', label: 'Three' }];
+  table.set(rows[0], 't', '-123.456');
+  table.set(rows[0], 'a', '-123.398'); // the other rows show "no value yet"
   const meter = ui.meter({ label: 'load', tick: 0.6 });
   const main = el('main', { style: 'display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));padding:12px' },
     section('Buttons', el('div', { class: 'buttons' }, ui.button(word('Run'), () => {}, { variant: 'primary' }), ui.button('Plain', () => {}),
@@ -67,7 +70,9 @@ function desk() {
   targets.append(...['pan', 'tilt'].map((n) => ui.slider({ label: word(n), min: -90, max: 90, value: 12, unit: '°' }).root));
   add('now', 'panel', 'Now').append(el('div', { class: 'big sky' }, q.has('long') ? '-123456.789012 rad/s' : '12.4°'));
   add('choices', 'panel', 'Choices').append(ui.button('Run', () => {}), ui.seg({ options: [{ id: 'a', label: 'One' }, { id: 'b', label: 'Two' }], value: 'a', label: 'rate' }).root, ui.select('Mode', [['a', 'First']], 'a', () => {}).root);
-  add('readings', 'panel', 'Readings').append(ui.table({ columns: [{ key: 'a', label: 'Actual', numeric: true }], rows: ['pan', 'tilt'], label: 'readings' }).root);
+  const readings = ui.table({ columns: [{ key: 'a', label: 'Actual', num: true }], rows: ['pan', 'tilt'], label: 'readings' });
+  readings.set('pan', 'a', '12.4°');
+  add('readings', 'panel', 'Readings').append(readings.root);
   const pause = pauseControl(() => {});
   const machine = machinePill({ name: word('Toy gimbal'), short: 'Toy' });
   con = makeConsole({ onRate: () => {}, feed: { span: () => 30, setSpan() {}, onSpan() {} }, onReset: () => d.reset(), show: [], pause: pause.button,

@@ -45,7 +45,7 @@ test('the default layout: two columns under the bar, the bottom row filling the 
   const L = defaults(view, { left: [{ id: 'a', w: 270, h: 200 }, { id: 'b', w: 240, h: 100 }],
     right: [{ id: 'c', w: 290, h: 300 }], bottom: [{ id: 'n', w: 180, h: 160 }, { id: 't', w: 900, h: 260 }], fill: 't' });
   assert.deepEqual(L.a, { x: M, y: TOP });
-  assert.deepEqual(L.b, { x: M, y: TOP + 200 + G });
+  assert.deepEqual(L.b, { x: M, y: TOP + 200 + G, w: 270 }); // one width a side: b takes a's
   assert.deepEqual(L.c, { x: view.w - M - 290, y: TOP });
   assert.deepEqual(L.n, { x: M, y: view.h - M - 160 }); // no column reaches the row's top (view height - M - 260): it starts at the margin
   const x = M + 180 + G;

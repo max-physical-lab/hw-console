@@ -16,7 +16,8 @@
 /** @typedef {{ x: number, y: number, w: number, h: number }} Box */
 /** @typedef {{ w: number, h: number, top?: number, bottom?: number, rtop?: number, fixed?: Box[] }} View */
 /** @typedef {{ h: 'l' | 'r', x: number, v: 't' | 'b', y: number }} Anchor */
-/** @typedef {{ id: string, w: number, h: number, min?: number }} Measured a shown window as it measures (min: the least its column may give it) */
+/** @typedef {{ id: string, w: number, h: number, min?: number, shut?: boolean, widened?: boolean }} Measured a shown window as it measures (min: the
+ *  least its column may give it; shut: collapsed to its title, its width its own) */
 /** @typedef {{ x: number, y: number, w?: number, h?: number }} Placed where the layout puts a window (w, h: a size the layout set) */
 export const M = 12; // px: the view's margin
 export const G = 10; // px: the gap between two windows side by side
@@ -128,7 +129,7 @@ function stack(view, list, top, side, out) {
       at = under(lo, y);
     }
     const h = Math.max(need, Math.min(b.h, bottomOf(view) - at)); // squeezed into the room left (out h: the height it gets)
-    out[b.id] = { x: xOf(b), y: at, ...(h < b.h ? { h } : {}) };
+    out[b.id] = { x: xOf(b), y: at, ...(b.widened ? { w: b.w } : {}), ...(h < b.h ? { h } : {}) };
     y = at + h + G;
     cw = Math.max(cw, b.w);
   }
@@ -144,6 +145,13 @@ function stack(view, list, top, side, out) {
 /** @param {View} view @param {{ left?: Measured[], right?: Measured[], bottom?: Measured[], fill?: string | null, min?: number, top?: number }} o */
 export function defaults(view, { left = [], right = [], bottom = [], fill = null, min = 200, top = TOP }) {
   const out = /** @type {Record<string, Placed>} */ ({});
+  // the windows of one side share its widest's width, so their edges line up
+  const even = (/** @type {Measured[]} */ list) => {
+    const w = Math.max(0, ...list.filter((b) => !b.shut).map((b) => b.w));
+    return list.map((b) => (b.shut || b.w === w ? b : { ...b, w, widened: true }));
+  };
+  left = even(left);
+  right = even(right);
   stack(view, left, top, 'l', out);
   stack(view, right, Math.max(top, view.rtop ?? top), 'r', out); // the right columns: under the console (desk.js view rtop)
   // the bottom row runs from the left columns' edge to the right columns' edge, over the columns that reach its top
