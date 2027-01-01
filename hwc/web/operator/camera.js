@@ -58,7 +58,10 @@ export function orbit(v) {
   }
   // where the view is going: the end of a turn under way, else where it is (the next key's step starts there)
   const aim = () => toward ?? now();
-  return { controls, now, aim, turning: () => toward !== null, look, focus, stop, home: () => look(v.homeView[0], v.homeView[1], { dist: v.homeView[2], at: home.toArray() }) };
+  return { controls, now, aim, turning: () => toward !== null, look, focus, stop, home: () => {
+    const [at, dist] = v.framed?.(home, v.homeView[2]) ?? [home, v.homeView[2]]; // (framed: a view that widened it, control/juxtapose)
+    look(v.homeView[0], v.homeView[1], { dist, at: at.toArray() });
+  } };
 }
 
 // Shift the projection center by half the difference of what the left and
