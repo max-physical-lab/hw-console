@@ -54,7 +54,7 @@ def test_a_hold_that_runs_out_holds_the_machine_and_a_hub_started_since_still_se
     (tmp_path / FILE).write_text((tmp_path / FILE).read_text().replace('"expires": ', '"expires": -'))
     again = Toy(tmp_path)  # (the hub was down while its holder vanished)
     bench.watch_hold(again)
-    assert len(again.held) == 1 and again.pinned == again.holds.words.ran_out and again.lease.seen.id is None
+    assert len(again.held) == 1 and again.pinned == again.holds.words.ran_out and again.lease.seen is not None and again.lease.seen.id is None
 
 
 def test_a_watchdog_that_cannot_act_holds_the_machine_once(tmp_path, monkeypatch):
@@ -118,9 +118,9 @@ def test_a_hold_without_why_is_a_refusal(tmp_path):
     assert toy.send({"type": "hold"}) is False and "why" in toy.said[-1]["message"]
 
 
-def test_reads_past_the_bound_are_refused_not_queued(tmp_path):
+def test_reads_past_the_bound_are_refused_not_queued(tmp_path, monkeypatch):
     gate, toy = threading.Event(), Toy(tmp_path)
-    toy.run_command = lambda page, msg: gate.wait(10)
+    monkeypatch.setattr(toy, "run_command", lambda page, msg: gate.wait(10))
     try:
         for _ in range(reads.PENDING + 1):
             assert reads.offload(toy, {"type": "pose"}, A)
