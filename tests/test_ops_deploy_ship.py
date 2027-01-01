@@ -82,7 +82,7 @@ class Bench:
 
     def ship(self, sha: str) -> subprocess.CompletedProcess[str]:
         r = self.run("--prepare-only", sha)
-        assert r.returncode == 0, r.stdout + r.stderr
+        assert r.returncode == 0 and "needs jq" not in r.stdout + r.stderr, r.stdout + r.stderr
         return self.run("robot", sha)
 
     def installed(self) -> dict[str, str]:

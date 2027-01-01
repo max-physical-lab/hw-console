@@ -34,7 +34,7 @@ if [ -n "$shipped" ]; then  # the files arrived: checked whole, then they take t
   mv "$incoming" "$staging" || exit 1
   here=$staging/.hwc-ops  # these tools ran from the directory that just moved
   HWC_OPS_SH=$here
-  tbl=$staging/deploy/ops.json assets=shipped
+  tbl=$staging/deploy/ops.json HWC_OPS_FILE=$staging/deploy/ops.json assets=shipped  # (prune-deploys.sh reads it)
   finish_prepare
 fi
 if [ ! -d "$staging" ]; then
