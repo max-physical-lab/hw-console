@@ -74,3 +74,15 @@ test('a held key lets go when the tab hides or a command key goes down', () => {
   key('keydown', 'Meta');
   assert.deepEqual(seen, [1, 0, 1, 0]);
 });
+
+test('a phone\'s Stop is at the foot of the screen, presses the desk\'s Stop and shows what an unanswered one says', async () => {
+  const { stopDock } = await import('../hwc/web/control/win/stopdock.js');
+  const desk = document.createElement('div');
+  assert.equal(stopDock(desk), null);
+  let stops = 0;
+  desk.append(button('E-stop', () => stops++, { variant: 'danger', attrs: { 'data-stop': '' } }));
+  const dock = stopDock(desk);
+  dock.querySelector('button').click();
+  assert.equal(stops, 1);
+  assert.equal(dock.querySelector('button').textContent, 'E-stop');
+});

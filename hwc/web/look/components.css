@@ -285,7 +285,7 @@ table.grid td, table.grid th { white-space: pre; overflow: hidden; text-overflow
 .sys.pick .muted { color: var(--ink-muted); font-size: var(--text-label); margin-top: var(--space-1); }
 
 /* why a locked button did nothing (ui/why.js): over the sheet and the windows, never in the way of a press */
-.why { position: fixed; left: 50%; bottom: calc(var(--space-5) + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 1400;
+.why { position: fixed; left: 50%; bottom: calc(var(--space-5) + var(--stop-h, env(safe-area-inset-bottom))); transform: translateX(-50%); z-index: 1400;
   max-width: calc(100vw - 2 * var(--space-5)); box-sizing: border-box; width: max-content; padding: var(--space-2) var(--space-5); border-radius: var(--radius-control);
   background: var(--pill-on); color: var(--pill-on-ink); font: var(--text-ui-s) var(--font-mono); pointer-events: none; opacity: 0; visibility: hidden; }
 .why.on { opacity: 1; visibility: visible; }

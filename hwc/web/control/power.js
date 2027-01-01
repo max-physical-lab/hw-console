@@ -114,7 +114,7 @@ export function powerCard(desk, send, { clock = () => performance.now(), later =
     if (!inflight.asking('power.release'))
       twice('release', () => act('release'));
   }, { title: titles.release ?? 'Let go' }), 'power.release', 'power.release');
-  const stop = tag(button('E-stop', () => act('stop'), { variant: 'danger', title: 'Stop now and hold' }), 'power.stop', 'power.stop');
+  const stop = tag(button('E-stop', () => act('stop'), { variant: 'danger', title: 'Stop now and hold', attrs: { 'data-stop': '' } }), 'power.stop', 'power.stop');
   const park = bindLock(tag(button('Park', () => {
     say('');
     cmd.run(send, 'park', null, {}, refuse);

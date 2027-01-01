@@ -13,6 +13,7 @@ import { ESC, onEscape } from '../pointer.js';
 import { store } from '../../ui/dom.js';
 import { el, seg, toggle } from '../ui.js';
 import { cover, detents, dragged, settle } from './sheet.js';
+import { stopDock } from './stopdock.js';
 
 // the phone breakpoints: 640 px wide (hwc/web/look/topbar.css, components.css) and 520 px tall, on its side; the same numbers
 // as the tokens' breakpoints (hwc/web/look/tokens.css) when those are on main; keep the three in step
@@ -76,7 +77,8 @@ export function phoneShell({ desk, bar, onCover, groups: GROUPS, key: KEY = 'hwc
   const head = el('div', { class: 'sheet-head' }, grabber, halves.root);
 
   // ---- the sheet's height: a detent, or where a drag of its head has it ----
-  const ds = () => detents(window.innerHeight);
+  let dock = /** @type {HTMLElement | null} */ (null);
+  const ds = () => detents(window.innerHeight, 168 + (dock?.offsetHeight ?? 0)); // the dock lies over the sheet's foot
   let h = ds()[at], drag = /** @type {{ y: number, from: number, dy: number, t: number, v: number, tap: boolean } | null} */ (null);
   const put = (/** @type {number} */ x) => {
     h = x;
@@ -112,9 +114,20 @@ export function phoneShell({ desk, bar, onCover, groups: GROUPS, key: KEY = 'hwc
   head.addEventListener('pointerup', drop);
   head.addEventListener('pointercancel', drop);
 
+  // the keyboard shrinks the visual viewport only (iOS): what is fixed at the foot moves up by what it hides
+  const vv = window.visualViewport;
+  const keyboard = () => setVar(body, '--kb', `${Math.max(0, Math.round(window.innerHeight - /** @type {VisualViewport} */ (vv).height - /** @type {VisualViewport} */ (vv).offsetTop))}px`);
+  vv?.addEventListener('resize', keyboard);
+  vv?.addEventListener('scroll', keyboard);
+
   function apply() {
     const on = mq.matches;
     body.classList.toggle('phone', on);
+    dock?.remove();
+    dock = on ? stopDock(desk) : null;
+    if (dock)
+      body.append(dock);
+    setVar(body, '--stop-h', dock ? `${dock.offsetHeight}px` : '');
     if (!on) {
       head.remove();
       open(false);
