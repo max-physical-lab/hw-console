@@ -68,3 +68,11 @@ test('the panel: any number of axes, a dial for an endless one, a bar and slider
   input.dispatchEvent(new Event('input'));
   assert.deepEqual(asked, [[5, 12]]);
 });
+
+test('why no target may be set is said once for the window, not once per axis', () => {
+  const body = document.createElement('div');
+  let read = null;
+  axesPanel(body, { data: { subscribe: (f) => { read = f; } }, axes: [{ name: 'a', endless: true }, { name: 'b', endless: true }, { name: 'c' }], onTarget: () => {} });
+  read({ q: [0, 0, 0], lock: 'Power is off' });
+  assert.equal(body.textContent.split('Power is off').length - 1, 1);
+});

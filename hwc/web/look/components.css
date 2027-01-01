@@ -362,3 +362,4 @@ body[data-link="down"] .win .body { filter: grayscale(1); opacity: 0.6; }
 /* the reading of an axis with ends is longer than a window meter's 5ch ("-180.0 °"); the slider under it keeps its box inside */
 .win .axisbank .meter { grid-template-columns: minmax(34px, max-content) 1fr 8ch; }
 .axiscell > .row { margin-block: 0; }
+.turndial .dial-label { margin-bottom: var(--space-3); }
