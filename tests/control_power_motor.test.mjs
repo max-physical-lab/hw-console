@@ -1,4 +1,4 @@
-// The Machine window's motor supply switch (power/motor.js): the CLI's own verb (power.motor), shown while
+// The Machine window's motor supply switch (control/power.js makeMotor): the CLI's own verb (power.motor), shown while
 // frame.host.power.motor says how the switch stands. A cold board boots with the drives' supply off.
 import assert from 'node:assert/strict';
 import test from 'node:test';

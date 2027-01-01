@@ -8,10 +8,10 @@
 // - limit runs on user values only. relimit() is the only non-input path that runs it: it re-applies limit to get() when a
 //   consumer's wall moved, repaints only when the value moved, and fires nothing. committed (below) is not touched by it.
 // - A grid coarser than the range's positions (a log scale, step 1 over 1..1000): a key press moves the value one grid step in its
-//   direction when the position quantizes to the value in effect (slider_step.js). A pointer drag (pointerdown to release) takes
+//   direction when the position quantizes to the value in effect (stepOrHold). A pointer drag (pointerdown to release) takes
 //   the grid point nearest the pointer's value at each position: the positions of one grid point (its plateau) hold it, with no
 //   step. The thumb shows get()'s position again on change, blur and the release of a drag (a drag also ends on blur or a cancel).
-// - The text a value shows (slider_text.js) is computed before the value commits. A text function that throws, or returns no
+// - The text a value shows (textOf) is computed before the value commits. A text function that throws, or returns no
 //   string, throws naming it. A drag or a typed value then leaves the slider on its last good value, text and state (onInput is not
 //   called) and the error reaches the listener's caller (the browser reports it). The constructor checks the initial text; set() and
 //   span() change nothing on a refusal.
