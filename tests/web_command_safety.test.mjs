@@ -87,7 +87,7 @@ test('a phone\'s Stop is at the foot of the screen, presses the desk\'s Stop and
   let stops = 0;
   desk.append(button('E-stop', () => stops++, { variant: 'danger', attrs: { 'data-stop': '' } }));
   const dock = stopDock(desk);
-  dock.querySelector('button').click();
+  dock.root.querySelector('button').click();
   assert.equal(stops, 1);
-  assert.equal(dock.querySelector('button').textContent, 'E-stop');
+  assert.equal(dock.root.querySelector('button').textContent, 'E-stop');
 });

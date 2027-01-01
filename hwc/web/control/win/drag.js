@@ -1,5 +1,5 @@
 // The desk's drag (hwc/web/control/win/desk.js): a window moves by its grip or its head's blank room; Shift snaps it (geometry.js snap) to the
-// view's edges and the other windows, pressed or let go mid-drag too. A drop saves the window as the user's (desk: save), then
+// view's edges and the other windows, pressed or let go mid-drag too. The focused grip moves it with the arrow keys (Shift: further). A drop saves the window as the user's (desk: save), then
 // resolves what it now covers (desk: rearrange). The guides (gv, gh) are the desk's.
 import { setVar } from '../style.js';
 import { snap } from './geometry.js';
@@ -69,6 +69,19 @@ export function dragging({ gv, gh, shown, obstacles, view, place, save, rearrang
     save(id); // the moved window is the user's before anything is placed
     rearrange();
   }
+  const ARROWS = /** @type {Record<string, [number, number]>} */ ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] });
+  /** @param {Win} w @param {KeyboardEvent} e */
+  function nudge(w, e) {
+    const way = ARROWS[e.key];
+    if (!way || !can(w))
+      return;
+    e.preventDefault();
+    e.stopPropagation(); // the page's own arrow keys do not hear it
+    const b = box(w.root), by = e.shiftKey ? 50 : 10;
+    place(w, b.x + way[0] * by, b.y + way[1] * by);
+    save(w.id);
+    rearrange();
+  }
   const shift = (/** @type {boolean} */ on) => (/** @type {KeyboardEvent} */ e) => {
     if (drag && e.key === 'Shift' && drag.shift !== on) {
     drag.shift = on;
@@ -79,7 +92,7 @@ export function dragging({ gv, gh, shown, obstacles, view, place, save, rearrang
   window.addEventListener('keydown', down);
   window.addEventListener('keyup', up);
   return {
-    grab, track, drop,
+    grab, track, drop, nudge,
     busy: () => !!drag, // a layout asked while a window is dragged waits for the drop
     dispose() {
       window.removeEventListener('keydown', down);

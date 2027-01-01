@@ -55,6 +55,9 @@ body.phone .win :is(.btn, button):not(.lights *), body.phone .win select { min-h
 body.phone .win .seg.dark button { min-height: 30px; }
 
 /* Stop (control/win/stopdock.js): over everything but the word about a locked press, above the keyboard and the home indicator */
+/* until the script has made this a phone page, the desktop windows are not shown (at most 5 s: a page without the sheet still appears) */
+@media (max-width: 640px), (max-height: 520px) { body:not(.phone) :is(.desk, .lib-fab) { animation: phone-late 0s 5s backwards; } }
+@keyframes phone-late { from { visibility: hidden; } }
 body.phone:has(> .stopdock) [data-stop] { display: none; } /* the dock is the one Stop: it presses this one */
 body.phone:has(> .stopdock) [data-stop] { display: none; } /* the dock is the one Stop: it presses this one */
 .stopdock { position: fixed; left: 0; right: 0; bottom: var(--kb, 0px); z-index: var(--z-stop); box-sizing: border-box;

@@ -77,8 +77,8 @@ export function phoneShell({ desk, bar, onCover, groups: GROUPS, key: KEY = 'hwc
   const head = el('div', { class: 'sheet-head' }, grabber, halves.root);
 
   // ---- the sheet's height: a detent, or where a drag of its head has it ----
-  let dock = /** @type {HTMLElement | null} */ (null);
-  const ds = () => detents(window.innerHeight, 168 + (dock?.offsetHeight ?? 0)); // the dock lies over the sheet's foot
+  let dock = /** @type {ReturnType<typeof stopDock>} */ (null);
+  const ds = () => detents(window.innerHeight, 168 + (dock?.root.offsetHeight ?? 0)); // the dock lies over the sheet's foot
   let h = ds()[at], drag = /** @type {{ y: number, from: number, dy: number, t: number, v: number, tap: boolean } | null} */ (null);
   const put = (/** @type {number} */ x) => {
     h = x;
@@ -120,6 +120,9 @@ export function phoneShell({ desk, bar, onCover, groups: GROUPS, key: KEY = 'hwc
     const { height, offsetTop } = /** @type {VisualViewport} */ (vv);
     setVar(body, '--kb', `${Math.max(0, Math.round(window.innerHeight - height - offsetTop))}px`);
     setVar(body, '--vv-top', `${Math.max(0, Math.round(offsetTop))}px`);
+    const typing = document.activeElement;
+    if (typing?.matches('input, textarea') && desk.contains(typing))
+      requestAnimationFrame(() => typing.scrollIntoView({ block: 'nearest' }));
   };
   vv?.addEventListener('resize', keyboard);
   vv?.addEventListener('scroll', keyboard);
@@ -127,11 +130,11 @@ export function phoneShell({ desk, bar, onCover, groups: GROUPS, key: KEY = 'hwc
   function apply() {
     const on = mq.matches;
     body.classList.toggle('phone', on);
-    dock?.remove();
+    dock?.dispose();
     dock = on ? stopDock(desk) : null;
     if (dock)
-      body.append(dock);
-    setVar(body, '--stop-h', dock ? `${dock.offsetHeight}px` : '');
+      body.append(dock.root);
+    setVar(body, '--stop-h', dock ? `${dock.root.offsetHeight}px` : '');
     if (!on) {
       head.remove();
       open(false);

@@ -252,3 +252,22 @@ test('the desk to a few windows alone: they take the room at their own size, the
   assert.deepEqual(at(), was);
   desk.dispose();
 });
+
+test('the focused grip moves its window with the arrow keys (Shift: further); the key goes no further', () => {
+  const { wins, done } = deskWith(['power']);
+  try {
+    const grip = wins.power.root.querySelector('.grip'), at = () => num(wins.power.root.style.getPropertyValue('--win-x'));
+    const key = (k, shiftKey = false) => {
+      const e = new Event('keydown', { bubbles: true, cancelable: true });
+      Object.assign(e, { key: k, shiftKey });
+      grip.dispatchEvent(e);
+      return e;
+    };
+    const from = at();
+    assert.ok(key('ArrowRight').defaultPrevented);
+    assert.equal(at(), from + 10);
+    key('ArrowRight', true);
+    assert.equal(at(), from + 60);
+    assert.equal(grip.getAttribute('tabindex'), '0', 'Tab reaches it');
+  } finally { done(); }
+});

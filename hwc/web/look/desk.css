@@ -43,7 +43,8 @@
   transition: opacity 120ms; }
 .win > .grip::before { content: ''; position: absolute; inset: calc((var(--hit) - 13px) / -2) calc((var(--hit) - 9px) / -2); }
 .win.panel > .grip { color: var(--panel-ink); }
-.win > .grip:hover, .win.dragging > .grip { opacity: 0.85; }
+.win > .grip:hover, .win > .grip:focus-visible, .win.dragging > .grip { opacity: 0.85; }
+.win > .grip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .win.dragging > .grip { cursor: grabbing; }
 
 /* sizes */

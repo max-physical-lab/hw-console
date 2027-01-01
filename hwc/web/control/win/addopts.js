@@ -23,7 +23,7 @@ export function windowNodes({ id, kind, title = null, nameWhenOpen = true, sizes
   const close = button('×', () => onClose?.(), { title: 'take it off the desk (Components puts it back)', attrs: { class: 'close', 'aria-label': 'close' } });
   close.hidden = !onClose;
   const name = title == null ? null : el('span', { class: 'name', ...(nameWhenOpen ? {} : { 'data-c': 'only' }) }, title);
-  const grip = el('span', { class: 'grip', title: 'drag to move · hold Shift to snap' });
+  const grip = el('span', { class: 'grip', title: 'drag to move · hold Shift to snap · or focus and use the arrow keys', tabindex: 0, role: 'button', 'aria-label': `move ${title ?? id}` });
   const content = el('div', { class: 'body' }, ...body);
   const hd = el('div', { class: 'head' }, el('span', { class: 'lights' }, close, grow), name, ...head,
     el('span', { class: 'end', 'data-c': 'also' }, ...end));

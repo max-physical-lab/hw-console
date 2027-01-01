@@ -174,10 +174,8 @@ export function makeDesk(/** @type {{ plan: import('./arrange.js').Columns & { n
     setVar(w.root, '--win-z', (layoutOf(w.id)?.safety ? 1000 : 0) + z);
   };
 
-  // A window: id, kind ('card' control | 'panel' observe), title (text; null:
-  // none), sizes (after c) and widths {size: px}; head: nodes after the name,
-  // end: nodes at the title's right (mark them data-c to keep them collapsed);
-  // body: the content; sized(size): its own layout per size (a chart's height).
+  // A window: id, kind ('card' control | 'panel' observe), title (text; null: none), sizes (after c) and widths {size: px}; head: nodes after
+  // the name, end: nodes at the title's right (mark them data-c to keep them collapsed); body: the content; sized(size): its layout per size.
   function add(/** @type {import('./addopts.js').AddOpts} */ { id, kind, title = null, nameWhenOpen = true, sizes, widths, head = [], end = [], body = [], sized = undefined, onClose = null }) {
     const w = windowNodes({ id, kind, title, nameWhenOpen, sizes, widths, head, end, body, sized, onClose }, { step });
     const { root: r, head: hd, grip } = w;
@@ -185,6 +183,7 @@ export function makeDesk(/** @type {{ plan: import('./arrange.js').Columns & { n
     w.off = r.hidden; // its panel, or the person, has it off the desk
     paintWin(ctx, w);
     grip.addEventListener('pointerdown', (e) => dragger.grab(w, grip, e));
+    grip.addEventListener('keydown', (e) => dragger.nudge(w, e));
     // the head's blank room drags too; a drag's moves reach the window (pointer capture), so it hears them all
     hd.addEventListener('pointerdown', (e) => {
       if (!/** @type {Element} */ (e.target).closest(NO_DRAG))
