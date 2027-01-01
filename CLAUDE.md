@@ -46,4 +46,4 @@
 
 ## 路線
 
-已完成：契約、viewer＋FK、importer、tol／parity／stamp／mj、serve、run／replay（P4）。未做：operator 頁的通用外殼（`link|playout|win/*` 等，設計備忘 D3，Microduck 要才做）、Stewart 的 stamp／closure 改用 hwc 的（設計備忘 phase 6，建議不排）。細節在 stewart-platform-2-0 的 hw-console 設計備忘。
+已完成：契約、viewer＋FK、importer、tol／parity／stamp／mj、serve、run／replay（P4）、控制頁的全部共用模組（`hwc/web/control`，測試用雙軸玩具機）。未做：Stewart 的 stamp／closure 改用 hwc 的（設計備忘 phase 6，建議不排）。細節在 stewart-platform-2-0 的 hw-console 設計備忘。
