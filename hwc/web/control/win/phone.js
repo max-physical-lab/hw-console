@@ -114,9 +114,13 @@ export function phoneShell({ desk, bar, onCover, groups: GROUPS, key: KEY = 'hwc
   head.addEventListener('pointerup', drop);
   head.addEventListener('pointercancel', drop);
 
-  // the keyboard shrinks the visual viewport only (iOS): what is fixed at the foot moves up by what it hides
+  // the keyboard shrinks and pans the visual viewport only (iOS): what is fixed at the foot moves up, the bar at the top moves down
   const vv = window.visualViewport;
-  const keyboard = () => setVar(body, '--kb', `${Math.max(0, Math.round(window.innerHeight - /** @type {VisualViewport} */ (vv).height - /** @type {VisualViewport} */ (vv).offsetTop))}px`);
+  const keyboard = () => {
+    const { height, offsetTop } = /** @type {VisualViewport} */ (vv);
+    setVar(body, '--kb', `${Math.max(0, Math.round(window.innerHeight - height - offsetTop))}px`);
+    setVar(body, '--vv-top', `${Math.max(0, Math.round(offsetTop))}px`);
+  };
   vv?.addEventListener('resize', keyboard);
   vv?.addEventListener('scroll', keyboard);
 

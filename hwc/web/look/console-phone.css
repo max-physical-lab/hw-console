@@ -3,7 +3,7 @@
  * it loads right after console.css (control.html). */
 /* ---------- a phone (body.phone, win/phone.js): across the top; head · ⋯, then the status line;
    ⋯ opens the rest under them (over the view). Touch targets ≥ 38 px. ---------- */
-body.phone .console { top: max(var(--space-3), env(safe-area-inset-top)); left: var(--space-3); right: var(--space-3); width: auto;
+body.phone .console { top: calc(var(--vv-top, 0px) + max(var(--space-3), env(safe-area-inset-top))); left: var(--space-3); right: var(--space-3); width: auto;
   display: grid; grid-template-columns: minmax(0, 1fr) auto auto; padding: 0; }
 body.phone .console > * { grid-column: 1 / -1; }
 body.phone .console > .head { grid-row: 1; grid-column: 1; min-height: 44px; padding-right: var(--space-2); border: 0; }

@@ -6,7 +6,7 @@
 body.phone { overflow: hidden; --tap: 44px; }
 
 /* ---------- the top bar: one row, its modes; ⋯ opens the rest ---------- */
-body.phone .topbar { top: max(var(--space-3), env(safe-area-inset-top)); width: calc(100vw - 16px); max-width: none;
+body.phone .topbar { top: calc(var(--vv-top, 0px) + max(var(--space-3), env(safe-area-inset-top))); width: calc(100vw - 16px); max-width: none;
   flex-wrap: nowrap; justify-content: space-between; padding: var(--space-1); gap: 0; border-radius: var(--radius-card); }
 body.phone .topbar > .sec { display: none; }
 body.phone .topbar > .sec.mode { display: flex; flex: 1; justify-content: space-between; padding: 0; border: 0; margin: 0; }
