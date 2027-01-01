@@ -41,7 +41,7 @@ export function juxtapose(app, { here = hubTarget, hubs = () => getJson(`${here.
 
   // ---- what is on screen ----
   const note = el('div', { class: 'jux-note' }), status = el('div', { class: 'jux-status' });
-  const range = slider({ label: 'Distance', min: 0, max: MAX, step: 0.01, value: distance, readout: 'output', unit: '×',
+  const range = slider({ label: 'Spacing', min: 0, max: MAX, step: 0.01, value: distance, readout: 'output', unit: 'widths',
     format: (x) => x.toFixed(2), onInput: (x) => { distance = x; stand(); }, onChange: keep });
   const strip = el('section', { class: 'sys jux', 'aria-label': 'two machines', hidden: '' }, note, range.root, status);
   const tags = [el('div', { class: 'jux-tag', hidden: '' }), el('div', { class: 'jux-tag other', hidden: '' })];

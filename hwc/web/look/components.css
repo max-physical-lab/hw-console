@@ -139,6 +139,7 @@
 /* long or translated words wrap or shorten inside their box: nothing is ever wider than what holds it */
 .card, .panel, .win, .field, .row, .check { min-width: 0; overflow-wrap: break-word; }
 select, .field > select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+button, .btn { overflow-wrap: normal; } /* a label never breaks inside a word (a card's break-word is for long strings) */
 .seg button, .seg-b { min-width: 0; max-width: 100%; }
 .seg-b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0 2px; }

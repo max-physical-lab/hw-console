@@ -19,6 +19,11 @@ body.phone .console input[type=range] { --thumb-size: 22px; }
 .console input[type=range]:disabled { cursor: default; }
 body.phone .console .libbtn { display: inline-flex; } body.phone .console .foot > :last-child { display: none; } /* a phone: no ⌘K */
 body.phone .console .foot { flex-wrap: wrap; row-gap: var(--space-1); padding-top: var(--space-2); padding-bottom: var(--space-2); }
+/* closed, under the switcher (which names the machine): badge, status and ⋯ on one row, the view gets the rest */
+body.phone:has(.hubs:not([hidden])) .console:not(.open) { grid-template-columns: auto minmax(0, 1fr) auto; }
+body.phone:has(.hubs:not([hidden])) .console:not(.open) > .head { grid-column: 1; }
+body.phone:has(.hubs:not([hidden])) .console:not(.open) :is(.mtitle, .mstate) { display: none; }
+body.phone:has(.hubs:not([hidden])) .console:not(.open) > .foot { grid-row: 1; grid-column: 2; align-self: center; border: 0; }
 @media (orientation: portrait) {
   body.phone .paused-badge { top: calc(var(--bar-bottom, 120px) + var(--space-2)); }
   body.phone .viewcube { top: calc(var(--bar-bottom, 120px) + var(--space-2)); }

@@ -13,7 +13,9 @@ const DOC = { hubs: [
 
 test('a hub says whether it runs, whose tab it is, and an emulator behind the real hub', () => {
   assert.deepEqual(hubView(DOC.hubs[0]), { label: 'SIM', state: 'this tab', tone: 'self' });
-  assert.deepEqual(hubView(DOC.hubs[1]), { label: 'REAL', state: 'drives off', tone: 'up' });
+  assert.deepEqual(hubView(DOC.hubs[1]), { label: 'REAL', state: 'drives off', tone: 'up', level: null });
+  const table = (/** @type {string} */ state) => (state === 'fault' ? { tone: 'alarm' } : null);
+  assert.equal(hubView({ name: 'real', up: true, power: 'fault' }, table).level, 'alarm', 'a fault takes the table\'s colour');
   assert.equal(hubView({ name: 'real', up: false }).state, 'not running');
   assert.equal(hubView({ name: 'real', up: true, kind: 'emu' }).label, 'REAL · emu');
 });

@@ -1,6 +1,6 @@
 // The machine switcher (web/look/console.css .hubs): a card at the top center with one segment per machine's hub — SIM, REAL
 // (/api/hubs, host/tools/hubs.py: deploy/ops.json's hubs as each answers now) — this tab's lit in its machine's color, each
-// saying whether it runs (a real hub: its drives' power). A segment is a link to that hub's playground (⌘/Ctrl-click: a new tab);
+// saying whether it runs (a real hub: its drives' power, in the colour the machine's status table gives that state). A segment is a link to that hub's playground (⌘/Ctrl-click: a new tab);
 // a plain press moves this tab's line there without loading again (`onSwitch`: link.js retarget) when the hub runs the page's own
 // build, else it loads that page. A hub that does not answer is not a link. The choice is this tab's, never shared: another
 // browser stays on the machine it watches; every page on one hub sees the same machine (its one host).
@@ -11,11 +11,13 @@ import { hubTarget } from './hubtarget.js';
 import { getJson } from '../shared/fetch.js';
 
 
-// a hub (/api/hubs row) -> {label, state, tone}: pure
+// a hub (/api/hubs row) -> {label, state, tone, level}: pure. tone: whether it answers; level: how its drives' state is (the
+// table's row tone: fine | cool | hot | alarm), null where nothing is said of them.
 /** @typedef {{ name: string, kind?: string, up?: boolean, self?: boolean, power?: string, sha?: string | null, port?: number, url?: string }} Hub */
 /** @typedef {{ hubs?: Hub[] } | null | undefined} Doc */
-/** @param {Hub} h */
-export function hubView(h) {
+/** @typedef {(state: string) => ({ tone: string | null } | null)} RowOf */
+/** @param {Hub} h @param {RowOf} [rowOf] */
+export function hubView(h, rowOf = () => null) {
   const kind = h.kind ?? h.name, label = h.kind && h.kind !== h.name ? `${h.name.toUpperCase()} · ${h.kind}` : h.name.toUpperCase();
   if (!h.up)
     return { label, state: 'not running', tone: 'down' };
@@ -23,14 +25,14 @@ export function hubView(h) {
     return { label, state: 'this tab', tone: 'self' };
   if (kind === 'sim')
     return { label, state: 'running', tone: 'up' };
-  return { label, state: h.power ? `drives ${h.power}` : 'running', tone: 'up' };
+  return { label, state: h.power ? `drives ${h.power}` : 'running', tone: 'up', level: h.power ? rowOf(h.power)?.tone ?? null : null };
 }
 
 /**
  * Paints `rows` (/api/hubs hubs) as one link per hub in `root`, made on first sight: the words and tone of hubView, the title, the href of a hub that runs and is not
  * this tab's, aria-current. The painter of the hub switcher; what differs is `how`:
- * make() -> {a, label, state} (the link and the two nodes that take the words), title(h, v), href(h).
- * @param {HTMLElement} root @param {Map<string, any>} segs @param {any[]} rows @param {{make: () => any, title: (h: any, v: any) => string, href: (h: any) => string}} how
+ * make() -> {a, label, state} (the link and the two nodes that take the words), title(h, v), href(h), view(h) (hubView).
+ * @param {HTMLElement} root @param {Map<string, any>} segs @param {any[]} rows @param {{make: () => any, title: (h: any, v: any) => string, href: (h: any) => string, view: (h: any) => ReturnType<typeof hubView>}} how
  */
 function paintHubs(root, segs, rows, how) {
   root.hidden = !rows.length;
@@ -42,10 +44,13 @@ function paintHubs(root, segs, rows, how) {
       segs.set(h.name, s);
       root.append(s.a);
     }
-    const v = hubView(h);
+    const v = how.view(h);
     put(s.label, v.label);
     put(s.state, v.state);
     s.a.dataset.tone = v.tone;
+    if (v.level)
+      s.a.dataset.level = v.level; else
+      delete s.a.dataset.level;
     s.a.dataset.kind = h.kind ?? h.name;
     s.a.title = how.title(h, v);
     if (h.up && !h.self)
@@ -90,10 +95,11 @@ export function inPage(h, page) {
 
 /**
  * get(): the /api/hubs document (by default the hub this tab's line is on answers: a hub that served the page and went away, a deploy, does not
- * freeze the switcher; its sibling_cors lets the page read it); onSwitch(h): move this tab's line to hub h (none: every press loads its page) -> {root}
+ * freeze the switcher; its sibling_cors lets the page read it); onSwitch(h): move this tab's line to hub h (none: every press loads its page);
+ * rowOf: the machine's status table (a power state's row, for its colour) -> {root}
  */
-/** @param {{ here?: typeof hubTarget, get?: () => Promise<Doc>, every?: (fn: () => void, ms: number) => unknown, onSwitch?: ((h: Hub) => void) | null }} [o] */
-export function hubSwitch({ here = hubTarget, get = () => getJson(`${here.origin()}/api/hubs`, { signal: AbortSignal.timeout(policy.hub.poll) }), every = policy.every, onSwitch = null } = {}) {
+/** @param {{ here?: typeof hubTarget, get?: () => Promise<Doc>, every?: (fn: () => void, ms: number) => unknown, onSwitch?: ((h: Hub) => void) | null, rowOf?: RowOf }} [o] */
+export function hubSwitch({ here = hubTarget, get = () => getJson(`${here.origin()}/api/hubs`, { signal: AbortSignal.timeout(policy.hub.poll) }), every = policy.every, onSwitch = null, rowOf = () => null } = {}) {
   const root = el('nav', { class: 'hubs sys', 'aria-label': 'switch machine', hidden: '' });
   const segs = /** @type {Map<string, { a: HTMLAnchorElement, label: HTMLElement, state: HTMLElement }>} */ (new Map()); // name -> {a, label, state}
   let last = /** @type {Doc} */ (null), page = /** @type {Hub | null} */ (null); // the latest document; the row of the hub that served the page, as first seen: its build (the page's, whatever that hub runs later)
@@ -114,6 +120,7 @@ export function hubSwitch({ here = hubTarget, get = () => getJson(`${here.origin
     title: (/** @type {Hub} */ h, /** @type {{ label: string }} */ v) => (!h.up ? `${v.label} is offline` : h.self ? `${v.label}: this tab`
       : onSwitch && inPage(h, page) ? `Switch to ${v.label}` : `Open ${v.label}`),
     href: (/** @type {Hub} */ h) => /** @type {string} */ (h.url),
+    view: (/** @type {Hub} */ h) => hubView(h, rowOf),
   };
   const mine = (/** @type {Hub} */ h) => (onSwitch ? h.port === here.port() : h.self); // the hub this tab's line is on
   const paint = (/** @type {Doc} */ doc) => {

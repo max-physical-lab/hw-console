@@ -96,6 +96,10 @@
 .hubs .dot { grid-row: 1 / 3; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-muted); }
 .hubs .hub[data-kind="sim"] { --hk: var(--sky); } .hubs .hub[data-kind="emu"] { --hk: var(--amber); } .hubs .hub[data-kind="real"] { --hk: var(--red); }
 .hubs .hub[data-tone="up"] .dot { background: var(--ok-ink); }
+/* the drives' state, in the machine's status table's colours (a fault never looks fine) */
+.hubs .hub[data-tone="up"][data-level="alarm"] { --level: var(--bad-ink); } .hubs .hub[data-tone="up"][data-level="hot"] { --level: var(--warn-ink); }
+.hubs .hub[data-tone="up"][data-level="cool"] { --level: var(--soft-ink); }
+.hubs .hub[data-level] .dot { background: var(--level, var(--ok-ink)); } .hubs .hub[data-level] .hstate { color: var(--level, var(--ink-muted)); }
 .hubs .hub[data-tone="down"] { opacity: 0.55; } .hubs .hub[data-tone="down"] .dot { background: transparent; border: 1.5px solid var(--ink-muted); box-sizing: border-box; }
 .hubs .hub[data-tone="self"] { background: var(--hk); color: var(--panel); }
 .hubs .hub[data-tone="self"] .hstate { color: inherit; opacity: 0.75; } .hubs .hub[data-tone="self"] .dot { background: currentColor; }
@@ -105,7 +109,10 @@
 @media (max-width: 980px) { body:not(.phone) .hubs { top: calc(var(--space-5) + 42px); left: var(--space-5); right: calc(384px + 2 * var(--space-5)); } body:not(.phone) .hubs .hub { flex: 1 1 0; min-width: 0; } body:not(.phone) .hubs .hub b { letter-spacing: 0.04em; } }
 /* a phone: a strip across the top, the console under it (the console starts under the switcher's measured bottom: --hubs-bottom, hubswitch.js) */
 body.phone .hubs { top: max(var(--space-3), env(safe-area-inset-top)); left: var(--space-3); right: var(--space-3); transform: none; }
-body.phone .hubs .hub { flex: 1; min-width: 0; min-height: 36px; } body.phone .hubs .hub b { letter-spacing: 0.04em; }
+body.phone .hubs .hub { flex: 1; min-width: 0; min-height: 36px; grid-template-columns: auto auto auto; grid-template-rows: auto; justify-content: center; }
+body.phone .hubs .hub b { grid-column: 2; letter-spacing: 0.04em; } body.phone .hubs .hstate { grid-column: 3; }
+body.phone .hubs .hub :is(.dot, b, .hstate) { grid-row: 1; }
+body.phone .hubs .hub[data-tone="self"] .hstate { display: none; } /* its lit segment says it */
 body.phone:has(.hubs:not([hidden])) .console { top: calc(var(--hubs-bottom, 96px) + var(--space-2)); }
 @media (orientation: landscape) { body.phone .hubs { right: auto; width: min(420px, calc(100vw - min(360px, 46vw) - 2 * var(--space-3))); box-sizing: border-box; } }
 
