@@ -43,6 +43,7 @@
     "tests/band.test.mjs",
     "tests/pointer.test.mjs",
     "tests/fetch_json.test.mjs",
+    "tests/web_command_safety.test.mjs",
     "tests/playout*.test.mjs",
     "hwc/web/test-dom.mjs",
     "hwc/web/test-fakes.mjs"
