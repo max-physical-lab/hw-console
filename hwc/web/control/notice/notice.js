@@ -1,4 +1,4 @@
-// Form 4, the transient message: a notice with a level and a timer, and a container that is a notice by its own content (hwc/web/control/notice/index.js
+// Form 4, the transient message: a notice with a level and a timer, and a container that is a notice by its own content (hwc/hwc/web/control/notice/index.js
 // lists the five forms). Its timer is the policy's (policy.notice); the page's only other timers are the caller's.
 import { policy } from '../policy.js';
 import { el, put } from '../ui.js';

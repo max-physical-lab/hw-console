@@ -3,14 +3,14 @@
 // the row's published fields, in the host's own order: the link, then the lease (admit_common), then the pause (emuadmit), then the
 // machine's state (the handler's own check). Every window reads it through gate.why(key); the words are the reasons table below.
 // A key with no verb row on this machine is not here (its kind or rig does not have the verb): its reason is WHY.absent, the control is
-// hidden where it is bound (hwc/web/control/gate/bind.js), and it is no lock anywhere; a stop key with no row is still a stop (STOP_ROW: never locked).
+// hidden where it is bound (hwc/hwc/web/control/gate/bind.js), and it is no lock anywhere; a stop key with no row is still a stop (STOP_ROW: never locked).
 // Pure apart from the store: facts() is read on each ask (fresh).
 //
 // facts() -> {up, paused, off, state, lead, readiness, row(type, action)}
 //   calibrating: the host's calibration job runs: it locks every row that drives, but for what ends it (endsCalibration);
 //   held: why the host refuses every motion (its own words for the hold that stands: host.power.held), or null: it locks the rows that move the
 //   target, the ones that need the machine on; a mode's switch only shows its controls, so only a mode that starts moving (balance) is one;
-//   playback: the run being played back in place (hwc/web/control/playback/), or null: it locks every row that is not a stop or a data row (below);
+//   playback: the run being played back in place (hwc/hwc/web/control/playback/), or null: it locks every row that is not a stop or a data row (below);
 //   up: the link; paused: the simulation (Pause, or asked); state: the power ('on' | 'off' | 'stopped' | …; the hello's gate block, the frame's
 //   host.power); off: state is not 'on' (kept for the callers that asked it); lead: who else drives (lease.js view().lead, null when this
 //   page may); readiness: hello.readiness (modereg, the modes that may run); row(type, action): the verb row on this machine, or null.
@@ -31,7 +31,7 @@ export const WHY = { down: 'Not connected', paused: 'Paused', off: 'Motors are o
   playback: 'Playing a recording', calibrating: 'Calibrating', busy: 'Not possible now' };
 // what the machine's state says when a control needs it on
 const STATE_WHY = Object.freeze({ [OFF]: WHY.off, [BOOTING]: 'Starting', [ENABLING]: 'Turning on', [CLEARING]: 'Clearing', [STOPPED_STATE]: 'Stopped', [FAULT]: 'Safety stop' });
-// a reason that says the control is not on this machine: it is hidden, not locked (bind.js, console.js, hwc/web/control/notice/index.js)
+// a reason that says the control is not on this machine: it is hidden, not locked (bind.js, console.js, hwc/hwc/web/control/notice/index.js)
 export const isAbsent = (w) => w === WHY.absent;
 export const LEASED = 'Someone else has control';
 // the need a row with no `power` field reads: not a need the page knows, so it locks
@@ -133,8 +133,8 @@ export function createGate(facts) {
   };
 }
 
-// The facts the page's gate reads (hwc/web/control/main.js createGate), as the page's shared state holds them (hwc/web/control/state/pageState.js). session: each hello
-// (its verb rows may differ); a change of any field re-applies the locks (hwc/web/control/main.js subscribes with it).
+// The facts the page's gate reads (hwc/hwc/web/control/main.js createGate), as the page's shared state holds them (hwc/hwc/web/control/state/pageState.js). session: each hello
+// (its verb rows may differ); a change of any field re-applies the locks (hwc/hwc/web/control/main.js subscribes with it).
 // mode: lock() reads the mode (the stream and move targets' gates differ by it), so a mode change relocks; sendWhy is a gate.why call, read live.
 export const gateFacts = (s) => ({ link: s.link, paused: s.paused, power: s.power, lease: s.lease, ready: s.ready, mode: s.mode, session: s.session, playback: s.playback, calibrating: s.calibrating, held: s.held });
 

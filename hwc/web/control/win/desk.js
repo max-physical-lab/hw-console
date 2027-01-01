@@ -1,14 +1,14 @@
 // makeDesk is one closure that owns the state the desk writes: the windows,
 // the saved layout, z, and the relayout queue (queued, missed, resizing, unclear). add, step and the observers write that queue and z,
 // so they cannot leave the closure without passing the state as mutable getters and setters. The arrange pipeline (arrange, paint) moved out
-// (hwc/web/control/win/arrange.js) and the saved layout's persistence (hwc/web/control/win/saved.js): both take this closure's values through a ctx.
+// (hwc/hwc/web/control/win/arrange.js) and the saved layout's persistence (hwc/hwc/web/control/win/saved.js): both take this closure's values through a ctx.
 // The control page's desk: every card and panel is a window over the view (hwc/hwc/web/look/desk.css). Dragged by its grip or title
-// (hwc/web/control/win/drag.js); ⤢/⤡ toggles its two sizes (the smallest open one, the largest), × takes it off (onClose: the Components menu).
-// Math: hwc/web/control/win/geometry.js; overlap rules: hwc/web/control/win/layout.js. The plan lays the shown ones out (columns and a bottom row) whenever one is
+// (hwc/hwc/web/control/win/drag.js); ⤢/⤡ toggles its two sizes (the smallest open one, the largest), × takes it off (onClose: the Components menu).
+// Math: hwc/hwc/web/control/win/geometry.js; overlap rules: hwc/hwc/web/control/win/layout.js. The plan lays the shown ones out (columns and a bottom row) whenever one is
 // shown, hidden or changes height, or the view changes; fit steps the unplaced ones down to fit, resolve moves the unplaced one of
 // any two that overlap. A window the user moved or sized is theirs: kept by its nearest corner (its anchor), remembered in this
 // browser; the others move aside for it. The fixed cards (band()) are obstacles; each column starts under the ones over its edge.
-// A narrow view (hwc/web/control/win/strip.js): the instruments are tiles in a strip along the bottom edge, and the columns end above it.
+// A narrow view (hwc/hwc/web/control/win/strip.js): the instruments are tiles in a strip along the bottom edge, and the columns end above it.
 import { setVar } from '../style.js';
 import { el, retitle } from '../ui.js';
 import { store } from '../../ui/dom.js';
@@ -26,8 +26,8 @@ const NO_DRAG = '.lights, button, input, select, textarea, label, a'; // a head'
 
 // plan: {left, right, bottom: [ids] (the default columns and row, in order),
 // fill: the bottom row's id that takes the room left, narrow: the narrow view's
-// columns (hwc/web/control/plan.js). Each window's size, min, shrink, squeeze, safety and strip
-// are its layout (hwc/web/control/window/registry.js); obstacles():
+// columns (hwc/hwc/web/control/plan.js). Each window's size, min, shrink, squeeze, safety and strip
+// are its layout (hwc/hwc/web/control/window/registry.js); obstacles():
 // elements to snap to besides the windows (the top bar, the view cube); band():
 // the elements that hang under the top bar (the view's top is under them); key:
 // where the layout is remembered.
@@ -41,7 +41,7 @@ export function makeDesk({ plan, registry, key = 'hwc.layout', obstacles = () =>
   document.body.append(root, gv, gh, toast.root);
   const wins = new Map(); // id -> window
   const observers = []; // every window's ResizeObserver (dispose)
-  let saved = loadPlan(key); // {id: {a: anchor, s: size}} | null: the plan's (hwc/web/control/win/saved.js)
+  let saved = loadPlan(key); // {id: {a: anchor, s: size}} | null: the plan's (hwc/hwc/web/control/win/saved.js)
   let only = /** @type {((id: string) => boolean) | null} */ (null), before = /** @type {Map<string, string> | null} */ (null); // `keep`: which windows have the desk to themselves, and every window's size before
   let z = 1, missed = false, queued = /** @type {any} */ (0); // missed: a layout skipped while dragging
   const phone = window.matchMedia(PHONE);
@@ -66,7 +66,7 @@ export function makeDesk({ plan, registry, key = 'hwc.layout', obstacles = () =>
     return { ...v, bottom: s.top - G, strip: s };
   };
   const fixed = () => view().fixed.map((b) => ({ id: '#fixed', ...b, saved: true })); // the console: it never moves
-  // what the planners (hwc/web/control/win/arrange.js) read and write through: this closure's values, by function
+  // what the planners (hwc/hwc/web/control/win/arrange.js) read and write through: this closure's values, by function
   const ctx = { wins, shown, cur, view, tiles, saved: () => saved, fixed, setSize, place, save, registry,
     stripView: strip, say, reanchor: (w) => reanchor(w), busy: () => dragger.busy(), phoneView: () => phone.matches,
     noteMissed: () => { missed = true; }, resetQueued: () => { queued = 0; }, onlyView: () => only };
@@ -124,7 +124,7 @@ export function makeDesk({ plan, registry, key = 'hwc.layout', obstacles = () =>
     }, unclear ? policy.desk.relayout : policy.desk.coalesce);
   };
 
-  // the user's windows (hwc/web/control/win/saved.js savePlan): the one just moved or sized (id) and those already theirs keep their anchor and size
+  // the user's windows (hwc/hwc/web/control/win/saved.js savePlan): the one just moved or sized (id) and those already theirs keep their anchor and size
   function save(id = null) {
     if (id !== null) {
       const w = wins.get(id), at = box(w.root);
@@ -235,7 +235,7 @@ export function makeDesk({ plan, registry, key = 'hwc.layout', obstacles = () =>
   const stack = () => {
     if (!phone.matches)
     later(true);
-  }; // a phone's layout: hwc/web/control/win/phone.js
+  }; // a phone's layout: hwc/hwc/web/control/win/phone.js
   phone.addEventListener('change', stack);
   const onNarrow = () => later(true); // the strip comes or goes: the layout is laid again
   narrow.addEventListener('change', onNarrow);

@@ -1,7 +1,7 @@
 // The control page on a phone (hwc/hwc/web/look/phone.css; chosen from three directions,
 // docs/process 240–245): the 3D view fills the screen, the desk's windows
-// (hwc/web/control/win/desk.js) live in a bottom sheet — a grabber, three detents (peek, half,
-// most: hwc/web/control/win/sheet.js), and Control | Monitor choosing which windows it holds —
+// (hwc/hwc/web/control/win/desk.js) live in a bottom sheet — a grabber, three detents (peek, half,
+// most: hwc/hwc/web/control/win/sheet.js), and Control | Monitor choosing which windows it holds —
 // and the view is framed in what the sheet leaves (hwc/web/operator/camera.js frameIn). The top
 // bar keeps one row: the modes, Pause (pause.js) and ⋯, which opens the rest
 // (SIM, VIEW, WINDOW, help) over the view. On its side the sheet is a column
