@@ -363,3 +363,4 @@ body[data-link="down"] .win .body { filter: grayscale(1); opacity: 0.6; }
 .win .axisbank .meter { grid-template-columns: minmax(34px, max-content) 1fr 8ch; }
 .axiscell > .row { margin-block: 0; }
 .turndial .dial-label { margin-bottom: var(--space-3); }
+.turn-whole > button { white-space: nowrap; padding-inline: var(--space-2); }
