@@ -13,7 +13,13 @@ export function touchGuard(range, report, restore) {
     const dx = held ? Math.abs(e.clientX - held.x) : 0;
     if (held && dx > SIDE && dx > Math.abs(e.clientY - held.y)) flush();
   });
-  range.addEventListener('pointerup', flush);
-  range.addEventListener('pointercancel', () => { if (held) { held = null; restore(); } });
+  const drop = () => { if (held) { held = null; restore(); } };
+  // iOS 26 Safari can end a quick vertical swipe with pointerup before pointercancel: a lift far below or above where it began is that swipe
+  range.addEventListener('pointerup', (e) => {
+    const dy = held ? Math.abs(e.clientY - held.y) : 0;
+    if (dy > SIDE && held && dy > Math.abs(e.clientX - held.x)) drop();
+    else flush();
+  });
+  range.addEventListener('pointercancel', drop);
   return { input: () => { if (held) held.moved = true; else report(); }, change: flush };
 }

@@ -61,6 +61,11 @@ test('a finger that scrolls over a slider commands nothing and leaves it; a side
   point(s.range, 'pointerup');
   s.range.dispatchEvent(new Event('change'));
   assert.deepEqual(got, [7, 4, -4]);
+  point(s.range, 'pointerdown');
+  drag(9);
+  point(s.range, 'pointerup', { clientY: 60 }); // a quick swipe that Safari ends with pointerup, not pointercancel
+  s.range.dispatchEvent(new Event('change'));
+  assert.deepEqual([got, s.range.value], [[7, 4, -4], '4']);
 });
 
 test('a held key lets go when the tab hides or a command key goes down', () => {
