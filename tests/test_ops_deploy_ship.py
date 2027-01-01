@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -34,12 +35,14 @@ GATE = """[ ! -e "$BENCH/powered" ] || { echo '{"ok": false, "code": "powered"}'
 class Bench:
     def __init__(self, tmp: Path) -> None:
         self.tmp, self.repo, self.deploy, self.host = tmp, tmp / "repo", tmp / "deploy", tmp / "host"
-        for d in (tmp / "bin", tmp / "units", self.host, self.repo / "deploy", self.repo / "src"):
+        for d in (tmp / "bin", tmp / "pi", tmp / "units", self.host, self.repo / "deploy", self.repo / "src"):
             d.mkdir(parents=True)
-        fakes = {"systemctl": SYSTEMCTL, "ssh": '#!/bin/sh\nfor last; do :; done\nexec sh -c "$last"\n', "sudo": '#!/bin/sh\nshift\nexec "$@"\n'}
+        fakes = {"systemctl": SYSTEMCTL, "ssh": '#!/bin/sh\nfor last; do :; done\nPATH="$BENCH/pi:$PATH" exec sh -c "$last"\n', "sudo": '#!/bin/sh\nshift\nexec "$@"\n'}
         for name, text in fakes.items():
             (tmp / "bin" / name).write_text(text)
             (tmp / "bin" / name).chmod(0o755)
+        # the target's sh is the Pi's: dash, which exports no `VAR=x eval` assignment (macOS's sh does)
+        (tmp / "pi" / "sh").symlink_to(shutil.which("dash") or "/bin/sh")
         table = {
             "schema": "hwc.ops/1", "project": "toy", "slug": "toy", "state_dir": str(tmp / "state"), "deploy_dir": str(self.deploy),
             "hosts": {"pi": {"ip": "127.0.0.1", "ssh": "me@pi", "role": "primary", "supervisor": "systemd", "sudo": True}},

@@ -123,7 +123,7 @@ fi
 fcmd=$(tget .deploy.files_cmd) ftree=$state/run/files.$svc changes=
 if [ -n "$fcmd" ]; then
   . "$here/deploy-files.sh"
-  rm -rf -- "${state:?}/run/files.${svc:?}" && mkdir -p "$ftree" && (cd "$staging" && OUT=$ftree HOST_ROOT=$hroot eval "$fcmd") ||
+  rm -rf -- "${state:?}/run/files.${svc:?}" && mkdir -p "$ftree" && (cd "$staging" && export OUT="$ftree" HOST_ROOT="$hroot" && eval "$fcmd") ||
     { log refused gate '{"code": "files_failed"}'; say "deploy.files_cmd failed: $fcmd"; exit 5; }
   changes=$(files_changed "$ftree" "$state/$svc.files")
 fi
