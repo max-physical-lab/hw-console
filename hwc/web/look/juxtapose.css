@@ -1,5 +1,5 @@
 /* Both machines on one screen (control/juxtapose/): the strip under the machine switcher, and the two name tags under the machines. */
-.jux { position: fixed; top: calc(var(--hubs-bottom, 0px) + var(--space-3)); left: 50%; transform: translateX(-50%); z-index: 900;
+.jux { position: fixed; top: calc(var(--hubs-bottom, 0px) + var(--space-3)); left: 50%; transform: translateX(-50%); z-index: var(--z-toast);
   width: min(330px, calc(100vw - 16px)); box-sizing: border-box; padding: var(--space-3) var(--space-5); display: grid; gap: var(--space-2); }
 .jux[hidden], .jux-tag[hidden] { display: none; }
 .jux input[type="range"] { touch-action: none; } /* the thumb's drag is the slider's, never a scroll */
@@ -7,7 +7,7 @@
 .jux[data-state="old"] .jux-status, .jux[data-state="lost"] .jux-status, .jux[data-state="refused"] .jux-status { color: var(--warn-ink); }
 .jux[data-state="fault"] .jux-status { color: var(--bad-ink); }
 body.phone .jux { top: calc(var(--bar-bottom, 0px) + var(--space-2)); }
-.jux-tag { position: fixed; left: var(--x); top: var(--y); transform: translate(-50%, var(--space-4)); z-index: 1; pointer-events: none;
+.jux-tag { position: fixed; left: var(--x); top: var(--y); transform: translate(-50%, var(--space-4)); z-index: var(--z-view); pointer-events: none;
   padding: 1px var(--space-3); border-radius: var(--radius-chip); background: var(--card); color: var(--ink); white-space: nowrap;
   font: var(--weight-strong) var(--text-label) var(--font-mono); border: 2px solid var(--ink-muted); }
 .jux-tag.other { border: 2px dashed var(--stage-simghost); }
