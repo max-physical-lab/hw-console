@@ -6,9 +6,10 @@ import threading
 
 import pytest
 
+from hwc.ops import durable
 from hwc.serve.control import admission, bench, machine, reads
 from hwc.serve.control.holdrecord import FILE
-from hwc.serve.control.lease import LEASE, Lease
+from hwc.serve.control.lease import LEASE, Lease, lease_frame
 from hwc.serve.control.stops import StopAdmission
 from hwc.serve.inbox import CAP, Inbox
 from hwc.serve.refused import Refused
@@ -147,3 +148,43 @@ def test_a_stop_sent_while_one_runs_runs_again_and_both_pages_are_answered(tmp_p
     toy.stops.submit_stop("stop", A, stop)
     threads[0]()
     assert len(ran) == 2 and answered == [A, B, 3] and not toy.stops.pending()
+
+
+def _refuses(*a):
+    raise OSError(28, "No space left on device")
+
+
+@pytest.mark.parametrize("next_hold", [None, "h2"], ids=["ran out", "changes hands"])
+def test_a_disk_that_refuses_the_last_seen_hold_does_not_keep_its_end_from_being_judged(tmp_path, monkeypatch, next_hold):
+    toy = Toy(tmp_path)
+    toy.take_hold("h1")
+    bench.watch_hold(toy)
+    path = toy.holds.record_path()
+    if next_hold is None:
+        path.write_text(path.read_text().replace('"expires": ', '"expires": -'))
+    else:
+        toy.holds.release(path, "h1")
+        toy.holds.take(path, next_hold, "me", "the next")
+    monkeypatch.setattr(durable, "replace_file", _refuses)
+    bench.watch_hold(toy)
+    assert any("not on disk" in m["message"] for m in toy.said if m["type"] == "error")
+    assert bool(toy.ended) == (next_hold is not None)  # (a hold that ran out is held and pinned, not ended by name)
+    assert (toy.pinned, len(toy.held)) == ((toy.holds.words.ran_out, 1) if next_hold is None else (None, 0))
+
+
+def test_a_broken_last_seen_record_pins_once_and_keeps_no_command_out(tmp_path):
+    (tmp_path / "hold-seen.json").write_text("{broken")
+    toy = Toy(tmp_path)
+    toy.page(A)
+    assert lease_frame(toy)["held"] and toy.send({"type": "claim"}) == "claimed"
+    bench.watch_hold(toy)
+    bench.watch_hold(toy)
+    assert len(toy.held) == 1 and toy.pinned == toy.holds.words.ran_out and toy.lease.seen is not None and toy.lease.seen.id is None
+    assert toy.send({"type": "power", "action": "release"}) is None
+
+
+def test_a_hold_action_nobody_knows_takes_nothing(tmp_path):
+    toy = Toy(tmp_path)
+    toy.page(A, hold="h1")
+    assert bench.admit_hold(toy, {"type": "hold", "action": "steal", "why": "x"}, A) == "hold: unknown action 'steal'"
+    assert toy.holds.read(toy.holds.record_path()) is None

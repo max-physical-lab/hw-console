@@ -37,7 +37,7 @@ def leads(live, msg: dict, page) -> bool:
     return lease.table.unled(msg) and _lapsed(lease)
 
 
-def _supersedes(msg: dict) -> str:
+def supersedes(msg: dict) -> str:
     """ "mode idle" or "release" for a command that ends what the starts before it would begin (the host holds; the drives are let go); "" for any other."""
     if (msg["type"], msg.get("mode")) == ("mode", "idle"):
         return "mode idle"
@@ -55,7 +55,7 @@ def stamp(live, msg: dict, page, epoch: int | None = None) -> None:
     if not free and gives_lease(live, msg, page):
         _takes(live, page)
         live.lease.take(page, msg)
-    if why := _supersedes(msg):
+    if why := supersedes(msg):
         _end(live, lambda w: w.start, f"superseded by {why}")
     if not (free or live.lease.table.only_ends(msg)):
         begin(live, work)
