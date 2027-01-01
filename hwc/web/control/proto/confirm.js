@@ -9,7 +9,7 @@ import { ENABLING, OFF, ON, stateOf } from '../gate/powerstate.js';
 /** The cue text a Stop's lapsed wait gets (stopcue.js: the Machine window's cue line). */
 export const STOP_UNANSWERED = 'no answer';
 
-/** @typedef {{ by: 'frame' | 'reply' | 'none', timeout: 'ask' | 'planning' | 'compile' | 'stopRepeat', stop?: boolean, rearm?: boolean, shown?: (f: any, values?: any, entry?: object, now?: number) => boolean | undefined }} Confirm */
+/** @typedef {{ by: 'frame' | 'reply' | 'none', timeout: 'ask' | 'planning' | 'compile' | 'stopRepeat', stop?: boolean, rearm?: boolean, shown?: (f: any, values: any, entry: any, now: number) => boolean | undefined }} Confirm */
 const NONE = /** @type {Confirm} */ (Object.freeze({ by: 'none', timeout: 'ask' }));
 
 /** What every machine's stop and power card confirm by. frame(f): the host's frame. */

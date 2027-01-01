@@ -30,7 +30,7 @@ const READY = 'ready';
  *  onTool: (fn: (id: string, can: boolean) => void) => unknown }} ToolRouter */
 /** @param {{ onGhost?: ((on: boolean) => void) | null, onRate: (k: number) => void, feed: import('./viewmenu.js').Feed, onReset: () => void,
  *  show: Node[], pause: Node, machine?: { head: HTMLElement } | null, lease?: Node | null, tabs?: Node | null, palette?: Node | null,
- *  gate?: import('./gate/gate.js').Gate, icons?: ((name: string, px: number) => string) | null, tools?: Tool[],
+ *  gate?: import('./gate/gate.js').Gate, icons?: ((name: string, px: number) => string) | null, tools?: readonly Tool[],
  *  help?: import('./viewmenu.js').HelpGroup[], helpSummary?: string, themeKey?: string }} o */
 export function makeConsole({ onGhost = null, onRate, feed, onReset, show, pause,
   machine = null, lease = null, tabs = null, palette = null, gate = openGate(), icons = null, tools = [DRAG_TOOL], help, helpSummary, themeKey }) {

@@ -16,7 +16,7 @@
 //            steps aside (look/playback.css)
 //   narrow   the narrow view's overrides (win/strip.js): min (its smallest size there), shrink (its rank there); absent: not listed there
 /** @typedef {{ column?: string, size?: string, min?: string, shrink?: number, strip?: number, safety?: boolean, squeeze?: number,
- *  narrow?: { min?: string, shrink?: number } }} Layout */
+ *  narrow?: { min?: string, shrink?: number }, recorded?: boolean }} Layout */
 /** @typedef {{ owns?: readonly string[], layout?: Layout, library?: { group: string, rank: number, default?: boolean }, recorded?: boolean }} Entry */
 /** @typedef {Record<string, Entry>} Windows */
 /** @typedef {ReturnType<typeof makeRegistry>} Registry */

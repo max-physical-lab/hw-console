@@ -167,11 +167,12 @@ export function svgFrom(markup) {
 
 // an SVG element with attributes (the SVG namespace, set once here; the same attribute rule as el)
 const SVG = 'http://www.w3.org/2000/svg';
-/** @param {string} tag @param {Attrs | null} [attrs] @returns {SVGElement} */
+/** @template {string} K @param {K} tag @param {Attrs | null} [attrs]
+ * @returns {K extends keyof SVGElementTagNameMap ? SVGElementTagNameMap[K] : SVGElement} */
 export function svg(tag, attrs = {}) {
   const where = `svg("${tag}")`;
   checkAttrs(where, attrs);
-  return /** @type {SVGElement} */ (setAttrs(document.createElementNS(SVG, tag), attrs, where));
+  return /** @type {any} */ (setAttrs(document.createElementNS(SVG, tag), attrs, where)); // the tag names the element's class
 }
 
 // localStorage with values kept as JSON. A private window or a blocked store is a miss (get: null); a write the store refuses

@@ -54,7 +54,7 @@ export function pressEscape() {
 /** the tool every machine has: a press drags the target. A machine's list adds its others: {id, key, icon, label, title, sim?} */
 export const DRAG_TOOL = Object.freeze({ id: 'move', key: 'm', icon: 'move', label: 'Drag', title: 'Drag the target (M)' });
 
-/** @param {HTMLCanvasElement} canvas @param {{ tools?: Tool[], controls?: { enabled: boolean } | null, canMove?: () => boolean, why?: () => string | null, say?: (text: string) => void }} [o] */
+/** @param {HTMLCanvasElement} canvas @param {{ tools?: readonly Tool[], controls?: { enabled: boolean } | null, canMove?: () => boolean, why?: () => string | null, say?: (text: string) => void }} [o] */
 export function makeRouter(canvas, { tools = [DRAG_TOOL], controls = null, canMove = /** @type {() => boolean} */ (() => true),
   why = /** @type {() => string | null} */ (() => null), say = /** @type {(text: string) => void} */ (() => {}) } = {}) {
   const owners = /** @type {Owner[]} */ ([]), taps = /** @type {Set<(e: PointerEvent) => void>} */ (new Set()), subs = /** @type {Set<(tool: string, canMove: boolean) => void>} */ (new Set());

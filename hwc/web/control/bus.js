@@ -78,7 +78,7 @@ const fnOf = (steps, name, side) => {
 /**
  * The bus declared by a list of `{ name, hello?, frame? }` (window/registry.js BUS: the stage keys of HELLO/FRAME) and the steps `{ [name]: { hello?, frame? } }`.
  * A declared side without its step, a step no declaration names, an unknown stage, or a declaration with no stage throws.
- * @param {{ name: string, hello?: string, frame?: string, view?: boolean }[]} units @param {Record<string, Record<string, Function>>} steps
+ * @param {readonly Readonly<{ name: string, hello?: string, frame?: string, view?: boolean }>[]} units @param {Record<string, Record<string, Function>>} steps
  */
 export function busFrom(units, steps) {
   const bus = makeBus(), used = new Set();
