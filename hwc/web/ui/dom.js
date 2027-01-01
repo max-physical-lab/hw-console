@@ -74,8 +74,6 @@ export function el(tag, attrs = {}, ...children) {
   return e;
 }
 
-// A node's text, written only when it changes (every panel's repaint: no DOM churn while nothing moves).
-/** @param {Node} node @param {string} text */
 /** Keeps the widest text a box has shown as --ch, which the stylesheet sizes it by: a number is never cut, and never jitters narrower.
  *  @param {HTMLElement} node @param {string} text */
 export function fitChars(node, text) {
@@ -85,6 +83,8 @@ export function fitChars(node, text) {
   }
 }
 
+// A node's text, written only when it changes (every panel's repaint: no DOM churn while nothing moves).
+/** @param {Node} node @param {string} text */
 export const put = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 
 // the attrs of a control whose own keys win: a key the kit sets (own) replaces the page's attrs of the same name; a null, undefined
