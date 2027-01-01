@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import threading
+
 import pytest
 
-from hwc.serve.control import admission, bench, machine
+from hwc.serve.control import admission, bench, machine, reads
 from hwc.serve.control.holdrecord import FILE
 from hwc.serve.control.lease import LEASE
 from hwc.serve.inbox import CAP, Inbox
@@ -105,3 +107,14 @@ def test_a_hold_without_why_is_a_refusal(tmp_path):
     toy = Toy(tmp_path)
     toy.page(A, hold="h1")
     assert toy.send({"type": "hold"}) is False and "why" in toy.said[-1]["message"]
+
+
+def test_reads_past_the_bound_are_refused_not_queued(tmp_path):
+    gate, toy = threading.Event(), Toy(tmp_path)
+    toy.run_command = lambda page, msg: gate.wait(10)
+    try:
+        for _ in range(reads.PENDING + 1):
+            assert reads.offload(toy, {"type": "pose"}, A)
+        assert [m["type"] for m in toy.said] == ["refused"]
+    finally:
+        gate.set()
