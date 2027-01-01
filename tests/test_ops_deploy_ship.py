@@ -109,6 +109,8 @@ def test_a_first_deploy_switches_installs_and_a_second_restarts_nothing(bench):
     assert f"enable {API}" in (bench.tmp / "calls").read_text() and "tagged deploy/" in r.stdout
     seen = bench.run("status")
     assert seen.returncode == 0 and sha in seen.stdout, seen.stdout + seen.stderr
+    other = bench.commit()
+    assert bench.run("status").returncode == 1 and bench.run("status", sha).returncode == 0 and bench.run("status", other).returncode == 1
     again = bench.run("robot", sha)
     assert "nothing restarted" in again.stdout and "stop" not in (bench.tmp / "calls").read_text()
 

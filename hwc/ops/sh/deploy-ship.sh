@@ -24,7 +24,9 @@ if [ -n "$status" ]; then  # this checkout's tools and hooks read whatever runs 
   trap 'rm -rf -- "${tree:?}"' EXIT
   git -C "$repo" archive -o "$tree/commit.tar" "$head" -- deploy && mkdir "$tree/tools" && tar -xf "$tree/commit.tar" -C "$tree/tools" &&
     cp -R "$here" "$tree/tools/.hwc-ops" || { say "cannot pack the status tools"; exit 1; }
-  there="HWC_SHIPPED=1 HWC_PLAT_MACHINE=$(q "$hname") HWC_OPS_FILE=\"\$d/deploy/ops.json\" sh \"\$d/.hwc-ops/deploy.sh\" status $(printf '%s' "$head" | cut -c1-12)"
+  want=$head  # the commit the services are compared with: the one named, else HEAD
+  [ -z "$ref" ] || want=$(git -C "$repo" rev-parse -q --verify "$ref^{commit}") || { say "no such commit: $ref"; exit 64; }
+  there="HWC_SHIPPED=1 HWC_PLAT_MACHINE=$(q "$hname") HWC_OPS_FILE=\"\$d/deploy/ops.json\" sh \"\$d/.hwc-ops/deploy.sh\" status $(printf '%s' "$want" | cut -c1-12)"
   COPYFILE_DISABLE=1 tar --no-xattrs -C "$tree/tools" -cf - . | remote "d=\$(mktemp -d) || exit 1; trap 'rm -rf -- \"\${d:?}\"' EXIT; tar -xf - -C \"\$d\" && $there"
   exit $?
 fi
