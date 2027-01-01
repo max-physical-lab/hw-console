@@ -29,10 +29,10 @@ const READY = 'ready';
 /** @typedef {{ use: (id: string) => { ok: boolean, reason?: string | null }, tool: () => string, reason: () => string | null | undefined,
  *  onTool: (fn: (id: string, can: boolean) => void) => unknown }} ToolRouter */
 /** @param {{ onGhost?: ((on: boolean) => void) | null, onRate: (k: number) => void, feed: import('./viewmenu.js').Feed, onReset: () => void,
- *  show: Node[], pause: Node, machine?: { head: HTMLElement } | null, lease?: Node | null, tabs?: Node | null, palette?: Node | null,
+ *  show: Node[], extra?: Node[], pause: Node, machine?: { head: HTMLElement } | null, lease?: Node | null, tabs?: Node | null, palette?: Node | null,
  *  gate?: import('./gate/gate.js').Gate, icons?: ((name: string, px: number) => string) | null, tools?: readonly Tool[],
  *  help?: import('./viewmenu.js').HelpGroup[], helpSummary?: string, themeKey?: string }} o */
-export function makeConsole({ onGhost = null, onRate, feed, onReset, show, pause,
+export function makeConsole({ onGhost = null, onRate, feed, onReset, show, pause, extra,
   machine = null, lease = null, tabs = null, palette = null, gate = openGate(), icons = null, tools = [DRAG_TOOL], help, helpSummary, themeKey }) {
   const row = (/** @type {string} */ cls, /** @type {string | null} */ label, /** @type {import('../ui/dom.js').Child[]} */ ...c) => el('div', { class: `row ${cls}` }, label == null ? null : el('b', {}, label), ...c);
 
@@ -69,7 +69,7 @@ export function makeConsole({ onGhost = null, onRate, feed, onReset, show, pause
 
   // ---- foot: the status, (a phone's Components), Ghost, View ▾, ⌘K ----
   const ghost = onGhost ? toggle({ label: 'Ghost', pressed: true, shape: 'pill', title: 'show the target pose (translucent)', onChange: onGhost }) : null;
-  const view = viewMenu({ show, feed, onReset, help, helpSummary, themeKey });
+  const view = viewMenu({ show, extra, feed, onReset, help, helpSummary, themeKey });
   const foot = row('foot', null, lockLine.root, sayLine.root, tabs, ghost?.root, view.button, palette);
 
   const root = el('nav', { class: 'console sys', 'data-kind': 'sim', 'aria-label': 'machine console' },

@@ -59,6 +59,8 @@ export const policy = Object.freeze({
   // the hub switcher's poll of /api/hubs: each machine's hub answers now or not; settle: a kept ?hub='s check at load is given up after
   // this (/api/hubs asks each hub for up to 1 s, hw-console hwc/serve/hubs.py TIMEOUT_S), the tab then on its own hub (hubtarget.js)
   hub: Object.freeze({ poll: 3000, settle: 2000 }),
+  // the two-machine view's look at how old the other machine's picture is (juxtapose/)
+  juxtapose: Object.freeze({ tick: 500 }),
   // the start-up loader's redraw poll, and the stall cue (no progress for this long while a stage is active)
   loader: Object.freeze({ poll: 500 }),
   // a cold load of felix's page from oscar (2026-10-19, docs/process 272): the stages' durations in ms, the weights of the total (startup.js STAGES):

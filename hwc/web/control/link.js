@@ -24,9 +24,14 @@ import { policy } from './policy.js';
 export function arrivalStamped(handOn) {
   return { ...handOn, push: (/** @type {Parameters<ReturnType<typeof makeHandOn>['push']>[0]} */ f) => {
     inflight.arrive(f);
+    ARRIVED.set(f, performance.now());
     handOn.push(f);
   } };
 }
+
+const ARRIVED = /** @type {WeakMap<object, number>} */ (new WeakMap());
+/** When the link received frame `f` (page ms), before playout held it; undefined for one it did not receive. */
+export const arrivedAt = (/** @type {object} */ f) => ARRIVED.get(f);
 
 const THIS_PAGE = Object.freeze(['routines', 'fan', 'light', 'job', 'power']); // toThisPage's
 
