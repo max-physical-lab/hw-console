@@ -1,11 +1,11 @@
 // The target drag's arithmetic (drag.js, the consumer's), pure: where the pointer's
 // ray meets the drag's plane, the pose that puts the grabbed point there,
 // and when the host's target has settled after a drop. Poses are
-// [x, y, z mm, roll, pitch, yaw deg] about pose 0 (twin.setPose's); the
-// world is the scene's (mm, z up); yaw turns about the platform's center
-// (rig.platform.center moved by the pose's xyz: hwc/web/shared/kin/math.js poseT).
+// vectors in the order of the machine's axis table (axes.js), about pose 0; a drag writes the axes named x, y, z (mm) and yaw (deg)
+// and leaves the rest. The world is the scene's (mm, z up); yaw turns about the grabbed part's center moved by the pose's translation.
 import { policy } from './policy.js';
 import { DEG_PER_RAD } from '../shared/units.js';
+import { AXIS_NAMES } from './axes.js';
 
 const PARALLEL = 1e-6; // |ray·normal| below this: the ray runs along the plane, no hit
 
@@ -30,21 +30,29 @@ export function dragPlane(kind, grab, eye) {
   return r < 1e-9 ? null : { point: grab, normal: [n[0] / r, n[1] / r, 0] };
 }
 
+// the axes each kind of drag writes
+const NEEDS = { xy: ['x', 'y'], z: ['z'], yaw: ['yaw'] };
+/** whether this machine's target has the axes a drag of `kind` writes @param {'xy' | 'z' | 'yaw'} kind */
+export const canDrag = (kind) => NEEDS[kind].every((name) => AXIS_NAMES.includes(name));
+/** where the grabbed part's center `c` is at `pose`: moved by the translation axes the machine has @param {number[]} c @param {number[]} pose */
+export const centerAt = (c, pose) => ['x', 'y', 'z'].map((name, k) => c[k] + (pose[AXIS_NAMES.indexOf(name)] ?? 0));
+
 // The pose a drag from `grab` to `at` makes of `start`: 'xy' moves x and y,
 // 'z' z, 'yaw' turns about the center (center: the platform's center at the
 // start pose, world) by the pointer's angle about it.
 export function dragPose(start, kind, grab, at, center) {
   const p = [...start];
+  const i = (name) => AXIS_NAMES.indexOf(name);
   if (kind === 'xy') {
-    p[0] += at[0] - grab[0];
-    p[1] += at[1] - grab[1];
+    p[i('x')] += at[0] - grab[0];
+    p[i('y')] += at[1] - grab[1];
   }
   else if (kind === 'z')
-    p[2] += at[2] - grab[2];
+    p[i('z')] += at[2] - grab[2];
   else {
     const a = Math.atan2(grab[1] - center[1], grab[0] - center[0]);
     const b = Math.atan2(at[1] - center[1], at[0] - center[0]);
-    p[5] += ((((b - a) * DEG_PER_RAD) % 360) + 540) % 360 - 180; // the short way round
+    p[i('yaw')] += ((((b - a) * DEG_PER_RAD) % 360) + 540) % 360 - 180; // the short way round
   }
   return p;
 }

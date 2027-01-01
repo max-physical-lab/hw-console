@@ -10,14 +10,14 @@ export function makeBar(parent, { title, send, scenes = [] }) {
   const chip = el('div', 'chip-row');
   chip.hidden = true;
   root.append(el('h1', '', title));
-  const section = (name) => { const s = el('div', 'sec'); if (name) s.append(el('b', '', name)); root.append(s); return s; };
+  const section = (name, cls = '') => { const s = el('div', `sec ${cls}`); if (name) s.append(el('b', '', name)); root.append(s); return s; };
   const opt = (parentEl, label, onclick, cls = '') => { const b = el('button', `opt ${cls}`, label, { type: 'button' }); b.onclick = onclick; parentEl.append(b); return b; };
 
-  const sim = section('SIM');
+  const sim = section('SIM', 'simsec');
   const pause = opt(sim, 'Pause', () => send({ type: 'pause', on: !pause.classList.contains('on') }), 'pause');
   opt(sim, 'Reset', () => send({ type: 'reset' }));
   const rates = RATES.map((k) => opt(sim, `${k}×`, () => send({ type: 'timescale', k })));
-  const modeSec = section('MODE'), sceneSec = section('SCENE'), powerSec = section('POWER');
+  const modeSec = section('MODE'), sceneSec = section('SCENE'), powerSec = section('POWER', 'powersec');
   const power = opt(powerSec, 'On', () => send({ type: 'power', action: power.classList.contains('on') ? 'release' : 'enable' }));
   let modeBtns = new Map(), sceneBtns = new Map(), scene = null, timer = /** @type {any} */ (0);
 

@@ -41,6 +41,7 @@ export async function startPositionOperator() {
     async setup(ctx,bar,channel,{cam,viewSection:view,followButton:follow}) {
       link=channel;
       bar.root.querySelector('h1').append(clock);
+      bar.section('', 'libsec').append(lib.phone); // a phone's way to Components (the corner button is hidden there)
       if (ctx.robot.kin.base.kind==='fixed') follow.hidden=true;
       bar.opt(view,'Home',()=>cam.home());
       bar.opt(view,'Top',()=>cam.look(-90,89));

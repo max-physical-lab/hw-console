@@ -11,7 +11,7 @@
 // the drag began; in Stream it stops where it last streamed (no second target is
 // sent). The arithmetic is dragmath.js; no geometry here but the platform's ids
 // and center (rig JSON).
-import { dragKind, dragPlane, dragPose, planeHit } from './dragmath.js';
+import { canDrag, centerAt, dragKind, dragPlane, dragPose, planeHit } from './dragmath.js';
 import { TAP } from './pointer.js';
 import { pointRay, visible } from './ray.js';
 
@@ -54,12 +54,14 @@ export function attachDrag(app, camera, router, { part, active, pose, onDrag, on
     const grab = grabAt(e.clientX, e.clientY);
     if (!grab)
       return null;
-    const start = pose(), kind = dragKind(e), c = part.center;
+    const start = pose(), kind = dragKind(e);
+    if (!canDrag(kind))
+      return null;
     const plane = dragPlane(kind, grab, v.camera.position.toArray());
     if (!plane)
       return null;
     press = { id: e.pointerId, x: e.clientX, y: e.clientY, grab, start, kind, plane, moved: false, last: null,
-      center: [c[0] + start[0], c[1] + start[1], c[2] + start[2]] };
+      center: centerAt(part.center, start) };
     camera.stop();
     canvas.setPointerCapture(e.pointerId);
     return { move, up: (e) => end(e, true), cancel: () => end(null, false) };

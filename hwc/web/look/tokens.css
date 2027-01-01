@@ -3,16 +3,15 @@
    ones). Theme: follows the system unless <html data-theme="light|dark"> pins
    it. Three surfaces, one per kind of component (look/kinds.css): light "cards"
    (controls), dark "panels" (instruments), frosted "sys" (the page itself).
-   Type: one face, JetBrains Mono, throughout — the charts (canvas) too; two
-   weights (regular, strong); one size scale. Pinned on the CDN, SIL OFL.
+   Type: one monospace face throughout — the charts (canvas) too; two
+   weights (regular, strong); one size scale. JetBrains Mono where installed,
+   else the system's: nothing is fetched, a bench has no internet.
    Breakpoints (the only numbers of the media queries; win/phone.js PHONE must
    match the first two): 640px wide and 520px high is a phone (portrait, or on
    its side); 1000px and 900px drop the desk's bottom and right docks. */
-@import url("https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.2.5/400.css");
-@import url("https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.2.5/600.css");
 :root {
   color-scheme: light;
-  --font-mono: "JetBrains Mono", "PingFang TC", ui-monospace, "SF Mono", Menlo, monospace;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, "PingFang TC", monospace;
   --font-ui: var(--font-mono);
   --weight-regular: 400;
   --weight-strong: 600;

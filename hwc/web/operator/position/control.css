@@ -6,7 +6,12 @@ body:not(.phone) .topbar .sec {border:0;border-top:1px solid var(--sys-line)}
 .topbar h1 output {margin-left:auto;color:var(--ink-muted);font-size:11px}
 .topbar .sec b {min-width:40px}
 .topbar .opt {padding:0 5px}
-body.phone .topbar:not(.open) h1 output {display:none}
+body:not(.phone) .topbar > .sec.libsec {display:none}
+/* a phone: Pause and Power stay in the row; the mode and Components are behind the menu button */
+body.phone .topbar > .sec.powersec {display:flex;flex:none;order:1;padding:0;margin:0;border:0}
+body.phone .topbar:not(.open) > .sec.powersec > b {display:none}
+body.phone .topbar:not(.open) .pause {width:auto;padding:0 var(--space-3)}
+body.phone .topbar:not(.open) h1 {flex:1;min-width:0;overflow:hidden}
 .win .body {overflow:auto;gap:8px}
 .reading {display:flex;justify-content:space-between;gap:6px;align-items:center}
 .reading strong {font-size:17px;color:var(--sky)}

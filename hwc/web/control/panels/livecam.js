@@ -1,5 +1,5 @@
 // The Camera panel's picture on a real machine: what the camera under the cover really sees, the hub's MJPEG proxy of camd
-// (host/camera/camproxy.py: /api/camera/stream, grey 640x480, camd's 5 fps cap), in place of the model's view (eyeview.js).
+// (/api/camera/stream: its frame size is the machine's), in place of the model's view (eyeview.js).
 // Nothing is drawn over it and no offset is applied: the picture is the camera's own. The stream is read here, frame by frame
 // (multipart/x-mixed-replace, each part with its Content-Length), not given to an <img>: an <img> says nothing when the stream
 // ends or stalls and would sit on the last frame as if it were live. The picture is shown only once a frame has come, and is
@@ -17,11 +17,10 @@ import { hubTarget } from '../hubtarget.js';
 import { getJsonAny } from '../../shared/fetch.js';
 
 const STREAM = '/api/camera/stream', STATUS = '/api/camera/status'; // this tab's machine's (hubtarget.js origin)
-const SIZE = [640, 480]; // camd's grey frame (vision/camd_http.py), 4:3 as the sensor
 const OFFLINE = 'Camera offline', BUSY = 'Camera open in another tab';
 const CRLF2 = [13, 10, 13, 10];
 const MAX_HEAD = 1024; // bytes: a part's header is ~70; none found within this is not a multipart stream
-const MAX_PART = 4 * 1024 * 1024; // bytes: a 640x480 grey JPEG is tens of kB; a length beyond this is a broken stream, not a frame to wait for
+const MAX_PART = 4 * 1024 * 1024; // bytes: a camera's JPEG is tens of kB; a length beyond this is a broken stream, not a frame to wait for
 
 // the index of the first CRLFCRLF in bytes, or -1
 function headerEnd(bytes) {
@@ -75,13 +74,13 @@ async function why(refused) {
   }
 }
 
-// -> {node, show(on), overlay(est)}: the stream is open only while on. decode(jpeg Blob) -> a drawable with close(): the browser's createImageBitmap
-export function liveCam({ decode = (blob) => createImageBitmap(blob) } = {}) {
+// size: [w, h] of the camera's frames. -> {node, show(on), overlay(est)}: the stream is open only while on. decode(jpeg Blob) -> a drawable with close(): the browser's createImageBitmap
+export function liveCam({ size, decode = (blob) => createImageBitmap(blob) }) {
   const canvas = el('canvas', { class: 'livecam' });
-  [canvas.width, canvas.height] = SIZE;
+  [canvas.width, canvas.height] = size;
   const ctx = canvas.getContext('2d', { alpha: false });
   const ov = el('canvas', { class: 'livecam-ov' });
-  [ov.width, ov.height] = SIZE;
+  [ov.width, ov.height] = size;
   const ovCtx = ov.getContext('2d');
   const note = el('div', { class: 'livecam-note' }, '');
   const node = el('div', { class: 'livecam-box off' }, canvas, ov, note); // no picture until a frame has come: never a stale one

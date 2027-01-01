@@ -6,14 +6,14 @@ import { eyeView } from '../eyeview.js';
 import { liveCam } from './livecam.js';
 import { el } from '../ui.js';
 
-// kind: hello.kind (sim | emu | real); hello(kind): a line moved to another machine (hubswitch.js) shows that machine's picture. Each
+// model: the camera's name; size: [w, h] of its frames. kind: hello.kind (sim | emu | real); hello(kind): a line moved to another machine (hubswitch.js) shows that machine's picture. Each
 // picture is made once, on the first machine of its kind (a model view adds a render pass; the stream a slot only while shown)
-export function cameraPanel(desk, app, kind) {
+export function cameraPanel(desk, app, kind, { model, size }) {
   const made = new Map(); // real? -> {view, node}
   const pictureOf = (k) => {
     const real = k === 'real';
     if (!made.has(real)) {
-      const view = real ? liveCam() : eyeView(app);
+      const view = real ? liveCam({ size }) : eyeView(app);
       made.set(real, { view, node: real ? view.node : view.canvas });
     }
     return made.get(real);
@@ -25,7 +25,7 @@ export function cameraPanel(desk, app, kind) {
   let open = true, seen = false;
   const draw = () => cur.view.show(open && seen && !document.hidden); // a hidden browser tab holds no stream slot
   desk.add({ id: 'camera', kind: 'panel', title: 'Camera', sizes: ['s', 'm', 'l'], widths: { s: 220, m: 300, l: 440 },
-    end: [el('span', { class: 'muted', 'data-min': 'm' }, `${app.rig.camera.model} `)],
+    end: [el('span', { class: 'muted', 'data-min': 'm' }, `${model} `)],
     body: [cur.node], sized: (s) => {
       open = s !== 'c';
       draw();
