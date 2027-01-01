@@ -21,9 +21,11 @@ const ENDED = { done: 'Finished', stopped: 'Stopped', fault: 'Fault' };
 const PLAIN = Object.freeze(['ended', 'off', 'yielded', 'limit', 'still']); // a recording that simply ended (limit: its full length): nothing to say
 // the host's sentences for a motion cut short: the machine stopped by a person, or a fault
 const CUT = /^because the machine left `on`: (stopped|off)$/;
+/** @type {{ words: Record<string, string>, broke: RegExp }} */
 const machine = { words: {}, broke: /^because the machine left `on`/ };
 
-/** The machine's own endings: words {ended: what is said}, broke: a RegExp over its host's sentences for a fault. */
+/** The machine's own endings: words {ended: what is said}, broke: a RegExp over its host's sentences for a fault.
+ * @param {{ words?: Record<string, string>, broke?: RegExp }} [o] */
 export function setEndedWords({ words = {}, broke = machine.broke } = {}) {
   Object.assign(machine, { words, broke });
 }

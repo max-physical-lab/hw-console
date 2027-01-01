@@ -1,4 +1,4 @@
-// The Fan and lamp window (Control group; a card): the two PWM outputs the G474 drives, the cooling fan on PC7 (host/machine/fan.py; 0-1 is the fan's
+// The Fan and lamp window (Control group; a card): the two PWM outputs the board drives, the cooling fan on PC7 (host/machine/fan.py; 0-1 is the fan's
 // measured 11-18 % PWM window, so the slider never sits where the fan does nothing) and the lamp beside the camera on PE3 (host/machine/light.py; 0-1 is its
 // duty). Each row is a switch and its level. What it shows is the board's answer to the last `<type>.set` / `<type>.get` (a message of that type to this
 // page), never what was pressed: the switch is repainted from the answer, and is as it was until one comes. Each hello asks both. Neither is a safety device: their verbs need no
@@ -100,7 +100,7 @@ export function fanPanel(desk, send, gate = openGate()) {
   return {
     win,
     status: say,
-    /** the host refused a fan or lamp command (owned: the registry routes both here), or the G474 did not answer: its words; the board's state is unknown now */
+    /** the host refused a fan or lamp command (owned: the registry routes both here), or the board did not answer: its words; the board's state is unknown now */
     refused(text) {
       clear();
       say.set(text, 'bad');

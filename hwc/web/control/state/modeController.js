@@ -18,12 +18,12 @@ export const isSlider = (m, modes = []) => modes.includes(m); // the target is t
 
 /**
  * @param {{ store: { get: () => any, setMode: (m: any) => void }, fx: Record<string, (...a: any[]) => any>,
- *   sliderModes?: string[], catcherMode?: string | null }} o
- * fx: knows(m) whether the host has mode m; pick(m) its template; moveShow(on); catcherShow(on); machineReset();
+ *   sliderModes?: string[] }} o
+ * fx: knows(m) whether the host has mode m; pick(m) its template; moveShow(on); modeShow(m) the machine's own windows of m; machineReset();
  * moveCancel(); scriptCancel(); sendMode(m); hint(m); redraw(); streaming(on); adoptEnter(m); idle(); adoptDrop();
  * leads(); retell()
  */
-export function createModeController({ store, fx, sliderModes = [], catcherMode = null }) {
+export function createModeController({ store, fx, sliderModes = [] }) {
   const mode = () => store.get().mode;
   // m chosen (send: the host is told: fx.sendMode, whose wait the inflight store holds) or shown (follow, hello: no send)
   function set(m, send = true) {
@@ -35,7 +35,7 @@ export function createModeController({ store, fx, sliderModes = [], catcherMode 
     const slider = isSlider(m, sliderModes);
     fx.pick(m); // its template: six axes (Stream, Move), the menu (Script), Auto's words, Hold's
     fx.moveShow(m === 'move');
-    fx.catcherShow(m === catcherMode);
+    fx.modeShow(m);
     fx.machineReset();
     fx.moveCancel();
     fx.scriptCancel();

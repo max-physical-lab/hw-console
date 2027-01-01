@@ -4,7 +4,7 @@ import { num } from '../ui.js';
 import { AXIS_NAMES as AXES, AXIS_UNITS as UNITS, words } from '../axes.js';
 
 /**
- * The verdict of a compiled routine: {tone: 'ok' | 'warn' | 'bad', text}. `bad` (the walk leaves the motion space) and `k > 1` (the crank would have
+ * The verdict of a compiled routine: {tone: 'ok' | 'warn' | 'bad', text}. `bad` (the walk leaves the motion space) and `k > 1` (the actuator would have
  * to be slowed: a routine is never slowed, so a run refuses) are both a routine that cannot run; `ampMax` is the largest scale of its amplitudes that could.
  * @param {any} data a `compiled` reply's data
  */

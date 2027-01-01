@@ -3,7 +3,7 @@
 // Show (the System panel's), so the two never disagree — or Show all. The
 // picked part glows while it is open. A drag (orbiting) or a second finger
 // is not a click; ghosted and hidden parts are clicked through; a clear body
-// (the acrylic plate, the cover) at its own opacity is a part like any
+// (an acrylic sheet, the cover) at its own opacity is a part like any
 // other. Escape or a click on empty space closes. sync(): Show changed (the
 // button follows).
 import { setVar } from './style.js';

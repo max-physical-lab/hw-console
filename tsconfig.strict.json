@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "strict": true
+  },
+  "include": [
+    "hwc/web/control/**/*.js"
+  ],
+  "exclude": [
+    "node_modules"
+  ]
+}

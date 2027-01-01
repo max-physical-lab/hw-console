@@ -32,6 +32,23 @@ body.phone .win button.x.x { min-height: 0; }
 .machine .note:empty { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
 .machine .cells.three { --btn-pad: 0 6px; }
 
+/* the Machine window's actuators: a dot or a cell each (--acts: how many) */
+.cells.acts { grid-template-columns: repeat(var(--acts, 1), 1fr); margin-bottom: var(--space-3); }
+.actdots { display: flex; gap: var(--space-1); margin-left: auto; }
+.actdots i { width: 6px; height: 6px; border-radius: 50%; background: var(--field-line); }
+.actdots i.on { background: var(--ok-ink); } .actdots i.tripped { background: var(--bad-ink); }
+.actdots i.clearing { background: var(--warn-ink); }
+.actcell { height: 28px; border-radius: var(--radius-field); background: var(--field); display: grid; place-items: center; position: relative;
+  font: var(--text-label) var(--font-mono); color: var(--ink-muted); }
+.actcell::after { content: ''; position: absolute; left: 7px; right: 7px; bottom: var(--space-1); height: 2px; border-radius: var(--radius-pill);
+  background: var(--field-line); }
+.actcell.on::after { background: var(--ok-ink); }
+.actcell.tripped { color: var(--bad-ink); } .actcell.tripped::after { background: var(--bad-ink); }
+.actcell.clearing::after { background: var(--warn-ink); }
+/* an actuator whose position is lost: the one the alarm names */
+.actcell.lost { color: var(--bad-ink); font-weight: var(--weight-strong); box-shadow: inset 0 0 0 1px var(--bad-ink); }
+.actcell.lost::after { background: var(--bad-ink); } .actdots i.lost { background: var(--bad-ink); }
+
 /* Target: an axis per row, its hue on the dot */
 .axes .row { grid-template-columns: 52px 1fr 54px; margin: 0; height: 24px; }
 .axes .row label { display: flex; align-items: center; gap: 7px; }

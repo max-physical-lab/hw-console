@@ -1,13 +1,14 @@
 // The Machine window (id `power`; pinned: the page's one E-stop, never off the desk): what the machine is doing, what is wrong with it and the
 // commands that change that. Top to bottom: its state in one word, one line of progress (or how far it is from its target), a cell per
-// leg, the alarm, the commands, then what a press was refused. Which commands may run is the host's (frame.power_can,
+// actuator, the alarm, the commands, then what a press was refused. Which commands may run is the host's (frame.power_can,
 // host/safety/powerrules.py; the gate); the page decides none of it.
 // - E-stop is never disabled (DV8). With the line down it is refused here and nothing is queued; an unanswered one stays said (stopcue.js).
 // - Release and Motor off let the machine go, so they take two presses within ARM_MS.
 // - `frame` is always the live machine's; `update` is the frame on show, which is a recording's while one plays.
 import { policy } from './policy.js';
 import { words } from './hostwords.js';
-import { ARM_MS, arming, busyAnnounce, button, el, lockNode, num, put, tag } from './ui.js';
+import { setVar } from './style.js';
+import { ARM_MS, arming, busyAnnounce, button, el, lockNode, put, tag } from './ui.js';
 import { notice, progress, reasonLine, stateWord } from './notice/index.js';
 import { has } from './verbmsg.js';
 import { cmd } from './proto/cmd.js';
@@ -37,20 +38,23 @@ const DRIVE = Object.freeze({ on: 'on', off: 'off', tripped: 'safety stop', clea
 // why Enable waits, when another line of the window says it already: the state's word, or Clear standing in Enable's place
 const SAID = Object.freeze(['no_report', 'state_not_allowed', 'link_down', 'host_dead', 'tripped']);
 const PASSING = Object.freeze([BOOTING, ENABLING, CLEARING]); // the state's word is the whole story: it ends by itself
-const AWAY = 0.1; // mm, deg: nearer the target than this it is there, and nothing is said
 
-const legWord = (drive, i, lost) => (lost.includes(i) ? 'position lost' : DRIVE[drive] ?? 'not responding');
+const driveWord = (drive, i, lost) => (lost.includes(i) ? 'position lost' : DRIVE[drive] ?? 'not responding');
 
-/** @param {any} desk @param {(m: object) => any} send @param {{ clock?: () => number, later?: (fn: () => void, ms: number) => any,
- *  gate?: import('./gate/gate.js').Gate, recovery?: any, checking?: string, titles?: { enable?: string, release?: string, motorOn?: string } }} [o] */
+/** `actuators`: their names in the host's order (`drives`); `offTarget(seen)`: the line saying how far the machine is from its target, ''
+ *  when it is there (seen: what update() got).
+ *  @param {any} desk @param {(m: object) => any} send @param {{ clock?: () => number, later?: (fn: () => void, ms: number) => any,
+ *  gate?: import('./gate/gate.js').Gate, recovery?: any, checking?: string, titles?: { enable?: string, release?: string, motorOn?: string },
+ *  actuators?: string[], offTarget?: (seen: any) => string }} [o] */
 export function powerCard(desk, send, { clock = () => performance.now(), later = policy.after, gate = openGate(), recovery = NO_RECOVERY,
-  checking = 'Checking…', titles = {} } = {}) {
+  checking = 'Checking…', titles = {}, actuators = [], offTarget = () => '' } = {}) {
+  const name = (i) => actuators[i] ?? String(i);
   const { calibrateButton, calibrating, dismissButton, failureOf, offered, restartButton, slidOf, stepOf, trouble, lost } = recovery;
   const word = el('span', { class: 'pword', 'data-c': 'also' }, '–');
-  const dots = el('span', { class: 'legdots', 'data-only': 's', 'data-c': 'also' });
+  const dots = el('span', { class: 'actdots', 'data-only': 's', 'data-c': 'also' });
   const bar = progress(), off = el('span', { class: 'off' }, '');
   const line = el('div', { class: 'machine-line' }, off, bar.root, dots);
-  const cells = el('div', { class: 'cells legs6', 'data-min': 'm' });
+  const cells = el('div', { class: 'cells acts', 'data-min': 'm' });
   const alarm = notice({ level: 'assertive', className: 'note bad machine-alarm' });
   const failure = notice({ level: 'assertive', className: 'note bad' });
   const lockLine = reasonLine();
@@ -134,12 +138,12 @@ export function powerCard(desk, send, { clock = () => performance.now(), later =
   const sayNo = (code) => (code == null ? null : code === 'no_report' ? NO_FRAME : words.power[code] ?? NOT_NOW);
 
   function paintLine() {
-    const p = seen.progress, away = Math.max(seen.dist ?? 0, seen.deg ?? 0) >= AWAY;
+    const p = seen.progress;
     if (step)
       bar.show({ value: p ? Math.min(1, Math.max(0, p.f)) : null, text: step });
     else
       bar.show(p ? { value: Math.min(1, Math.max(0, p.f)), text: p.label } : null);
-    put(off, step || p || !away ? '' : `${num(seen.dist, 2)} mm · ${num(seen.deg, 1)}° off target`);
+    put(off, step || p ? '' : offTarget(seen));
   }
   function show(s) {
     seen = s;
@@ -147,10 +151,11 @@ export function powerCard(desk, send, { clock = () => performance.now(), later =
     word.className = `pword ${s.status.tone}`;
     paintLine();
   }
-  function showLegs(drives, lost) {
+  function showDrives(drives, lost) {
     const cls = (d, i) => (lost.includes(i) ? `${d} lost` : d);
-    cells.replaceChildren(...drives.map((d, i) => el('span', { class: `legcell ${cls(d, i)}`, title: legWord(d, i, lost) }, `L${i}`)));
-    dots.replaceChildren(...drives.map((d, i) => el('i', { class: cls(d, i), title: `L${i} ${legWord(d, i, lost)}` })));
+    setVar(cells, '--acts', drives.length);
+    cells.replaceChildren(...drives.map((d, i) => el('span', { class: `actcell ${cls(d, i)}`, title: driveWord(d, i, lost) }, name(i))));
+    dots.replaceChildren(...drives.map((d, i) => el('i', { class: cls(d, i), title: `${name(i)} ${driveWord(d, i, lost)}` })));
   }
   // the one visible reason a command waits (a locked button's own is its title, which touch and most eyes never meet): what holds every
   // command, else what holds Enable, unless the alarm above already names the way out or the state's word says it (offline)
@@ -242,7 +247,7 @@ export function powerCard(desk, send, { clock = () => performance.now(), later =
       dismiss.hidden = true;
       restart.show(false);
       failure.clear();
-      showLegs([], []);
+      showDrives([], []);
       show({ status: { text: '–', tone: '' }, progress: null, dist: null, deg: null });
       calibrate.show({ running: false, failed: false, primary: false });
       paint();
@@ -259,7 +264,7 @@ export function powerCard(desk, send, { clock = () => performance.now(), later =
         say(''); // the state moved on: why it would not take a command is old news
       last = key;
       showTrouble(f);
-      showLegs(p?.drives ?? [], lost(f));
+      showDrives(p?.drives ?? [], lost(f));
       paint();
     },
     /** the frame on show: {status: {text, tone}, progress: {f, label} | null, dist mm | null, deg} */

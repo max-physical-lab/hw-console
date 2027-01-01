@@ -1,6 +1,6 @@
 // Pose control's menu template (posecontrol.js; Position · Script): the host runs a saved routine (planned, compiled and saved on /script.html, which
 // only plans: the runs catalogue lists them). A saved routine is a compiled executable, immutable: it is run as it is, with no parameter (a
-// different amplitude is a different routine); the host takes the plate home first. A routine last judged under another setup is judged again first. Run / Stop are host commands. How this page's run ended is said here as it ends
+// different amplitude is a different routine); the host takes the machine home first. A routine last judged under another setup is judged again first. Run / Stop are host commands. How this page's run ended is said here as it ends
 // (`ended`), and loop runs it again then, if it finished; Watch (the page's playback) comes once the recording is written (`recorded`). The readout is the panels' (the dash module).
 import { busyAnnounce, button, checkbox, el, select, tag } from './ui.js';
 import { endedWord, routineSub } from './routinefacts.js';

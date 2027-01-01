@@ -50,6 +50,14 @@ def test_no_robot_words_in_hwc():
     assert not hits, f"robot-specific words in the shared toolset (use generic terms): {hits}"
 
 
+def test_no_machine_words_in_the_web_modules():
+    """The pages' modules serve every machine: a word of one machine's window, part or layout belongs to that machine's repo."""
+    words = re.compile(r"legs6|legcell|\bball|pitcher", re.IGNORECASE)
+    assert words.search("ballDash") and words.search("a ball.") and not words.search("Balance")
+    hits = [f"{f}:{n}" for f in tracked(".js", ".css") if f.startswith("hwc/web/") and "/vendor/" not in f for n, line in enumerate((ROOT / f).read_text().splitlines(), 1) if words.search(line)]
+    assert not hits, f"one machine's words in the shared web modules: {hits}"
+
+
 def test_no_path_sources_in_pyproject():
     """A local `path = ...` source works on one machine and breaks lane boxes; consumers pin hwc by git rev."""
     cfg = tomllib.loads((ROOT / "pyproject.toml").read_text())

@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "lint": "uv run ruff check . && npx --no-install tsc -p tsconfig.json && uv run basedpyright",
+    "lint": "uv run ruff check . && npx --no-install tsc -p tsconfig.json && npx --no-install tsc -p tsconfig.strict.json && uv run basedpyright",
     "test": "uv run pytest && node --test tests/*.test.mjs"
   },
   "devDependencies": {

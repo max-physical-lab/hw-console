@@ -92,6 +92,8 @@ export function reasonOf(f, row) {
   return takenReason(f, row) ?? stateReason(f, row) ?? (f.held && movesTarget(row) ? f.held : null); // the machine's state, by the row's own field; then the hold
 }
 
+// facts: {up, paused, off, state, lead, readiness, playback, calibrating, held, heldModes (the modes the hold also locks: the
+// machine's), row(type, action)}
 /** @typedef {{ why: (key: any) => string | null, facts: () => any, on: (fn: () => void) => () => void, changed: () => void, subscribers: () => number }} Gate */
 // a key that names a stop (no row on this machine): 'power.stop', 'stopScript', or {type, action} of one
 const stopKey = (name) => STOP_NAME.test(name);
@@ -113,7 +115,7 @@ export function createGate(facts) {
         const name = key.slice(5);
         // the mode row is the strictest of its values; its power is the mode's readiness; Idle has no state check on the host (realcmd.mode)
         const row = facts().row('mode', null);
-        return reasonOf(f, row && name === 'idle' ? { ...row, power: 'any' } : row) ?? (name === 'balance' ? f.held : null) ?? modeReadiness(f.readiness, name, f.state).why;
+        return reasonOf(f, row && name === 'idle' ? { ...row, power: 'any' } : row) ?? (f.heldModes?.includes(name) ? f.held : null) ?? modeReadiness(f.readiness, name, f.state).why;
       }
       const [type, action] = keyOf(key), name = nameOf([type, action]);
       const row = f.row(type, action) ?? (stopKey(name) ? STOP_ROW : null);
@@ -141,7 +143,7 @@ export const gateFacts = (s) => ({ link: s.link, paused: s.paused, power: s.powe
 // the facts nothing holds beyond (linked, unpaused, unleaded, no state, no playback), with `more`'s facts differing: a page
 // whose only facts are the link and the verb rows (the routines page) reads its gate through these, so the rows the host
 // publishes decide every lock it can take, never a hand-written copy of the row's fields on the page
-export const openFacts = (more = () => ({})) => () => ({ up: true, paused: false, off: false, state: UNKNOWN, lead: null, readiness: null, playback: null, calibrating: false, row: () => ({ lease: 'free', pausedOk: true, power: 'any' }), ...more() });
+export const openFacts = (more = () => ({})) => () => ({ up: true, paused: false, off: false, state: UNKNOWN, lead: null, readiness: null, playback: null, calibrating: false, heldModes: [], row: () => ({ lease: 'free', pausedOk: true, power: 'any' }), ...more() });
 
 // a gate with nothing holding: a card built without the page (a test, a card on its own) is open, its controls go
 export const openGate = () => createGate(openFacts());

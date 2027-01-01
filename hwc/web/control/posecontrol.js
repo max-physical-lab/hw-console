@@ -16,7 +16,7 @@ const TEMPLATE = { idle: 'hold', stream: 'joystick', move: 'joystick', script: '
 // joystick's (pose, rank 0), Go's (move, rank 1), the script menu's (script, rank 2), the Auto mode's (auto, rank 3), the mode pills'
 // readiness (modes, rank 4: the first pill in the host's order that readiness locks, on show in Hold and Auto). The top-most lock's
 // words show; the others keep their disabled state and titles only.
-export function poseControl(desk, { sw, pose, script, ballDash = null, slot }) {
+export function poseControl(desk, { sw, pose, script, dash = null, slot }) {
   const hold = el('p', { class: 'hint tmpl-hold' }, 'Pick a mode to move');
   // the Auto mode's missing words: the window's reason slot (rank 3), on show only in an Auto mode (no template of its own)
   let mode = null, summary = {};
@@ -26,7 +26,7 @@ export function poseControl(desk, { sw, pose, script, ballDash = null, slot }) {
   let order = [], lockedMode = null;
   const modesReason = slot.lane(4, { visible: () => lockedMode != null && (mode == null || mode === 'idle' || autoOn()) });
   const autoWhat = el('p', { class: 'hint' }, '');
-  const auto = el('section', { class: 'tmpl-auto' }, autoWhat, ...(ballDash ? [ballDash.root] : []));
+  const auto = el('section', { class: 'tmpl-auto' }, autoWhat, ...(dash ? [dash.root] : []));
   const status = inlineNote(1); // the Target window's one status line (its refusals keep their own lines: move, script, pose)
   const slots = { hold, joystick: pose.root, menu: script.root, auto };
   const w = desk.add({ id: 'target', kind: 'card', title: 'Pose control', sizes: ['s', 'm'], widths: { s: 260, m: 300 },

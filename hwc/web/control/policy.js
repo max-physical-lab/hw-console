@@ -22,14 +22,10 @@ function clear(id) {
 }
 
 export const policy = Object.freeze({
-  // the disturb gesture: the hold that charges a full hit (s), and a hit's ring fade (ms)
-  disturb: Object.freeze({ chargeS: 1.2, pulseMs: 450 }),
   // a recording played back in place (hwc/web/control/playback/): the speeds the menu offers, a jump's length (s), and the history a seek refills the time charts with (frames, at most)
   playback: Object.freeze({ speeds: Object.freeze([0.25, 0.5, 1, 2, 4]), jumpS: 5, backfill: 120 }),
   // the routines page: a form edit is compiled once the hands rest this long (ms; the host compiles in a thread of its own and a newer ask replaces one that waits)
   routines: Object.freeze({ compileDebounce: 400 }),
-  // the trail of a thrown ball: the path kept (s)
-  trail: Object.freeze({ spanS: 1 }),
   // the drag sheet: a release faster than this (px/ms) goes one detent on
   sheet: Object.freeze({ flickPxPerMs: 0.6 }),
   inflight: Object.freeze({
@@ -66,8 +62,6 @@ export const policy = Object.freeze({
   // the page's code 0.45 s (cold CDN 2.2 s), the files 2.8 s (15.8 MB gzipped, the first request compresses ~1 s), the host's cold build
   // 3.0 s (after a deploy or restart; a reload finds it built: 0.04 s); the rest as measured
   startup: Object.freeze({ stall: 15000, stage: Object.freeze({ code: 450, download: 2800, parse: 50, scene: 130, host: 3000, ui: 60, frame: 100 }) }),
-  // the aim preview: asked at most this often while a slider moves (the host solves it: ~10–300 ms)
-  pitcher: Object.freeze({ preview: 120 }),
   // an adopted target asks for its walls once it has rested this long
   pose: Object.freeze({ adopt: 250 }),
   // a stream refusal with no frame after it (paused): judged anyway
@@ -75,8 +69,6 @@ export const policy = Object.freeze({
   // the target's question: at most one every gap (≤ 30 Hz); a question's deadline (both its tries, verdict.js)
   target: Object.freeze({ gap: 1000 / 30 }),
   verdict: Object.freeze({ timeout: 5000 }),
-  // the gesture: the host stream at most every send, repeated every beat while the hand rests (the host's TTL is 1 s); the hand's window
-  gesture: Object.freeze({ send: 33, beat: 200, window: 2500 }),
   // a moving model is shot at most every this (every other frame at 60 Hz)
   eyeview: Object.freeze({ shot: 29 }),
   // a real machine's camera stream (panels/livecam.js): no frame for stall ms is a stopped stream (camd's cap is 5 fps); a stream that

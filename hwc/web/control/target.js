@@ -9,7 +9,7 @@
 // State: the latest input P (the sliders' pose) and its verdict; the target
 // (good: the newest pose sure or closed) and its verdict; lastOk, the newest
 // closed pose the target passed through (a sure input, the target, or a newer
-// input that took it: its legs; the next question's `from`; where a refused
+// input that took it: its joints; the next question's `from`; where a refused
 // target goes back to — never a pose the target never reached); at most one
 // question in flight, at most one every GAP_MS (≤ 30 Hz), always about the
 // pose shown that has no verdict yet (so a question dropped or overtaken is
@@ -19,14 +19,14 @@
 // {ok, joints} | {refused, failed, why} | {noAnswer, error}; no answer is
 // never a refusal.
 //
-// What is shown (onShow {plate, legs}) is a function of that state:
-//   the plate at P, unless P was refused or got no answer, or P is unsure,
+// What is shown (onShow {pose, joints}) is a function of that state:
+//   the pose P, unless P was refused or got no answer, or P is unsure,
 //   unanswered and was input while the most recent verdict on an input was
 //   not ok (P.held, decided as it comes: a late answer on an older input
 //   does not move it): then at the target, with that verdict's note. So past
-//   the reach the plate and the note stay put until an input closes; sure,
+//   the reach the pose and the note stay put until an input closes; sure,
 //   adopted and closed inputs show at once and count as ok;
-//   the legs: that pose's own if it closed; else, while it has no verdict
+//   the joints: that pose's own if it closed; else, while it has no verdict
 //   (so it is in flight or due: need()), the last that closed if the pose is
 //   sure (or the host's own target, adopted): they trail by one answer; else none.
 // The target changes on a sure input (at once), on an answer that closes a
@@ -48,7 +48,7 @@ import { SURE, same, question, noteOf } from './verdict.js';
 
 // start: the target at first (home); place(body, signal): the host's /api/place;
 // onTarget(good, {adopted, back}) when the target changes or changes owner (adopted: the host's own; back: a
-// refusal sent it back); onStream(pose) -> sent (false: not now, e.g. paused) in Stream; onShow({plate, legs}) when what
+// refusal sent it back); onStream(pose) -> sent (false: not now, e.g. paused) in Stream; onShow({pose, joints}) when what
 // the ghost shows changes; onNote(text) when the latest input's note changes;
 // onDecided() after any change once the latest input is decided (sure, or answered).
 export function makeTarget({ start, place, onTarget = (..._a) => {}, onStream = (..._a) => false, onShow = (..._a) => {}, onNote = (..._a) => {},
@@ -67,9 +67,9 @@ export function makeTarget({ start, place, onTarget = (..._a) => {}, onStream = 
 
   function view() {
     const back = vP !== null ? !vP.ok : P.held !== null; // P refused or unanswered, or held: the target
-    const plate = back ? good : P.pose, v = back ? vGood : vP;
+    const pose = back ? good : P.pose, v = back ? vGood : vP;
     const trails = back || P.sure || P.adopted; // the target is sure or closed
-    return { plate, legs: v?.ok ? v.joints : (!v && trails && lastOk ? lastOk.joints : null) };
+    return { pose, joints: v?.ok ? v.joints : (!v && trails && lastOk ? lastOk.joints : null) };
   }
   // the pose shown with no verdict: P, or the target shown in its place
   function need() {
@@ -164,10 +164,10 @@ export function makeTarget({ start, place, onTarget = (..._a) => {}, onStream = 
       told = [...good];
   }
   function update() {
-    pump(); // first: a question now in flight lets a sure pose's legs trail
+    pump(); // first: a question now in flight lets a sure pose's joints trail
     if (active) {
       const v = view();
-      if (!shown || v.plate !== shown.plate || v.legs !== shown.legs)
+      if (!shown || v.pose !== shown.pose || v.joints !== shown.joints)
         onShow(shown = v);
     }
     const text = noteOf(vP ?? P.held);
@@ -181,7 +181,7 @@ export function makeTarget({ start, place, onTarget = (..._a) => {}, onStream = 
   const standing = () => ({ ok: at === P.n && same(good, P.pose), pending: at !== P.n && vP === null });
   return {
     // the sliders' pose: sure (wall.js), adopted (the host's own target), sent (the caller sent it to the
-    // host itself: a dragged plate in Stream). -> {ok: it is the target now, pending: the host's answer decides}
+    // host itself: a dragged target in Stream). -> {ok: it is the target now, pending: the host's answer decides}
     input(pose, { sure = false, adopted = false, sent = false } = {}) {
       if (same(pose, P.pose) && (!sure || P.sure))
         return standing();

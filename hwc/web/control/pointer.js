@@ -14,7 +14,7 @@ import { policy } from './policy.js';
 // The Escape stack is the only window listener for Escape: the popovers' dismissals run first (ESC.dismiss, never
 // claim), then the Disturb ladder (ESC.ladder, claims), then the press (ESC.press), then the onCancel hooks (ESC.cancel).
 //
-// owner: {name, tool: 'move' | 'disturb', prio, claim(e) -> session | null, hover?(e) -> cursor | null, leave?()}
+// owner: {name, tool: a tool's id, prio, claim(e) -> session | null, hover?(e) -> cursor | null, leave?()}
 // session: {move(e), up(e) -> 'tap' when the press was only a click, cancel(), second?(e) -> true when it is over}; up and cancel end it
 // why() -> the reason Drag cannot be used (null: no reason given); say(text) shows a reason the user asked for (a key).
 // A press travelling more than TAP px is a drag (drag.js); at most TAP px is a tap. Both sides use this one test.
@@ -47,10 +47,14 @@ export function pressEscape() {
   }
 }
 
-export function makeRouter(canvas, { controls = null, canMove = /** @type {() => boolean} */ (() => true),
+/** the tool every machine has: a press drags the target. A machine's list adds its others: {id, key, icon, label, title, sim?} */
+export const DRAG_TOOL = Object.freeze({ id: 'move', key: 'm', icon: 'move', label: 'Drag', title: 'Drag the target (M)' });
+
+export function makeRouter(canvas, { tools = [DRAG_TOOL], controls = null, canMove = /** @type {() => boolean} */ (() => true),
   why = /** @type {() => string | null} */ (() => null), say = /** @type {(text: string) => void} */ (() => {}) } = {}) {
   const owners = [], taps = new Set(), subs = new Set();
-  let user = null, auto = canMove() ? 'move' : 'disturb', shown = null, active = null, down = null;
+  const other = tools.find((t) => t.id !== 'move')?.id ?? 'move'; // where the target cannot be dragged
+  let user = null, auto = canMove() ? 'move' : other, shown = null, active = null, down = null;
   let borrowed = null, lastHover = 0, over = null; // borrowed: {key, back, t0}; over: the owner whose hover is on
   const reason = () => (canMove() ? null : (why() ?? 'Drag is not available here'));
 
@@ -67,7 +71,7 @@ export function makeRouter(canvas, { controls = null, canMove = /** @type {() =>
   function sync() { // the mode or the power moved: the default follows; the user's pick stays unless it cannot be used now
     if (active)
       return; // (finish() syncs when it ends)
-    auto = canMove() ? 'move' : 'disturb';
+    auto = canMove() ? 'move' : other;
     if (user === 'move' && !canMove())
       user = null;
     emit();
@@ -227,7 +231,7 @@ export function makeRouter(canvas, { controls = null, canMove = /** @type {() =>
   });
 
   const typing = (e) => /^(input|textarea|select)$/i.test(e.target?.tagName ?? '') || e.target?.isContentEditable;
-  const KEY = { m: 'move', d: 'disturb' };
+  const KEY = Object.fromEntries(tools.map((t) => [t.key, t.id]));
   onEscape(() => {
     cancel();
     return false;

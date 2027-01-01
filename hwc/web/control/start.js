@@ -46,10 +46,8 @@ export async function start(build, { boot, askAt = (_origin) => {}, freshAt = (_
     }, // a paused session sends one (its still) and no more
     onPlan: (p) => ui?.planned(p),
     onRanges: (r) => ui?.ranges(r),
-    onThrow: (t) => ui?.thrown(t),
-    onPreview: (t) => ui?.preview(t),
+    onOther: (m) => ui?.other(m), // the machine's own message types
     onReadiness: (r) => readiness.push(r),
-    onCal: (m) => ui?.cal(m),
     onEnded: (m) => ui?.ended(m),
     onRecorded: (m) => ui?.recorded(m),
     onRuns: (m) => ui?.runs(m),

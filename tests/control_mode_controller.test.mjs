@@ -11,29 +11,29 @@ function rig(start, { leads = false } = {}) {
   const calls = [];
   const rec = (name) => (...a) => { calls.push(a.length ? `${name}(${a.map(String).join(',')})` : name); return undefined; };
   const fx = {
-    pick: rec('pick'), moveShow: rec('moveShow'), catcherShow: rec('catcherShow'), machineReset: rec('machineReset'),
+    pick: rec('pick'), moveShow: rec('moveShow'), modeShow: rec('modeShow'), machineReset: rec('machineReset'),
     moveCancel: rec('moveCancel'), scriptCancel: rec('scriptCancel'), sendMode: rec('sendMode'),
     hint: rec('hint'), redraw: rec('redraw'), streaming: rec('streaming'), adoptEnter: rec('adoptEnter'), idle: rec('idle'), adoptDrop: rec('adoptDrop'),
     leads: () => leads, retell: rec('retell'), knows: (m) => m !== 'zz', // zz: a mode the host does not have
   };
-  return { store, calls, c: createModeController({ store, fx, sliderModes: ['stream', 'move'], catcherMode: 'balance' }) };
+  return { store, calls, c: createModeController({ store, fx, sliderModes: ['stream', 'move'] }) };
 }
 
 // the calls a set of `to` from `from` makes (send: whether the host is told)
-const SET_TO_STREAM = ['pick(stream)', 'moveShow(false)', 'catcherShow(false)', 'machineReset', 'moveCancel', 'scriptCancel',
+const SET_TO_STREAM = ['pick(stream)', 'moveShow(false)', 'modeShow(stream)', 'machineReset', 'moveCancel', 'scriptCancel',
   'sendMode(stream)', 'hint(stream)', 'redraw', 'streaming(true)', 'adoptEnter(stream)'];
-const SET_TO_MOVE = ['pick(move)', 'moveShow(true)', 'catcherShow(false)', 'machineReset', 'moveCancel', 'scriptCancel',
+const SET_TO_MOVE = ['pick(move)', 'moveShow(true)', 'modeShow(move)', 'machineReset', 'moveCancel', 'scriptCancel',
   'sendMode(move)', 'hint(move)', 'redraw', 'streaming(false)', 'adoptEnter(move)'];
-const SET_TO_BALANCE = ['pick(balance)', 'moveShow(false)', 'catcherShow(true)', 'machineReset', 'moveCancel', 'scriptCancel',
+const SET_TO_BALANCE = ['pick(balance)', 'moveShow(false)', 'modeShow(balance)', 'machineReset', 'moveCancel', 'scriptCancel',
   'sendMode(balance)', 'idle', 'streaming(false)', 'adoptDrop'];
-const HELLO_TO_IDLE = ['pick(idle)', 'moveShow(false)', 'catcherShow(false)', 'machineReset', 'moveCancel', 'scriptCancel',
+const HELLO_TO_IDLE = ['pick(idle)', 'moveShow(false)', 'modeShow(idle)', 'machineReset', 'moveCancel', 'scriptCancel',
   'idle', 'streaming(false)', 'adoptDrop']; // send false: no sendMode
 
 // [name, start mode, event (a function of the controller), expected calls, expected mode after]
 const TABLE = [
   ['idle → stream (the page chose it: told the host)', 'idle', (c) => c.set('stream'), SET_TO_STREAM, 'stream'],
   ['stream → move (a slider mode to a slider mode: the Move draft shows)', 'stream', (c) => c.set('move'), SET_TO_MOVE, 'move'],
-  ['move → balance (a non-slider: the target goes idle, the catcher shows)', 'move', (c) => c.set('balance'), SET_TO_BALANCE, 'balance'],
+  ['move → balance (a non-slider: the target goes idle, its own window shows)', 'move', (c) => c.set('balance'), SET_TO_BALANCE, 'balance'],
   ['balance → balance (the same mode: nothing)', 'balance', (c) => c.set('balance'), [], 'balance'],
   ['null → idle, from a hello (the host\'s mode, sent to nobody)', null, (c) => c.hello('idle'), HELLO_TO_IDLE, 'idle'],
   ['a hello with the mode shown: set again (cleared first), sent to nobody', 'move', (c) => c.hello('move'),

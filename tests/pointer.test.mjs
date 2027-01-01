@@ -2,7 +2,7 @@
 // press is the orbit's (and a tap), Escape cancels, the tool cannot change under a live press.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ESC, makeRouter, onEscape } from '../hwc/web/control/pointer.js';
+import { DRAG_TOOL, ESC, makeRouter, onEscape } from '../hwc/web/control/pointer.js';
 
 // a bare event system: handlers by element and type; fire() runs them like the browser (capture on the host first)
 function rig({ canMove = () => true } = {}) {
@@ -12,7 +12,7 @@ function rig({ canMove = () => true } = {}) {
   globalThis.window = { addEventListener: at('window') };
   globalThis.document = { hidden: false, addEventListener: at('document') };
   const controls = { enabled: true };
-  const router = makeRouter(canvas, { controls, canMove });
+  const router = makeRouter(canvas, { tools: [DRAG_TOOL, { id: 'disturb', key: 'd' }], controls, canMove });
   const fire = (who, type, o = {}) => {
     const e = { type, pointerId: 1, isPrimary: true, button: 0, buttons: 0, clientX: 0, clientY: 0, target: canvas, key: '', stopped: false,
       stopPropagation() { this.stopped = true; }, preventDefault() { this.prevented = true; }, ...o };

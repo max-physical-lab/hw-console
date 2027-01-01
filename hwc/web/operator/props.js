@@ -1,4 +1,4 @@
-// Free bodies of the scene besides the robot (a ball, a block) drawn where the host says. The host's hello lists them
+// Free bodies of the scene besides the robot (a sphere, a block) drawn where the host says. The host's hello lists them
 // ({props: {name: {home: {p, quat}}}}, the pose the scene was built in: the glb holds them there), its frames carry where they are now
 // ({props: {name: {p, quat}}}, mm and [w,x,y,z]). The parts of a prop are the catalog's `<body name>/…`; each is placed by Tnow · Thome⁻¹.
 export function makeProps(ctx) {

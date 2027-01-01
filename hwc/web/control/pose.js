@@ -36,7 +36,7 @@ const dot = (k) => setVar(el('i', { class: 'dot' }), '--dot-ink', `var(--pose-${
 
 // home: the host's rest pose (hello.home), where the target starts; extent: [lo, hi] (hello.space),
 // the tracks' ends (absolute; shown from home, rounded inward to 0.01);
-// host(body, signal) -> Promise(the host's /api/place answer); show({plate, legs}) draws the ghost
+// host(body, signal) -> Promise(the host's /api/place answer); show({pose, joints}) draws the ghost
 // (target.js: what to show); timing: {now, later} (tests);
 // onPose(pose, {adopted}) while it changes (reachable only; adopted: the host's own, not the user's);
 // stream(pose) -> sent: Stream's send (target.js decides when: streaming(on), retell()),
@@ -145,7 +145,7 @@ export function posePanel({ home: start, extent: reach0, host, show = (..._a) =>
     owe('settle');
     return r;
   }
-  // a plate dragged in the view (drag.js): the target as the pointer moves, no walls asked until set(); sent: the
+  // a target dragged in the view (drag.js): the target as the pointer moves, no walls asked until set(); sent: the
   // drag streamed it itself (the host has it; the page leads again from the user's next input) — false while
   // paused: the page leads, so a resume tells it (retell)
   const follow = (p, sent = true) => {

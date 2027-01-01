@@ -1,6 +1,6 @@
 // The Recorder's playback ("4D video"): a recorded run plays in this page, through the page's own pipeline with only the source swapped. The frames are the
 // host's (frames.js, from host/served/playframe.py), the clock is hw-console's replay player (hwc player module: play, pause, seek, speed), and each frame it lands on
-// goes to the bus's view steps (bus.show: the plate, the instruments' readouts, the time charts: the same code that draws a live frame). Meanwhile the live
+// goes to the bus's view steps (bus.show: the machine, the instruments' readouts, the time charts: the same code that draws a live frame). Meanwhile the live
 // frames still follow the host (power, lease), the gate locks every control but a stop and the data verbs (state.playback: the gate's `playback` fact: the one place), and
 // this bar says so and leaves. The orbit camera is not touched: it is free.
 import { makePlayer } from '../../replay/player.js';

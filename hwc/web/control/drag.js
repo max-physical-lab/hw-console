@@ -1,13 +1,13 @@
-// Drag the plate in the 3D view (Stream and Move): press on the platform
+// Drag the target's part in the 3D view (Stream and Move): press on the platform
 // and drag — it slides in the horizontal plane through the grabbed point,
 // Shift lifts it (a vertical plane facing the camera), Alt (Option) turns it
 // about its center. The pose under the pointer is the target, one an
 // animation frame (onDrag), and the drop's (onDrop): in Stream each is
 // streamed and the host walks it along the wall (space/project.py slide:
-// the machine slides where the plate is dragged past it); in Move it sets
+// the machine slides where the part is dragged past it); in Move it sets
 // the target for Go. It is the Drag tool's owner (pointer.js): a press on the
-// plate with Move picked; a press elsewhere orbits, and a press that does not
-// travel is the pick's click (pick.js). Escape: in Move the plate goes back where
+// part with Move picked; a press elsewhere orbits, and a press that does not
+// travel is the pick's click (pick.js). Escape: in Move the part goes back where
 // the drag began; in Stream it stops where it last streamed (no second target is
 // sent). The arithmetic is dragmath.js; no geometry here but the platform's ids
 // and center (rig JSON).
@@ -20,7 +20,7 @@ import { pointRay, visible } from './ray.js';
 export function attachDrag(app, camera, router, { part, active, pose, onDrag, onDrop, streaming = () => false }) {
   const { v, parts } = app;
   const canvas = v.renderer.domElement, picker = pointRay(v);
-  const plate = new Set(part.ids);
+  const dragged = new Set(part.ids);
   let press = null, frame = 0, next = null; // press: the grab; next: the pose waiting for the frame
 
   const rayAt = (x, y) => picker.aim(x, y).ray;
@@ -29,7 +29,7 @@ export function attachDrag(app, camera, router, { part, active, pose, onDrag, on
     for (const h of picker.aim(x, y).intersectObject(parts.root, true)) {
       if (!h.object.isMesh || !visible(h.object))
         continue;
-      if (plate.has(h.object.userData.id))
+      if (dragged.has(h.object.userData.id))
         return h.point.toArray();
       if ((h.object.userData.opacity ?? 1) >= 1 && h.object.material.opacity >= 1)
         return null;
@@ -77,7 +77,7 @@ export function attachDrag(app, camera, router, { part, active, pose, onDrag, on
       send(press.last = dragPose(press.start, press.kind, press.grab, at, press.center));
   }
 
-  function end(e, drop) { // e null: cancelled (Escape): the plate goes back where it was picked up
+  function end(e, drop) { // e null: cancelled (Escape): the part goes back where it was picked up
     const p = press;
     if (!p)
       return;
@@ -94,7 +94,7 @@ export function attachDrag(app, camera, router, { part, active, pose, onDrag, on
     else if (!e && !streaming())
       onDrop(p.start); // Drag: back to the start; Stream: it stays where it was streamed
   }
-  // the cursor over the plate (the router asks at most every 50 ms)
+  // the cursor over the part (the router asks at most every 50 ms)
   router.add({ name: 'pose', tool: 'move', prio: 1, claim, hover: (e) => (active() && grabAt(e.clientX, e.clientY) ? 'move' : null) });
   return { dragging: () => !!press?.moved };
 }

@@ -34,7 +34,7 @@ const SHADOW_MARGIN = 60; // mm around the model (what it reaches while it moves
 // Reflections per material. Since r163 a MeshStandardMaterial with no envMap of its own reads
 // scene.environmentIntensity (one value for the whole scene) and ignores its envMapIntensity; the r163 notes
 // say envMapIntensity now attenuates only the material's own envMap. So every standard material gets the stage's
-// environment as its envMap, and its envMapIntensity is its reflection strength (materials.js, parts.js, ball.js).
+// environment as its envMap, and its envMapIntensity is its reflection strength (materials.js, parts.js, a machine's own bodies).
 // Stage textures are tagged so a rebuilt environment takes over the materials that held the old one.
 const STAGE_ENV = 'stageEnvironment';
 export function reflectInto(scene) {

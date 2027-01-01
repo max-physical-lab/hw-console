@@ -3,8 +3,8 @@
 // That is the page's order, and control_bus.test.mjs holds it.
 //
 // A frame runs the power and the lease first, then the in-flight commands' confirmations (proto/inflight.js), then the mode, the sim's pause, the gate (the controls' locks: before the refusals and the
-// adoption, which read what it set), the refusals, the rebuilt world, the sim's windows, the pose (its place and adoption), the ball, and
-// the instruments. The hello runs the windows' own state first, then the gate: the ball and the mode come after it.
+// adoption, which read what it set), the refusals, the rebuilt world, the sim's windows, the pose (its place and adoption), the scene's free bodies, and
+// the instruments. The hello runs the windows' own state first, then the gate: the free bodies and the mode come after it.
 //
 // A step that only draws the machine's state (the target, the instruments' readouts: declared `view` in the registry) runs on the frame its source gives:
 // the host's live frame, or while a recording plays (hwc/web/control/playback/) that recording's frame at its time (`show`), the one pipeline with only the
@@ -13,7 +13,7 @@
 /** hello stages */
 export const HELLO = Object.freeze({ page: 1, gate: 2 });
 /** frame stages */
-export const FRAME = Object.freeze({ power: 10, lease: 20, inflight: 25, mode: 30, pause: 40, gate: 50, refusals: 60, world: 70, sim: 80, pose: 90, ball: 100, instruments: 110 });
+export const FRAME = Object.freeze({ power: 10, lease: 20, inflight: 25, mode: 30, pause: 40, gate: 50, refusals: 60, world: 70, sim: 80, pose: 90, props: 100, instruments: 110 });
 
 export function makeBus() {
   const hellos = [], frames = [];
