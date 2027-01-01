@@ -13,6 +13,7 @@ import { phoneGroups } from 'hwc/control/plan.js';
 import { mountPanels, panel } from 'hwc/control/win/panels.js';
 import { motorsPanel } from './examples/motors.js';
 import { climatePanel } from './examples/climate.js';
+import { axesPanel } from 'hwc/control/panels/axes.js';
 
 const PARTS = {
   'dial: one reading on a scale': () => {
@@ -40,6 +41,18 @@ const PARTS = {
   'large and more: only enlarged, and folded': () => ui.more('Rarely wanted', ui.fact('Firmware', '1.4').root),
 };
 
+// made-up axes: two that turn without ends, six with ends
+const TURNING = [{ name: 'pan', endless: true }, { name: 'tilt', endless: true }];
+const RANGED = Array.from({ length: 6 }, (_, i) => ({ name: `axis ${i}`, min: -90, max: 90, unit: '°' }));
+
+/** Toy axes that go to their target a step each tick. @param {number[]} start @param {string[]} [fault] */
+function toyAxes(start, fault = []) {
+  const q = [...start], target = [...start], heard = new Set();
+  const reading = () => ({ q: [...q], target: [...target], fault });
+  setInterval(() => { q.forEach((v, i) => { q[i] = v + Math.max(-9, Math.min(9, target[i] - v)); }); heard.forEach((f) => f(reading())); }, 100);
+  return { data: { subscribe(f) { heard.add(f); f(reading()); } }, onTarget: (i, v) => { target[i] = v; } };
+}
+
 /** A made-up machine: a reading every half second. */
 function source() {
   const heard = new Set();
@@ -55,6 +68,8 @@ export async function cookbook(root) {
   const registry = makeRegistry({
     motors: panel('Motors', motorsPanel, { library: { group: 'Monitor', rank: 0, default: true } }),
     climate: panel('Climate', climatePanel, { kind: 'card', library: { group: 'Monitor', rank: 1, default: true } }),
+    turning: panel('Two endless axes', (body, context) => axesPanel(body, { ...context, ...toyAxes([32, 745]), axes: TURNING }), { library: { group: 'Monitor', rank: 2, default: true }, layout: { column: 'left', size: 'm' } }),
+    ranged: panel('Six axes', (body, context) => axesPanel(body, { ...context, ...toyAxes([0, 15, -30, 45, -60, 75], ['', '', 'not responding']), axes: RANGED }), { library: { group: 'Monitor', rank: 3, default: true }, layout: { column: 'right', size: 'm' } }),
   });
   const code = (text) => el('pre', {}, el('code', {}, text));
   const sources = await Promise.all(['motors', 'climate'].map(async (name) => (await fetch(`examples/${name}.js`)).text()));

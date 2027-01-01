@@ -35,6 +35,7 @@
     "tests/control_*.mjs",
     "tests/script_*.test.mjs",
     "tests/panels_cookbook.test.mjs",
+    "tests/ui_turndial.test.mjs",
     "tests/toy.mjs",
     "tests/startup.test.mjs",
     "tests/theme.test.mjs",

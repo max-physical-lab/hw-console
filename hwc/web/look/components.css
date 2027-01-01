@@ -346,3 +346,19 @@ body[data-link="down"] .win .body { filter: grayscale(1); opacity: 0.6; }
 .eyecam-view { resize: horizontal; overflow: hidden; min-width: 200px; max-width: calc(100vw - 36px); }
 .eyecam-view canvas { border-radius: var(--radius-chip); }
 .eyecam-view p { margin: var(--space-2) 0 0; color: var(--panel-muted); font-size: var(--text-label); }
+
+/* a window of axes (control/panels/axes.js) and its endless axis's dial (ui/turndial.js): endless axes side by side, one with ends a row */
+.axisbank { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: var(--space-5) var(--space-3); align-content: start; }
+.axisbank > * { grid-column: 1 / -1; min-width: 0; }
+.axisbank > .axiscell.endless { grid-column: auto; display: grid; justify-items: center; align-content: start; }
+.turndial { width: 100%; max-width: 150px; }
+.turn-face { width: 100%; border-radius: 50%; touch-action: none; user-select: none; }
+.turn-face[role="spinbutton"] { cursor: grab; }
+.turn-face[aria-disabled="true"] { cursor: default; opacity: 0.55; }
+.dial .turn-ring { fill: none; } .turndial .dial-number { font-size: 17px; }
+.dial path.turn-hand { stroke: var(--sky); stroke-width: 5; stroke-linecap: round; }
+.turn-goal { fill: none; stroke: var(--amber); stroke-width: 2.5; }
+.turn-whole { display: flex; gap: var(--space-2); justify-content: center; }
+/* the reading of an axis with ends is longer than a window meter's 5ch ("-180.0 °"); the slider under it keeps its box inside */
+.win .axisbank .meter { grid-template-columns: minmax(34px, max-content) 1fr 8ch; }
+.axiscell > .row { margin-block: 0; }
