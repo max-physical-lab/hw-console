@@ -1,5 +1,5 @@
 // Every shared component in its states, on a toy two-axis machine, with nothing behind it. Serve the repository root
-// (uv run python -m http.server 8799) and open /gallery/. ?view=kit (default) | desk | operator; ?theme=light|dark;
+// (uv run python -m http.server 8799) and open /gallery/. ?view=kit (default) | desk | operator; the look follows the system's;
 // ?state=on|off|fault|none|down (desk, operator); ?long=1: long words and numbers everywhere a page can carry them.
 import * as ui from 'hwc/ui/index.js';
 import { makeBar } from 'hwc/operator/bar.js';
@@ -16,7 +16,6 @@ import { phoneShell } from 'hwc/control/win/phone.js';
 
 const q = new URLSearchParams(location.search);
 const view = q.get('view') ?? 'kit', state = q.get('state') ?? 'on';
-document.documentElement.dataset.theme = q.get('theme') ?? 'dark';
 const LONG = 'Extraordinarily-long unbroken_name_of_an_axis_1234567890 with a translated sentence that keeps going';
 const word = (s) => (q.has('long') ? `${s} ${LONG}` : s);
 const { el } = await import('hwc/ui/dom.js');

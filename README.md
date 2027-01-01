@@ -118,7 +118,8 @@ A recording is `hwc.run/1` (`hwc/run.py`): `make` builds the document (`q` and `
 
 ```
 uv sync && npm ci
-npm run lint                         # ruff, tsc, basedpyright
+npm run lint                         # ruff, tsc, basedpyright, stylelint
+npm run check:pages                  # every view of gallery/ (the shared components): no sideways scroll, no overlap, axe
 uv run pytest && node --test tests/*.test.mjs
 HWC_UPDATE=1 uv run pytest           # re-record tests/golden/ after an intended contract change; review the diff
 ```

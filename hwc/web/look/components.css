@@ -61,6 +61,7 @@
   text-transform: uppercase; color: var(--ink-muted); white-space: nowrap; user-select: none;
   transition: margin-bottom var(--fold-time) var(--fold-ease); }
 .panel > h2:has(+ .fold.shut) { margin-bottom: 0; } /* the camera window folded: its title alone */
+.card > h2, .panel > h2 { white-space: normal; } /* a long title wraps inside its card; a window head stays one line */
 .card > h2 small, .panel > h2 small, .title small, .win > .head .end, .win .mini {
   letter-spacing: 0; text-transform: none; font-weight: var(--weight-regular); }
 .card > h2 > :last-child, .panel > h2 > :last-child, .title > :last-child { margin-left: auto; }

@@ -1,0 +1,65 @@
+// The layout and accessibility check of the component page (npm run check:pages; needs an installed Chrome, or
+// ENGINE=webkit|firefox with that playwright build): every view at several widths opens without a script error, never
+// scrolls sideways, no two desk windows overlap, and axe-core finds no serious fault. It judges no looks.
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const pw = createRequire(import.meta.url)('playwright-core');
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
+const server = createServer(async (req, res) => {
+  const path = join(ROOT, normalize(new URL(req.url, 'http://x').pathname));
+  try {
+    const file = path.endsWith('/') ? `${path}index.html` : path;
+    const body = await readFile(file);
+    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }).end(body);
+  } catch {
+    res.writeHead(404).end();
+  }
+});
+await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+
+const VIEWS = ['view=kit', 'view=kit&long=1', 'view=desk', 'view=desk&state=none', 'view=desk&state=down&long=1', 'view=operator&state=down', 'view=play&long=1'];
+const SIZES = [[320, 568, 'dark'], [390, 844, 'light'], [844, 390, 'dark'], [1024, 700, 'light'], [1440, 900, 'dark'], [2560, 1080, 'light']];
+const engine = process.env.ENGINE ?? 'chromium';
+const browser = await pw[engine].launch(engine === 'chromium' ? { channel: 'chrome' } : {});
+const axe = await readFile(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
+const faults = [];
+for (const [width, height, colorScheme] of SIZES) {
+  const phone = width <= 640 || height <= 520;
+  const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: phone, colorScheme, ...(engine === 'firefox' ? {} : { isMobile: phone }) });
+  for (const view of VIEWS) {
+    const page = await ctx.newPage();
+    const at = `${view} ${width}x${height} ${colorScheme}`;
+    page.on('pageerror', (e) => faults.push(`${at}: ${e.message}`));
+    await page.goto(`http://127.0.0.1:${server.address().port}/gallery/?${view}`, { waitUntil: 'networkidle' });
+    const found = await page.evaluate(() => {
+      const out = [];
+      if (document.body.innerText.trim().length < 12) out.push('nothing was drawn');
+      const wide = Math.max(...[document.documentElement, document.body].map((e) => e.scrollWidth - e.clientWidth));
+      if (wide > 0) out.push(`scrolls sideways by ${wide}px`);
+      const wins = [...document.querySelectorAll('.desk .win')].filter((w) => w.checkVisibility() && !w.closest('.sheet'));
+      for (const [i, a] of wins.entries()) {
+        for (const b of wins.slice(i + 1)) {
+          const r = a.getBoundingClientRect(), s = b.getBoundingClientRect();
+          if (Math.min(r.right, s.right) - Math.max(r.left, s.left) > 1 && Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top) > 1) out.push(`windows ${a.dataset.id} and ${b.dataset.id} overlap`);
+        }
+      }
+      return out;
+    });
+    await page.addScriptTag({ content: axe });
+    const bad = await page.evaluate(async () => (await globalThis.axe.run(document, { resultTypes: ['violations'] })).violations
+      .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+      .map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}${v.nodes.length > 3 ? ` (+${v.nodes.length - 3})` : ''}`));
+    faults.push(...[...found, ...bad].map((f) => `${at}: ${f}`));
+    await page.close();
+  }
+  await ctx.close();
+}
+await browser.close();
+server.close();
+console.log(faults.length ? faults.join('\n') : `${SIZES.length * VIEWS.length} pages clean (${engine})`);
+process.exitCode = faults.length ? 1 : 0;

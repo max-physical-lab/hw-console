@@ -13,7 +13,7 @@
 1. **Python 一律 `uv run`／`uv add`**，禁用 `python`/`python3`；Node 只跑 ESM 測試、tsc、靜態檔。
 2. **每個 .py/.js/.mjs ≤ 300 行**（`tests/test_repo_rules.py` 強制），超過就拆模組。
 3. **耗時操作背景跑**（> ~10 s）。
-4. **每次 commit 立刻 `git push`**。推之前跑：`npm run lint`（ruff + tsc + basedpyright）、`uv run pytest`、`node --test tests/*.test.mjs`，全綠才推。
+4. **每次 commit 立刻 `git push`**。推之前跑：`npm run lint`（ruff + tsc + basedpyright + stylelint）、`uv run pytest`、`node --test tests/*.test.mjs`，全綠才推。
 5. **hwc/1 契約已凍結**：`hwc/schema/*.schema.json` 只能**加法**（新的選填欄位／新的 well-known type）；改名、刪欄、改單位、收緊 = hwc/2，要兩個消費者一起遷。改 schema 時同步改 `hwc/wire.py`／`robot.py` 與 golden（`HWC_UPDATE=1 uv run pytest`，看 diff 才 commit）。
 6. **單位**：wire 與 robot.json 是 mm／rad／s，四元數 `[w,x,y,z]`；物理端留 SI；轉換只在 `hwc.wire` 與 `hwc build`。
 7. **agent 頁唯讀**（`hwc/web/agent.js` 與它共用的模組）：不加按鈕、滑桿、OrbitControls、事件處理器；**頁面不跑 IK**，只依主機送來的關節向量組 FK；操作 UI 只放在 operator／replay 頁。`tests/test_repo_rules.py` 掃它。
@@ -37,7 +37,7 @@
 | `uv run hwc ops deploy\|install\|backup\|prune\|harvest\|host\|crash …` | 執行 `hwc/ops/sh/` 的運維 shell 工具（`os.execve`，帶 `HWC_OPS_FILE`／`HWC_OPS_SH`；專案的 `deploy/*.sh` 只是接到這裡的薄殼；`hwc path ops` 印工具目錄） |
 | `uv run hwc schema robot\|wire\|run` | 印 schema |
 | `uv run hwc parity record -o a.json [--arg k=v]`／`parity diff a.json b.json [--json]` | 跑 hwc.json `parity.traj`，存 `{key: sha256}`；diff 非零退出並點名第一個不同的 key（config 不同只警告） |
-| `npm run lint` | ruff + tsc + basedpyright |
+| `npm run lint` | ruff + tsc + basedpyright + stylelint |
 | `uv run pytest`／`node --test tests/*.test.mjs` | Python／Node 測試 |
 
 ## 檔案地圖
