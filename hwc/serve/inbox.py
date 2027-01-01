@@ -37,12 +37,28 @@ def refusal(msg, message: str, to=None, policy: Policy = HWC) -> dict:
             **({"action": act} if kind in policy.refusal_action else {}), "message": message}
 
 
+def _behind() -> str:
+    return f"the host is behind ({CAP} commands waiting): dropped"
+
+
 class Inbox:
     def __init__(self, policy: Policy = HWC):
         self.policy = policy
         self._lock = threading.Lock()
         self._q: deque = deque()  # (page, msg), in order
         self._urgent: deque = deque()
+
+    def full(self, page, msg) -> str | None:
+        """Why `put` would drop this very command, asked before anything is done in its name (None: it will be queued). True until the one
+        producer of commands puts: the session thread only takes from the queue."""
+        kind, act = _kind(msg)
+        with self._lock:
+            if (kind, act) in self.policy.urgent:
+                return None
+            waiting = len(self._q)
+            if kind in self.policy.coalesced:
+                waiting -= sum(e[0] == page and _kind(e[1])[0] == kind for e in self._q)
+            return _behind() if waiting >= CAP else None
 
     def put(self, page, msg) -> list:
         """Queue a page's command; what is dropped instead, (page, msg, why) each: this one in a
@@ -58,7 +74,7 @@ class Inbox:
             if kind in pol.coalesced:  # the page's earlier one still waiting is moot: only the latest goes
                 self._q = deque(e for e in self._q if not (e[0] == page and _kind(e[1])[0] == kind))
             if len(self._q) >= CAP:
-                return [(page, msg, f"the host is behind ({CAP} commands waiting): dropped")]
+                return [(page, msg, _behind())]
             self._q.append((page, msg))
             return []
 

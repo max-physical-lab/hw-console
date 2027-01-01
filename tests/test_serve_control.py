@@ -7,6 +7,7 @@ import pytest
 from hwc.serve.control import admission, bench, machine
 from hwc.serve.control.holdrecord import FILE
 from hwc.serve.control.lease import LEASE
+from hwc.serve.inbox import CAP, Inbox
 from hwc.serve.refused import Refused
 from tests.control_box import A, B, Toy
 
@@ -79,3 +80,12 @@ def test_an_end_of_motion_that_fails_holds_at_once(tmp_path, monkeypatch):
     monkeypatch.setattr(toy, "end_motion", lambda why, keep: (_ for _ in ()).throw(RuntimeError("runner gone")))
     bench.watch_hold(toy)
     assert len(toy.held) == 1 and "runner gone" in toy.held[0]
+
+
+def test_a_full_queue_says_so_before_the_command_is_taken(tmp_path):
+    box = Inbox(Toy(tmp_path).policy)
+    for _ in range(CAP):
+        assert box.put(A, dict(MOVE)) == []
+    why = box.full(B, dict(MOVE))
+    assert why is not None and box.full(B, {"type": "power", "action": "stop"}) is None
+    assert box.put(B, dict(MOVE))[0][2] == why
