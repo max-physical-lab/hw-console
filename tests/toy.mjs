@@ -13,7 +13,7 @@ import { makeRegistry } from '../hwc/web/control/window/registry.js';
 import { makeBinder } from '../hwc/web/control/window/defineWindow.js';
 import { makeRefusals } from '../hwc/web/control/refusals.js';
 import { OFF, stateOf } from '../hwc/web/control/gate/powerstate.js';
-import { reasonSlot } from '../hwc/web/control/notice/index.js';
+import { reasonSlot } from '../hwc/web/control/notice.js';
 import { num } from '../hwc/web/control/ui.js';
 
 setAxes([['pan', '°'], ['tilt', '°']], { actuator: 'motor', limb: 'axis' });

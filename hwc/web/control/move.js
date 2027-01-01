@@ -14,7 +14,7 @@ import { num } from '../ui/format.js';
 import { AXIS_UNITS } from './axes.js';
 import { slider } from '../ui/index.js';
 import { busy, busyAnnounce, button, el, lockNode, tag } from './ui.js';
-import { inlineNote, progress } from './notice/index.js';
+import { inlineNote, progress } from './notice.js';
 import { endWord, inflight } from './proto/inflight.js';
 
 /** @typedef {{ job?: number | string, status: string, outcome?: string, stopped?: unknown, target: number[], evidence: { why?: string | null, pose?: number[] | null }[] }} JobRecord */
@@ -60,7 +60,7 @@ function recordWords(r) {
  *   look?: (job: any) => void, tell?: (text: string, tone: '' | 'ok' | 'warn' | 'bad') => void }} o */
 export function movePanel({ running, go: send, getTarget, decided = () => true, reason, look = (_job) => {}, tell = (_text, _tone) => {} }) {
   if (typeof reason !== 'function')
-    throw new TypeError('movePanel: reason is the window reason-slot lane (notice/index.js reasonSlot().lane(rank, { visible }))');
+    throw new TypeError('movePanel: reason is the window reason-slot lane (notice.js reasonSlot().lane(rank, { visible }))');
   let awaiting = false; // Go was pressed before the sliders' latest pose was decided: it goes once it is
   /** @type {number | string | null | undefined} */
   let mine; // this page's Go whose end is not said yet: its job id; null: cut off before the host answered it; undefined: none

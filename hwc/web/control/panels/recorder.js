@@ -7,7 +7,7 @@
 import { bindLock, unbindLock } from '../gate/bind.js';
 import { openGate } from '../gate/gate.js';
 import { arming, button, el, num, put, tag, textField, toggle } from '../ui.js';
-import { inlineNote } from '../notice/index.js';
+import { inlineNote } from '../notice.js';
 import { cmd } from '../proto/cmd.js';
 import { autoGroup, runFacts, runTitle } from '../routinefacts.js';
 

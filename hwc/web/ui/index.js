@@ -13,7 +13,10 @@
 // busy(node, text), isBusy(node) and busyAnnounce(node, text, name) (busy.js): a button in flight (aria-busy, a progress label, its clicks
 // swallowed until release). busy writes no live region: busyAnnounce says the start and the end, once each, through the page's one status region.
 // The page announces the start and the end through a live region (progressRow or note with { live: true }), not per update.
-export { el, put, svg, svgFrom, store, fetchJSON } from './dom.js';
+export { el, put, svg } from './dom.js';
+export { svgFrom } from './svg.js';
+export { store } from './store.js';
+export { fetchJSON } from './fetchjson.js';
 export { button, buttons, toggle, select, checkbox, textField, numberField, slider, logScale } from './controls.js';
 export { meter } from './meter.js';
 export { dial } from './dial.js';

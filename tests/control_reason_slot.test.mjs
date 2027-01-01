@@ -1,4 +1,4 @@
-// A window has one reason line (notice/index.js reasonSlot). Its cards take lanes ranked top to bottom; the top-most lane that holds a reason
+// A window has one reason line (notice.js reasonSlot). Its cards take lanes ranked top to bottom; the top-most lane that holds a reason
 // is the line's words, and no card has a line of its own in the DOM.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -8,7 +8,7 @@ import { WHY } from '../hwc/web/control/gate/gate.js';
 
 install();
 useVerbRows(); // the host's hello.verbs: the Run and Go rows are on this rig (the Target window test locks through them)
-const { reasonSlot } = await import('../hwc/web/control/notice/index.js');
+const { reasonSlot } = await import('../hwc/web/control/notice.js');
 
 test('a window with four locked cards has one reason line in the DOM; the top-most lock says it', () => {
   const slot = reasonSlot();

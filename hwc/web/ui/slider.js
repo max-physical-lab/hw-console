@@ -55,19 +55,92 @@
 // - log -> linear (or back) without rebuilding: the scale reads a host state; change it and call span(lo, hi) (the ends stay).
 // - retitle(title): the own title of the range and of the box (lock.js); the box's unit title is replaced by it. The output's
 //   title (readout 'output') is set to it too.
-import { el, ownAttrs, put, fitChars } from './dom.js';
+import { el, ownAttrs, put, fitChars, checkAttrs } from './dom.js';
 import { describe, fail } from './errors.js';
 import { checkTitle, lockArg, lockNode, retitleNode } from './lock.js';
 import { mapOf } from './scale.js';
-import { stepOrHold } from './slider_step.js';
-import { textOf } from './slider_text.js';
 import { touchGuard } from './touchguard.js';
 import { checkEnds, checkFn, checkNumber, checkStep, clampTo, fitTo, gridEnd, quantize, roundFrom } from './value.js';
 import { labelOf } from './fields.js';
 import { round } from './format.js';
-import { checkSliderShape } from './slider_check.js';
 
 export { logScale } from './scale.js';
+
+// The slider's argument checks beyond its ends and step (slider.js): readout, format, valuetext, overflow, precision and attrs. Each
+// check names the slider and the field, the value it got and a fix (errors.js). A check that passes changes nothing.
+/**
+ * @param {string} who the slider, named in an error
+ * @param {{ readout: unknown, format: unknown, valuetext: unknown, overflow: unknown, precision: unknown, attrs: unknown }} o
+ */
+function checkSliderShape(who, { readout, format, valuetext, overflow, precision, attrs }) {
+  if (readout !== 'number' && readout !== 'output' && readout !== 'none') {
+    throw fail(who, `readout must be 'number', 'output' or 'none', got ${describe(readout)}`, "e.g. readout: 'output'");
+  }
+  if (format != null && readout !== 'output') {
+    throw fail(who, `format is shown by readout 'output' only, got readout '${readout}'`, "readout: 'output', or leave format out");
+  }
+  if (format != null && typeof format !== 'function') {
+    throw fail(who, `format must be a function or null, got ${describe(format)}`, 'e.g. format: (x) => x.toFixed(2)');
+  }
+  if (valuetext != null && readout !== 'none') {
+    throw fail(who, `valuetext is shown by readout 'none' only, got readout '${readout}'`, "readout: 'none', or leave valuetext out");
+  }
+  if (valuetext != null && typeof valuetext !== 'function') {
+    throw fail(who, `valuetext must be a function or null, got ${describe(valuetext)}`, 'e.g. valuetext: (x) => `${x} of ten`');
+  }
+  if (typeof overflow !== 'boolean') throw fail(who, `overflow must be true or false, got ${describe(overflow)}`, 'e.g. overflow: true');
+  if (precision != null && !(Number.isInteger(precision) && /** @type {number} */ (precision) >= 0 && /** @type {number} */ (precision) <= 20)) {
+    throw fail(who, `precision must be an integer from 0 to 20, got ${describe(precision)}`, 'e.g. precision: 2');
+  }
+  if (attrs != null) checkAttrs(who, attrs, 'onInput');
+}
+
+// The step a key press adds to a user's value (slider.js), for a grid coarser than the range's positions (a log scale with step 1
+// over 1..1000: one position moves the value by about 0.7%, so many positions share one grid point). Without it a key press never
+// leaves that point. Pointer drags do not use it: their positions take the nearest grid point (slider.js). dir is the sign of the
+// position's move since the last input (-1, 0, 1);
+// y is the value the position quantizes to. dir 0: y. y is the value in effect and the position moved: one grid step in the move's
+// direction. y lies behind the move (a drag's later positions, still on the plateau of the value it has just stepped to): the value
+// in effect holds. Otherwise y. The caller quantizes the result (a step is on the grid, a hold is the value in effect).
+/** @param {number} cur the value in effect @param {number} y @param {number} dir @param {number} step @returns {number} */
+function stepOrHold(cur, y, dir, step) {
+  if (dir === 0) return y;
+  if (y === cur) return cur + dir * step;
+  return Math.sign(y - cur) === -dir ? cur : y;
+}
+
+// The text a slider's value shows (slider.js, textOf). readout 'number': the valuetext is "3 s" (the value and its unit), the box
+// shows the bare value. readout 'output': format(x), with the unit after it: format(x) + " " + unit ("2 Hz"), or String(x) with a unit
+// ("2 Hz"); no unit, no space. readout 'none': valuetext(x), which the slider never adds a unit to. A text function that throws, or
+// returns no string, throws naming it (format(x) threw …, valuetext(x) must return a string …). The result is what the slider shows.
+/** @type {Record<'format' | 'valuetext', string>} */
+const TEXT_FIX = {
+  format: "e.g. format: (x) => x.toFixed(2)",
+  valuetext: 'e.g. valuetext: (x) => `${x} of ten`',
+};
+
+/**
+ * @param {string} who the slider's name in an error
+ * @param {{ readout: string, unit: string, format: ((x: number) => string) | null, valuetext: ((x: number) => string) | null }} o
+ * @returns {(x: number) => string}
+ */
+function textOf(who, { readout, unit, format, valuetext }) {
+  const fn = readout === 'output' ? format : readout === 'none' ? valuetext : null;
+  const suffix = readout === 'output' && unit ? ` ${unit}` : '';
+  if (!fn) return (x) => (readout === 'output' ? `${x}${suffix}` : unit ? `${x} ${unit}` : String(x));
+  const name = readout === 'output' ? 'format' : 'valuetext';
+  return (x) => {
+    let t;
+    try {
+      t = fn(x);
+    } catch (e) {
+      throw Object.assign(fail(who, `${name}(${x}) threw ${describe(/** @type {Error} */ (e)?.message ?? e)}`,
+        `${name} returns a string for every value the slider takes, ${TEXT_FIX[name]}`), { cause: e });
+    }
+    if (typeof t !== 'string') throw fail(who, `${name}(${x}) must return a string, got ${describe(t)}`, `${name} returns a string, ${TEXT_FIX[name]}`);
+    return readout === 'output' ? `${t}${suffix}` : t;
+  };
+}
 
 let sliderSeq = 0; // the ids of the ranges the labels point at
 

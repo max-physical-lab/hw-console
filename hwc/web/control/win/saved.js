@@ -1,6 +1,6 @@
 // the user's saved layout (which windows they moved or sized, and where, in this browser).
 // It holds no state: desk.js keeps the value and passes the windows in; savePlan returns the new value and persists it.
-import { store } from '../../ui/dom.js';
+import { store } from '../../ui/store.js';
 import { valid } from './layout.js';
 
 // a null value removes the key (the default layout comes back)

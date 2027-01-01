@@ -5,21 +5,21 @@
 //   Position   move: the same six-axis template, then speed and Go (move.js); script: the menu template (scriptcard.js)
 //   Auto       balance: no manual control; what the control model needs and whether it may run (the host's readiness words)
 // The groups and the modes are the host's (hello.modes, host/contract/modereg.py): one table on every kind (MIL, SIL, HIL).
-import { inlineNote, stateWord } from './notice/index.js';
+import { inlineNote, stateWord } from './notice.js';
 import { gate } from './modebar.js';
 import { el } from './ui.js';
 
 const TEMPLATE = { idle: 'hold', stream: 'joystick', move: 'joystick', script: 'menu' }; // any other mode: auto
 
 // desk: the library's; sw: modeSwitch (modeswitch.js); pose: posePanel; script: scriptCard
-// slot: the Target window's one reason line (notice/index.js reasonSlot; main.js hands each card its lane). Priority, top to bottom: the
+// slot: the Target window's one reason line (notice.js reasonSlot; main.js hands each card its lane). Priority, top to bottom: the
 // joystick's (pose, rank 0), Go's (move, rank 1), the script menu's (script, rank 2), the Auto mode's (auto, rank 3), the mode pills'
 // readiness (modes, rank 4: the first pill in the host's order that readiness locks, on show in Hold and Auto). The top-most lock's
 // words show; the others keep their disabled state and titles only.
 /**
  * @param {{ add: (spec: Record<string, unknown>) => any }} desk
  * @param {{ sw: { root: Node }, pose: ReturnType<typeof import('./pose.js').posePanel>, script: { root: HTMLElement, mini: HTMLElement }, dash?: { root: Node } | null,
- *   slot: ReturnType<typeof import('./notice/index.js').reasonSlot> }} o
+ *   slot: ReturnType<typeof import('./notice.js').reasonSlot> }} o
  */
 export function poseControl(desk, { sw, pose, script, dash = null, slot }) {
   const hold = el('p', { class: 'hint tmpl-hold' }, 'Pick a mode to move');

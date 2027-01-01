@@ -9,8 +9,8 @@
 // showed are remembered in this browser (a convenience: it works without).
 // Not a phone: nothing here applies, the desk is as it was.
 import { setVar } from '../style.js';
-import { ESC, onEscape } from '../pointer.js';
-import { store } from '../../ui/dom.js';
+import { ESC, onEscape } from '../escape.js';
+import { store } from '../../ui/store.js';
 import { el, seg, toggle } from '../ui.js';
 import { cover, detents, dragged, settle } from './sheet.js';
 import { stopDock } from './stopdock.js';

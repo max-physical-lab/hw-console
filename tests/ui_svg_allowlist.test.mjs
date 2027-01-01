@@ -1,4 +1,4 @@
-// svgFrom's element allowlist (hwc/web/ui/dom.js): the elements an icon may carry, and a refusal by name for each class it excludes
+// svgFrom's element allowlist (hwc/web/ui/svg.js): the elements an icon may carry, and a refusal by name for each class it excludes
 // (a script, a style, the animations, a set, a foreignObject, an image, an anchor, an iframe, an element of another namespace, a case
 // variant). The icons are the stewart disturb dock's pictograms (web/control/disturb/gicons.js): the same shapes, copied here so the
 // kit's test has no stewart dependency; every one passes.
@@ -9,7 +9,7 @@ import { Window } from 'happy-dom';
 const win = new Window();
 Object.assign(globalThis, { window: win, document: win.document });
 globalThis.DOMParser = /** @type {any} */ (win.DOMParser);
-const { svgFrom } = await import('../hwc/web/ui/dom.js');
+const { svgFrom } = await import('../hwc/web/ui/svg.js');
 
 const NS = 'xmlns="http://www.w3.org/2000/svg"';
 const ok = (/** @type {string} */ body) => `<svg ${NS} viewBox="0 0 2 2">${body}</svg>`;

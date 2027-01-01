@@ -29,7 +29,7 @@ import { num } from '../ui/format.js';
 import { OUT_OF_REACH } from './verdict.js';
 import { log } from './plain.js';
 import { button, el, lockNode, put, retitle, slider } from './ui.js';
-import { inlineNote, stateWord } from './notice/index.js';
+import { inlineNote, stateWord } from './notice.js';
 
 const NO_REACH = 'Waiting for the machine';
 const dot = (/** @type {number} */ k) => setVar(el('i', { class: 'dot' }), '--dot-ink', `var(--pose-${AXES[k][0]}-ink)`);
@@ -55,7 +55,7 @@ export function posePanel({ home: start, extent: reach0, host, show = (..._a) =>
   onSettle = (..._a) => {}, onAsk = (..._a) => {}, tail = [], after = [],
   reason }) {
   if (typeof reason !== 'function')
-    throw new TypeError('posePanel: reason is the window reason-slot lane (notice/index.js reasonSlot().lane(rank, { visible }))');
+    throw new TypeError('posePanel: reason is the window reason-slot lane (notice.js reasonSlot().lane(rank, { visible }))');
   let home = [...start]; // the host's rest pose
   // the machine's reach per axis [lo, hi], absolute; until a usable reach comes (a first hello without one): a zero-width track at home
   let extent = usableReach(reach0) ? reach0.map((v) => [...v]) : [[...start], [...start]];
@@ -211,7 +211,7 @@ export function posePanel({ home: start, extent: reach0, host, show = (..._a) =>
     for (const s of sliders)
       s.lock(why || null);
     lockNode(rest, why || null);
-    reason(why || null); // the window's reason line says the top-most lock's words (notice/index.js reasonSlot)
+    reason(why || null); // the window's reason line says the top-most lock's words (notice.js reasonSlot)
   };
   return { root, end: [mini, hint], set, follow, adopt, lock, failed: (/** @type {string} */ msg) => reachNote.set(msg, 'bad'), ask, ranges, redraw, idle: () => target.idle(), pose: () => [...good], decided: () => target.decided(), hint: (/** @type {string} */ text) => stateWord(hint, text),
     streaming: (/** @type {boolean} */ on) => {

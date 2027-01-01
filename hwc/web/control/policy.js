@@ -44,7 +44,7 @@ export const policy = Object.freeze({
     // page sends at frame rate), or the age has passed (the host brakes again). 250 ms: a deliberate second press is never this quick
     stopRepeat: 250,
   }),
-  // the notice timings (notice/index.js): how long a transient message holds. A refusal's words say for SAY, the Machine window's for ALARM (a sticky one's
+  // the notice timings (notice.js): how long a transient message holds. A refusal's words say for SAY, the Machine window's for ALARM (a sticky one's
   // until the next), the desk's toast for TOAST. Each is the length the operator needs to read one line. ARM: the two-press window (= hwc ui's ARM_MS, pinned equal by tests/control_bus.test.mjs).
   notice: Object.freeze({ say: 4000, alarm: 8000, toast: 2600, arm: 3000 }),
   // ⌘K's light on the control it found (spotlight.js): long enough for the eye to land after the page scrolled, gone before the next press

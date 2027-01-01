@@ -1,4 +1,4 @@
-// svgFrom(markup) (hwc/web/ui/dom.js): the one owner of markup -> node for icons. Parses with DOMParser (image/svg+xml), adds the SVG
+// svgFrom(markup) (hwc/web/ui/svg.js): the one owner of markup -> node for icons. Parses with DOMParser (image/svg+xml), adds the SVG
 // namespace when the root has no xmlns, returns an imported node of this document. A parse error or a root that is not <svg> fails
 // through fail() (a "<who>: <what>; fix: <example>" error).
 import assert from 'node:assert/strict';
@@ -8,7 +8,7 @@ import { Window } from 'happy-dom';
 const win = new Window();
 Object.assign(globalThis, { window: win, document: win.document });
 globalThis.DOMParser = /** @type {any} */ (win.DOMParser);
-const { svgFrom } = await import('../hwc/web/ui/dom.js');
+const { svgFrom } = await import('../hwc/web/ui/svg.js');
 const SVG = 'http://www.w3.org/2000/svg';
 
 test('svgFrom returns the svg node in the SVG namespace, owned by this document, with its children', () => {

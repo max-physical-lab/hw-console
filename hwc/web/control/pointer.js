@@ -1,5 +1,6 @@
 // makeRouter is one press state (user, auto, shown, active, down, borrowed,
-// over) that every handler of a press reads; the Escape stack above it is the page's one Escape listener.
+// over) that every handler of a press reads. Its keydown listener is the page's one Escape listener (the stack: escape.js).
+import { ESC, onEscape, pressEscape } from './escape.js';
 import { policy } from './policy.js';
 // The one owner of a press on the 3D view. Every handler that wants the canvas — the target drag (drag.js), the hands
 // (disturb/gesture.js) — registers here as an owner of one tool and nothing else
@@ -11,8 +12,6 @@ import { policy } from './policy.js';
 // (Move where the target can be dragged, else Disturb). A pick the user made stays through a mode or power change;
 // it falls back only while its tool cannot be used (Drag, when the target cannot be dragged). Escape cancels the
 // press and the onCancel hooks (move.js's pending Go) — unless a claim on the Escape stack took it (onEscape).
-// The Escape stack is the only window listener for Escape: the popovers' dismissals run first (ESC.dismiss, never
-// claim), then the Disturb ladder (ESC.ladder, claims), then the press (ESC.press), then the onCancel hooks (ESC.cancel).
 //
 // owner: {name, tool: a tool's id, prio, claim(e) -> session | null, hover?(e) -> cursor | null, leave?()}
 // session: {move(e), up(e) -> 'tap' when the press was only a click, cancel(), second?(e) -> true when it is over}; up and cancel end it
@@ -20,37 +19,9 @@ import { policy } from './policy.js';
 // A press travelling more than TAP px is a drag (drag.js); at most TAP px is a tap. Both sides use this one test.
 export const TAP = 5;
 
-// The Escape stack, highest prio first (equal prio: registration order). fn() returns true when it claimed the key
-// (the walk stops there); false lets the next one run. Subscribe with onEscape; the returned function unsubscribes.
 /** @typedef {{ id: string, key: string, icon?: string, label?: string, title?: string, sim?: unknown }} Tool */
 /** @typedef {{ move: (e: PointerEvent) => void, up: (e: PointerEvent) => unknown, cancel: () => void, second?: (e: PointerEvent) => unknown }} Session */
 /** @typedef {{ name: string, tool: string, prio: number, claim: (e: PointerEvent) => Session | null, hover?: (e: PointerEvent) => string | null, leave?: () => void }} Owner */
-export const ESC = { dismiss: 300, ladder: 200, press: 100, cancel: 50 };
-// one owner: this module's Escape stack; no other module reads it (entries come in through onEscape)
-const escapes = /** @type {{ fn: () => unknown, prio: number }[]} */ ([]);
-/** @param {() => unknown} fn */
-export function onEscape(fn, prio = 0) {
-  const entry = { fn, prio };
-  escapes.push(entry);
-  escapes.sort((a, b) => b.prio - a.prio); // stable: registration order within a prio
-  return () => {
-    const i = escapes.indexOf(entry);
-    if (i >= 0)
-    escapes.splice(i, 1);
-  };
-}
-// A handler that throws counts as declining: one broken dismissal must not skip the press cancel or a pending Go.
-export function pressEscape() {
-  for (const e of [...escapes]) {
-    try {
-      if (e.fn())
-      return;
-    } catch (err) {
-      console.error('Escape handler failed; the walk goes on', err);
-    }
-  }
-}
-
 /** the tool every machine has: a press drags the target. A machine's list adds its others: {id, key, icon, label, title, sim?} */
 export const DRAG_TOOL = Object.freeze({ id: 'move', key: 'm', icon: 'move', label: 'Drag', title: 'Drag the target (M)' });
 

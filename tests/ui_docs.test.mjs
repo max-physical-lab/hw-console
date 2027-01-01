@@ -38,8 +38,7 @@ test('slider.js header: relimit is the only non-input path that runs limit; onCh
   assert.match(h, /it does not undo values already applied via onInput/);
 });
 
-test('dom.js header lists what the file contains: builders, put, validation helpers, store, fetchJSON', () => {
+test('dom.js header lists what the file contains: builders, put, validation helpers', () => {
   const h = head('dom.js', 6);
-  for (const word of ['builders', 'put', 'checkAttrs', 'store', 'fetchJSON']) assert.ok(h.includes(word), `header names ${word}`);
-  assert.ok(h.includes('localStorage'));
+  for (const word of ['builders', 'put', 'checkAttrs']) assert.ok(h.includes(word), `header names ${word}`);
 });

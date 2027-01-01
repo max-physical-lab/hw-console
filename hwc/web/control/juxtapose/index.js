@@ -48,20 +48,6 @@ export function juxtapose(app, { here = hubTarget, hubs = () => getJson(`${here.
   const button = toggle({ label: 'Both machines', shape: 'pill', title: 'show the other machine beside this one (view only)', onChange: (x) => set(x) });
   document.body.append(strip, ...tags);
 
-  // the model's true width that way (a box around a round model seen cornerwise is much wider than it); every 7th vertex is enough
-  function extent(/** @type {any} */ root, /** @type {any} */ axis) {
-    let lo = Infinity, hi = -Infinity;
-    root.traverse((/** @type {any} */ m) => {
-      const p = m.geometry?.attributes.position;
-      for (let i = 0; p && i < p.count; i += 7) {
-        const s = point.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld).dot(axis);
-        lo = Math.min(lo, s);
-        hi = Math.max(hi, s);
-      }
-    });
-    return hi - lo;
-  }
-
   // ---- the camera widens to hold both, and returns ----
   // how much a width fills what the view has of the screen (v.free: operator/camera.js frameIn)
   const screen = () => v.camera.projectionMatrix.elements[0] / (v.free ?? 1);

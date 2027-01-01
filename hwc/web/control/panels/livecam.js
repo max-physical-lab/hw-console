@@ -12,7 +12,7 @@ import { token } from '../../shared/tokens.js';
 import { log } from '../plain.js';
 import { policy } from '../policy.js';
 import { el } from '../ui.js';
-import { stateWord } from '../notice/index.js';
+import { stateWord } from '../notice.js';
 import { hubTarget } from '../hubtarget.js';
 import { getJsonAny } from '../../shared/fetch.js';
 

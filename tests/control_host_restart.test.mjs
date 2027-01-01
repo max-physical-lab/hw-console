@@ -15,7 +15,7 @@ const { makeLease } = await import('../hwc/web/control/lease.js');
 const { powerCard, powerView } = await import('./control_power_card.mjs');
 const { createGate } = await import('../hwc/web/control/gate/gate.js');
 const { scriptCard } = await import('../hwc/web/control/scriptcard.js');
-const { reasonSlot } = await import('../hwc/web/control/notice/index.js');
+const { reasonSlot } = await import('../hwc/web/control/notice.js');
 Object.defineProperty(document, 'hidden', { value: true, configurable: true }); // frames are handed on as they come (no animation frames here)
 const F = (holder, ttl = 5, who = null) => ({ lease: { holder, who, ttl } });
 const isClaim = (m) => m.type === 'claim';

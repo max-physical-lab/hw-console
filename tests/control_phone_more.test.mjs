@@ -14,7 +14,7 @@ globalThis.window = { innerWidth: 390, innerHeight: 800, matchMedia: () => ({ ma
 globalThis.document.addEventListener = on(docListeners);
 globalThis.document.removeEventListener = () => {};
 const { phoneShell } = await import('../hwc/web/control/win/phone.js');
-const { pressEscape } = await import('../hwc/web/control/pointer.js');
+const { pressEscape } = await import('../hwc/web/control/escape.js');
 
 function setup() {
   const bar = document.createElement('div');

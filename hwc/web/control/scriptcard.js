@@ -4,7 +4,7 @@
 // (`ended`), and loop runs it again then, if it finished; Watch (the page's playback) comes once the recording is written (`recorded`). The readout is the panels' (the dash module).
 import { busyAnnounce, button, checkbox, el, select, tag } from './ui.js';
 import { endedWord, routineSub } from './routinefacts.js';
-import { bindReason, inlineNote, stateWord } from './notice/index.js';
+import { bindReason, inlineNote, stateWord } from './notice.js';
 import { cmd } from './proto/cmd.js';
 import { endWord, inflight } from './proto/inflight.js';
 import { bindLock } from './gate/bind.js';
@@ -19,7 +19,7 @@ const WRITING_MAX = 2; // recordings of a loop being written before its next pas
  *  @param {(why: string | null) => void} reason @param {(name: string) => void} [watch] */
 export function scriptCard(send, gate = openGate(), reason, watch = (_name) => {}) {
   if (typeof reason !== 'function')
-    throw new TypeError('scriptCard: reason is the window reason-slot lane (notice/index.js reasonSlot().lane(rank, { visible }))');
+    throw new TypeError('scriptCard: reason is the window reason-slot lane (notice.js reasonSlot().lane(rank, { visible }))');
   // mine: the run this page asked, `{routine, record, again}`: the recording it makes (the frames name it) and whether a loop may follow (not after a
   // Stop); kept until it ends. Run's wait is the store's (inflight 'script')
   let held = /** @type {Routine[]} */ ([]), mine = /** @type {{ routine: string, record: string | null, again: boolean } | null} */ (null),

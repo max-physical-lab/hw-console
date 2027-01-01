@@ -5,10 +5,10 @@
 // (a window of one mode): the menu marks one that waits, with what it waits for (show(v, why)), in amber. What is on the desk is remembered in this browser.
 // Wraps the desk (win/desk.js) panels get, so no panel changes.
 import { setVar } from './style.js';
-import { stateWord } from './notice/index.js';
-import { ESC, onEscape } from './pointer.js';
+import { stateWord } from './notice.js';
+import { ESC, onEscape } from './escape.js';
 import { el, toggle } from './ui.js';
-import { store } from '../ui/dom.js';
+import { store } from '../ui/store.js';
 
 // a node made of several children (an icon, a label): the kit's button takes one node as its label
 const fragment = (/** @type {(Node | string | null)[]} */ ...nodes) => {

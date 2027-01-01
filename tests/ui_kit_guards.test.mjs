@@ -10,7 +10,7 @@ Object.assign(globalThis, { window: win, document: win.document, localStorage: w
 const { select } = await import('../hwc/web/ui/controls.js');
 const { num, signed, int, length, UNKNOWN } = await import('../hwc/web/ui/format.js');
 const { table } = await import('../hwc/web/ui/table.js');
-const { store } = await import('../hwc/web/ui/dom.js');
+const { store } = await import('../hwc/web/ui/store.js');
 const { card } = await import('../hwc/web/ui/card.js');
 const { seg } = await import('../hwc/web/ui/seg.js');
 
@@ -95,7 +95,7 @@ test('seg.button(id) with an id that is no option throws, naming the id', () => 
 });
 
 test('the dom listener rule is written down with its reason in the module header', () => {
-  const head = readFileSync(new URL('../hwc/web/ui/dom.js', import.meta.url), 'utf8').split('\n').slice(0, 18).join('\n'); // the header names svgFrom's allowlist too, so the listener rule sits lower
+  const head = readFileSync(new URL('../hwc/web/ui/dom.js', import.meta.url), 'utf8').split('\n').slice(0, 18).join('\n');
   assert.match(head, /inline handler/i);
 });
 

@@ -31,7 +31,7 @@ export const WHY = { down: 'Not connected', paused: 'Paused', off: 'Motors are o
   playback: 'Playing a recording', calibrating: 'Calibrating', busy: 'Not possible now' };
 // what the machine's state says when a control needs it on
 const STATE_WHY = /** @type {Readonly<Record<string, string>>} */ (Object.freeze({ [OFF]: WHY.off, [BOOTING]: 'Starting', [ENABLING]: 'Turning on', [CLEARING]: 'Clearing', [STOPPED_STATE]: 'Stopped', [FAULT]: 'Safety stop' }));
-// a reason that says the control is not on this machine: it is hidden, not locked (bind.js, console.js, hwc/web/control/notice/index.js)
+// a reason that says the control is not on this machine: it is hidden, not locked (bind.js, console.js, hwc/web/control/notice.js)
 export const isAbsent = (/** @type {string | null} */ w) => w === WHY.absent;
 export const LEASED = 'Someone else has control';
 // the need a row with no `power` field reads: not a need the page knows, so it locks

@@ -15,7 +15,7 @@ Object.assign(globalThis, { window: { innerWidth: 1280, addEventListener() {} },
   localStorage: { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, String(v)), removeItem: (k) => map.delete(k) },
   matchMedia: () => ({ matches: false, addEventListener() {} }) });
 const { viewMenu } = await import('../hwc/web/control/viewmenu.js');
-const { pressEscape } = await import('../hwc/web/control/pointer.js');
+const { pressEscape } = await import('../hwc/web/control/escape.js');
 
 // the gimbal's help in View ▾
 const HELP_TEXT = [{ title: 'Time', items: ['simulated ÷ real time'] }, { title: 'Mouse', items: ['drag the view to rotate'] },

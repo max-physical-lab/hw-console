@@ -1,10 +1,10 @@
 // The card skeleton a machine's command windows share (Phase 9): one desk card (desk.add) whose one status line is the
-// card's inline note (form 1, hwc/web/control/notice/index.js inlineNote), and failed(msg): a refusal on that line (tone 'bad'). Its status is the window
+// card's inline note (form 1, hwc/web/control/notice.js inlineNote), and failed(msg): a refusal on that line (tone 'bad'). Its status is the window
 // contract's status member (hwc/web/control/window/defineWindow.js). The caller builds the note first (the card's own closures write it) and places its
 // root in the body: the skeleton adds no node, so each card's DOM is the one it had. Who uses which part: Two take win and
 // failed (their refusals land on the note); Calibrate takes win and status only (its panel writes the note itself, so failed is not called there). Not in the skeleton, on purpose: the lock (each card's
 // controls wait on the gate in its own way: a bound Apply, a per-control state, a paint of many) and the cancel (no card has one).
-import { inlineNote } from '../notice/index.js';
+import { inlineNote } from '../notice.js';
 
 /**
  * @param {{ add: (o: object) => any }} desk the page's desk (hwc/web/control/win/desk.js) or a test's
@@ -14,7 +14,7 @@ import { inlineNote } from '../notice/index.js';
  */
 export function makeCard(desk, { status, ...spec }) {
   if (!status || typeof status.set !== 'function')
-    throw new TypeError('makeCard: status is the card\'s inlineNote (notice/index.js); fix: makeCard(desk, { status: inlineNote(), ... })');
+    throw new TypeError('makeCard: status is the card\'s inlineNote (notice.js); fix: makeCard(desk, { status: inlineNote(), ... })');
   const win = desk.add({ kind: 'card', ...spec });
   return { win, status, failed: (msg) => status.set(msg, 'bad') };
 }

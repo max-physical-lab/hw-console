@@ -1,4 +1,4 @@
-// svgFrom's paint rules (hwc/web/ui/dom.js): an icon uses presentation attributes, so a style attribute is refused outright (on any element,
+// svgFrom's paint rules (hwc/web/ui/svg.js): an icon uses presentation attributes, so a style attribute is refused outright (on any element,
 // the root too). Every other attribute may carry url(...) only as a fragment: the argument, after its quotes and whitespace are stripped,
 // starts with "#". A backslash in an attribute value is refused (a CSS escape could spell url( past the check). Each refusal names the
 // element and the attribute, through fail(). The icon set in ui_svg_allowlist.test.mjs uses neither, so it still passes.
@@ -9,7 +9,7 @@ import { Window } from 'happy-dom';
 const win = new Window();
 Object.assign(globalThis, { window: win, document: win.document });
 globalThis.DOMParser = /** @type {any} */ (win.DOMParser);
-const { svgFrom } = await import('../hwc/web/ui/dom.js');
+const { svgFrom } = await import('../hwc/web/ui/svg.js');
 
 const NS = 'xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"';
 const ok = (/** @type {string} */ body) => `<svg ${NS} viewBox="0 0 2 2">${body}</svg>`;

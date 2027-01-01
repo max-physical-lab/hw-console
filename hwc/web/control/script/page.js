@@ -9,7 +9,7 @@ import { makeLink } from '../link.js';
 import { unbindLock } from '../gate/bind.js';
 import { createGate, openFacts } from '../gate/gate.js';
 import { createPageState } from '../state/pageState.js';
-import { inlineNote } from '../notice/index.js';
+import { inlineNote } from '../notice.js';
 import { errorWords, log } from '../plain.js';
 import { cmd } from '../proto/cmd.js';
 import { inflight } from '../proto/inflight.js';

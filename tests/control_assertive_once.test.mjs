@@ -11,7 +11,7 @@ useVerbRows();
 install();
 const { powerCard, ARM_MS } = await import('../hwc/web/control/power.js');
 const { scriptCard } = await import('../hwc/web/control/scriptcard.js');
-const { reasonSlot } = await import('../hwc/web/control/notice/index.js');
+const { reasonSlot } = await import('../hwc/web/control/notice.js');
 const { createGate } = await import('../hwc/web/control/gate/gate.js');
 const { rowOf } = await import('../hwc/web/control/verbmsg.js');
 const { inflight } = await import('../hwc/web/control/proto/inflight.js');

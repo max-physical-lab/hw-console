@@ -1,4 +1,4 @@
-// svgFrom refuses what an icon may not carry (hwc/web/ui/dom.js): an on* attribute on any element, a javascript: or data: URL value on
+// svgFrom refuses what an icon may not carry (hwc/web/ui/svg.js): an on* attribute on any element, a javascript: or data: URL value on
 // any attribute (whitespace and control characters ignored), and every element outside the allowlist (ui_svg_allowlist.test.mjs has
 // the per-class cases). Each refusal names the element or attribute, through fail(). A plain icon with the same shapes passes.
 import assert from 'node:assert/strict';
@@ -8,7 +8,7 @@ import { Window } from 'happy-dom';
 const win = new Window();
 Object.assign(globalThis, { window: win, document: win.document });
 globalThis.DOMParser = /** @type {any} */ (win.DOMParser);
-const { svgFrom } = await import('../hwc/web/ui/dom.js');
+const { svgFrom } = await import('../hwc/web/ui/svg.js');
 
 const ok = (/** @type {string} */ body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2">${body}</svg>`;
 const XL = 'xmlns:xlink="http://www.w3.org/1999/xlink"';

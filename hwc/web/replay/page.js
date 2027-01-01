@@ -30,7 +30,8 @@ import { listOf } from './list.js';
 import { spanOf, TIME_STEP } from './time.js';
 import { withRun } from './url.js';
 import * as defaultUi from '../ui/index.js';
-import { fetchJSON, put } from '../ui/dom.js';
+import { put } from '../ui/dom.js';
+import { fetchJSON } from '../ui/fetchjson.js';
 import { fail as kitFail } from '../ui/errors.js';
 import { lockNode } from '../ui/lock.js';
 

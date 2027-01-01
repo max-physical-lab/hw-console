@@ -16,7 +16,7 @@ const OWNED = [
   ['slider.js', 90, ['precision', 'attrs']],
   ['seg.js', 25, ['attrs', 'Node label']],
   ['format.js', 14, ['round(v, d)', 'sig(v, n)']],
-  ['dom.js', 12, ['svgFrom']],
+  ['svg.js', 6, ['svgFrom']],
 ];
 
 for (const [file, lines, names] of OWNED) {

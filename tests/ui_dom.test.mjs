@@ -6,7 +6,8 @@ import { Window } from 'happy-dom';
 
 const win = new Window();
 Object.assign(globalThis, { window: win, document: win.document });
-const { el, svg, fetchJSON, checkAttrs } = await import('../hwc/web/ui/dom.js');
+const { el, svg, checkAttrs } = await import('../hwc/web/ui/dom.js');
+const { fetchJSON } = await import('../hwc/web/ui/fetchjson.js');
 
 test('el: a null, undefined or false attribute is left off; other values are written as attributes', () => {
   const e = el('input', { type: 'checkbox', hidden: false, title: null, 'data-x': undefined, value: '3', disabled: '' });
@@ -107,7 +108,7 @@ test('el and card: a child is a node, a string, a number, null, undefined or fal
 });
 
 test('store.set: a circular value throws a kit error naming the key, not a raw TypeError (coordinator item 14)', async () => {
-  const { store } = await import('../hwc/web/ui/dom.js');
+  const { store } = await import('../hwc/web/ui/store.js');
   globalThis.localStorage = win.localStorage;
   /** @type {any} */
   const c = { name: 'loop' };

@@ -128,8 +128,8 @@ def test_pill_and_progress_styles_live_in_components():
 def test_kit_comments_and_shared_put():
     """The ui kit's header says what it keeps (store is localStorage); the components name the kit's own files, not
     stewart's control/ui.js; the replay page takes put from the kit."""
-    head = "\n".join((WEB / "ui" / "dom.js").read_text().splitlines()[:3])
-    assert "no state beyond the document" not in head and "localStorage" in head, "dom.js header: store keeps state in localStorage"
+    head = "\n".join((WEB / "ui" / "store.js").read_text().splitlines()[:1])
+    assert "localStorage" in head, "store.js header: store keeps state in localStorage"
     assert "control/ui.js" not in (WEB / "look" / "components.css").read_text(), "components.css points at stewart's control/ui.js"
     page = (WEB / "replay" / "page.js").read_text()
     assert re.search(r"import \{[^}]*\bput\b[^}]*\} from '\.\./ui/dom\.js'", page), "replay/page.js does not import put from ui/dom.js"

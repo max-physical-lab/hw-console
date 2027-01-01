@@ -5,7 +5,7 @@
 import { setVar } from './style.js';
 import { getTheme, initTheme, setTheme, setThemeKey } from '../shared/theme.js';
 import { sliderOf, spanOf, spanText } from './chart/timeaxis.js';
-import { ESC, onEscape } from './pointer.js';
+import { ESC, onEscape } from './escape.js';
 import { slider } from '../ui/index.js';
 import { button, el, put, seg, toggle } from './ui.js';
 // the help: groups of items (a heading and a list each)

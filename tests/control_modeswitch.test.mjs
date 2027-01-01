@@ -9,7 +9,7 @@ import './toy.mjs'; // this machine's refusal and need words
 install();
 const { modeSwitch } = await import('../hwc/web/control/modeswitch.js');
 const { poseControl } = await import('../hwc/web/control/posecontrol.js');
-const { reasonSlot } = await import('../hwc/web/control/notice/index.js');
+const { reasonSlot } = await import('../hwc/web/control/notice.js');
 
 const MODES = [['idle', 'Idle', 'the host holds where it is', 'Hold'], ['stream', 'Stream', 'sliders streamed live', 'Streaming'],
   ['move', 'Move', 'set a target, then Go', 'Position'], ['script', 'Script', 'a scripted trajectory', 'Position'],

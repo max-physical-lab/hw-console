@@ -8,7 +8,7 @@
 // button follows).
 import { setVar } from './style.js';
 import { token } from '../shared/tokens.js';
-import { ESC, onEscape } from './pointer.js';
+import { ESC, onEscape } from './escape.js';
 import { pointRay, visible } from './ray.js';
 import { button, el, num } from './ui.js';
 

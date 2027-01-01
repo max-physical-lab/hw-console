@@ -11,7 +11,7 @@
 // A narrow view (hwc/web/control/win/strip.js): the instruments are tiles in a strip along the bottom edge, and the columns end above it.
 import { setVar } from '../style.js';
 import { el, retitle } from '../ui.js';
-import { store } from '../../ui/dom.js';
+import { store } from '../../ui/store.js';
 import { G, M, anchorOf, capOf, fromAnchor, keep, stepped } from './geometry.js';
 import { hit } from './layout.js';
 import { dragging } from './drag.js';
@@ -20,7 +20,7 @@ import { PHONE } from './phone.js';
 import { arrange as runArrange, box, giveWay, paint as paintWin, resolve as resolveIn } from './arrange.js';
 import { windowNodes } from './addopts.js';
 import { loadPlan, persist, savePlan } from './saved.js';
-import { notice } from '../notice/index.js';
+import { notice } from '../notice.js';
 import { policy } from '../policy.js';
 const NO_DRAG = '.lights, button, input, select, textarea, label, a'; // a head's parts that are not its blank room
 

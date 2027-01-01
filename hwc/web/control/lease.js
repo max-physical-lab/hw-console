@@ -10,7 +10,7 @@ import { policy } from './policy.js';
 import { ARM_MS, arming, busyAnnounce, button, el, tag } from './ui.js';
 import { cmd } from './proto/cmd.js';
 import { endWord, inflight } from './proto/inflight.js';
-import { stateWord } from './notice/index.js';
+import { stateWord } from './notice.js';
 
 // who: what this page's claims call it (shown to the other pages), given by the page (makeLease's `who`)
 export { ARM_MS }; // a takeover's second press, within this (ui.js)

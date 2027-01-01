@@ -10,7 +10,7 @@ import { slider } from '../../ui/index.js';
 import { cmd } from '../proto/cmd.js';
 import { followHand } from '../proto/hand.js';
 import { inflight } from '../proto/inflight.js';
-import { inlineNote } from '../notice/index.js';
+import { inlineNote } from '../notice.js';
 
 const pct = (/** @type {number} */ share) => `${num(share * 100, 0)} %`;
 const DEFAULT_LEVEL = 0.5;

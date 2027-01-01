@@ -19,7 +19,7 @@ const registry = makeRegistry({
   now: { owns: [], library: { group: 'Control', rank: 1 } },
   time: { owns: [], library: { group: 'Monitor', rank: 1, default: true } },
 });
-const { pressEscape } = await import('../hwc/web/control/pointer.js');
+const { pressEscape } = await import('../hwc/web/control/escape.js');
 
 const desk = { add: () => ({ show: () => {}, root: document.createElement('section') }) };
 function menu() {

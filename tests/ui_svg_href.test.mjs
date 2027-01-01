@@ -1,6 +1,6 @@
 // svgFrom: every attribute whose local name is href (plain or namespaced, on any element) must be a fragment "#id" once whitespace and
 // control characters are stripped. Both orders on a use (href first, xlink:href first), a plain href, and an href on a non-use element.
-// Each refusal names the element and the attribute, through fail(). hwc/web/ui/dom.js.
+// Each refusal names the element and the attribute, through fail(). hwc/web/ui/svg.js.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Window } from 'happy-dom';
@@ -8,7 +8,7 @@ import { Window } from 'happy-dom';
 const win = new Window();
 Object.assign(globalThis, { window: win, document: win.document });
 globalThis.DOMParser = /** @type {any} */ (win.DOMParser);
-const { svgFrom } = await import('../hwc/web/ui/dom.js');
+const { svgFrom } = await import('../hwc/web/ui/svg.js');
 
 const NS = 'xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"';
 const ok = (/** @type {string} */ body) => `<svg ${NS} viewBox="0 0 2 2">${body}</svg>`;

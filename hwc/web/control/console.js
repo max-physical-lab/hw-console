@@ -17,7 +17,7 @@ import { el, seg, toggle } from './ui.js';
 import { viewMenu } from './viewmenu.js';
 import { makeRate } from './console/rate.js';
 import { DRAG_TOOL } from './pointer.js';
-import { notice } from './notice/index.js';
+import { notice } from './notice.js';
 import { policy } from './policy.js';
 
 const READY = 'ready';
