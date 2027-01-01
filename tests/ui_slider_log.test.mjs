@@ -119,8 +119,13 @@ test('a touch drag (pointerType touch) takes the same path as a mouse drag: the 
   const touch = slider({ label: 'f', min: 1, max: 1000, step: 1, value: 1, scale: logScale });
   dispatch(mouse.range, 'pointerdown');
   const t = /** @type {any} */ (new win.Event('pointerdown'));
-  Object.defineProperty(t, 'pointerType', { value: 'touch' });
+  Object.defineProperties(t, { pointerType: { value: 'touch' }, clientX: { value: 0 }, clientY: { value: 0 } });
   touch.range.dispatchEvent(t);
+  const side = /** @type {any} */ (new win.Event('pointermove')); // a sideways finger: the slider's, not a scroll (ui/touchguard.js)
+  Object.defineProperties(side, { clientX: { value: 40 }, clientY: { value: 0 } });
+  touch.range.value = '1';
+  fire(touch.range, 'input');
+  touch.range.dispatchEvent(side);
   const path = [1, 2, 4, 100, 101];
   const run = (/** @type {any} */ s) => path.map((p) => { s.range.value = String(p); fire(s.range, 'input'); return s.get(); });
   assert.deepEqual(run(touch), run(mouse));

@@ -61,6 +61,7 @@ import { checkTitle, lockArg, lockNode, retitleNode } from './lock.js';
 import { mapOf } from './scale.js';
 import { stepOrHold } from './slider_step.js';
 import { textOf } from './slider_text.js';
+import { touchGuard } from './touchguard.js';
 import { checkEnds, checkFn, checkNumber, checkStep, clampTo, fitTo, gridEnd, quantize, roundFrom } from './value.js';
 import { labelOf } from './fields.js';
 import { round } from './format.js';
@@ -182,7 +183,7 @@ export function slider({ label, unit = '', min, max, step, value = 0, onInput = 
   const paintRange = () => { range.value = pos(cur); seen = +range.value; };
   const paint = () => { paintRange(); showNum(); };
   const commitChange = () => { if (cur !== committed) { committed = cur; onChange?.(cur); } };
-  range.addEventListener('input', () => {
+  const report = () => {
     typing = false;
     const p = +range.value, dir = dragging ? 0 : Math.sign(p - seen);
     seen = p;
@@ -196,8 +197,10 @@ export function slider({ label, unit = '', min, max, step, value = 0, onInput = 
       showNum();
     }
     onInput?.(cur);
-  });
-  range.addEventListener('change', () => { paintRange(); commitChange(); });
+  };
+  const guard = touchGuard(range, report, () => paintRange());
+  range.addEventListener('input', guard.input);
+  range.addEventListener('change', () => { guard.change(); paintRange(); commitChange(); });
   // a drag ends with its release, which may be outside the range: the window hears it (the listeners go after it), and the thumb
   // goes to get(). Pointerdown adds them; the same function is added once.
   const endDrag = () => {
