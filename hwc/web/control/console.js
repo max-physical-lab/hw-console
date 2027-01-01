@@ -21,6 +21,7 @@ import { notice } from './notice/index.js';
 import { policy } from './policy.js';
 
 const READY = 'ready';
+const WAITING = 'waiting for the machine'; // until the page's first lock(): nothing has answered, so nothing is ready
 
 // lease null: no DRIVER row; onGhost null: no Ghost toggle (a page that commands nothing). onRate(k); feed: the charts' (its window); onReset: the layout; show: Show's nodes; pause: Pause;
 // icons(name, px): the machine's pictogram fn (null: text-only tools); tools: the router's list (pointer.js)
@@ -54,7 +55,7 @@ export function makeConsole({ onGhost = null, onRate, feed, onReset, show, pause
   // (web/look/console.css collapses .collapsed: no box, no footprint)
   const collapse = (/** @type {Element} */ node, /** @type {boolean} */ on) => node.classList.toggle('collapsed', on);
   collapse(sayLine.root, true);
-  let why = /** @type {string | null} */ (null), said = false;
+  let why = /** @type {string | null} */ (WAITING), said = false;
   const paintStatus = () => {
     if (said)
       return;
@@ -65,7 +66,7 @@ export function makeConsole({ onGhost = null, onRate, feed, onReset, show, pause
     sayLine.clear();
     collapse(sayLine.root, true);
   };
-  paintStatus(); // the ready line is there from the start
+  paintStatus(); // the status line is there from the start
 
   // ---- foot: the status, (a phone's Components), Ghost, View ▾, ⌘K ----
   const ghost = onGhost ? toggle({ label: 'Ghost', pressed: true, shape: 'pill', title: 'show the target pose (translucent)', onChange: onGhost }) : null;
