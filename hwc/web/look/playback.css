@@ -1,6 +1,6 @@
 /* The playback bar (hwc/web/control/playback/bar.js): a card at the top, while a recording plays. Its head says what plays and
    which machine recorded it; the row under it moves through the run like a video. Built from the kit's controls and tokens; nothing here restyles one. */
-.playbar { position: fixed; top: var(--space-5); left: 50%; transform: translateX(-50%); z-index: 1090; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2);
+.playbar { position: fixed; top: var(--space-5); left: 50%; transform: translateX(-50%); z-index: var(--z-playbar); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2);
   width: min(720px, calc(100vw - 2 * var(--space-5))); padding: var(--space-3) var(--space-4); box-sizing: border-box;
   background: var(--card); border: 1px solid var(--card-line); border-radius: var(--radius-card); box-shadow: var(--card-shadow); }
 .playbar[hidden] { display: none; }

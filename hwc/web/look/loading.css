@@ -2,7 +2,7 @@
    the backdrop until the first frame is drawn. The bar moves only as what is
    loading does (no transition, no animation: control/startup.js). Its title is
    the shared .title row (components.css), so the replay page can use it too. */
-#loading { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 50;
+#loading { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: var(--z-drag);
   width: min(400px, calc(100vw - 32px)); box-sizing: border-box; padding: var(--space-4) var(--space-5);
   background: var(--card); border: 1px solid var(--card-line); border-radius: var(--radius-card);
   box-shadow: var(--card-shadow); font: var(--text-data)/1.5 var(--font-mono); color: var(--ink); }

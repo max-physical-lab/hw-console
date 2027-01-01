@@ -1,0 +1,12 @@
+{
+  "rules": {
+    "color-no-hex": true,
+    "color-named": "never",
+    "function-disallowed-list": ["rgb", "rgba", "hsl", "hsla"],
+    "declaration-property-value-disallowed-list": { "z-index": ["/^-?[0-9]/"] },
+    "property-no-unknown": true,
+    "selector-pseudo-class-no-unknown": true,
+    "block-no-empty": true
+  },
+  "overrides": [{ "files": ["hwc/web/look/tokens.css"], "rules": { "color-no-hex": null, "function-disallowed-list": null, "declaration-property-value-disallowed-list": null } }]
+}

@@ -156,3 +156,14 @@ def test_tests_is_a_namespace_package():
     regular `tests` package here would shadow the consumer's own (a namespace package: `import tests.built` found
     ours, not its), so tests/ has no __init__.py: both are namespace portions and the consumer's, first on the path, wins."""
     assert not (ROOT / "tests" / "__init__.py").exists(), "tests/__init__.py breaks every consumer that installs hwc editable"
+
+
+def test_every_css_variable_read_is_defined():
+    """A var(--x) with no fallback must be set by a stylesheet of hwc/web or by a script (setVar, style.setProperty): a name
+    nothing sets silently drops the whole declaration. Colours, layers and unknown properties are .stylelintrc.json's."""
+    web = ROOT / "hwc" / "web"
+    css = "".join(p.read_text() for p in web.rglob("*.css"))
+    js = "".join(p.read_text() for p in web.rglob("*.js"))
+    defined = set(re.findall(r"(--[\w-]+)\s*:", css)) | set(re.findall(r"['\"](--[\w-]+)['\"]", js))
+    missing = set(re.findall(r"var\(\s*(--[\w-]+)\s*\)", css)) - defined
+    assert not missing, f"css reads names nothing sets: {sorted(missing)}"

@@ -43,6 +43,26 @@
   --mark-size: 7px;     /* a title's mark (kinds.css) */
   --dock-w: 300px;      /* the right dock */
   --dock-w-wide: 324px; /* the bottom dock's right edge, clear of the right dock */
+  /* layers, lowest first: the one list of what lies over what (a window's own order is inside --z-desk, win/desk.js) */
+  --z-view: 2;
+  --z-desk: 3;
+  --z-pick: 4;
+  --z-sheet-head: 5;
+  --z-sheet: 30;
+  --z-chip: 34;
+  --z-badge: 35;
+  --z-bar: 40;
+  --z-bar-pop: 41;
+  --z-status: 45;
+  --z-drag: 50;
+  --z-toast: 60;
+  --z-edge: 1000;
+  --z-playbar: 1090;
+  --z-console: 1100;
+  --z-menu: 1200;
+  --z-overlay: 1300;
+  --z-stop: 1350;
+  --z-why: 1400;
   --bar-h: 56px;        /* the top bar's band: what sits under it starts here */
   --well: rgba(127, 127, 127, 0.16); /* a recessed strip (the phone's choice bar) */
   --hover: rgba(0, 0, 0, 0.05);

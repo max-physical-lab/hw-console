@@ -39,14 +39,14 @@
 .settling, .settling * { transition: none !important; }
 
 /* ---------- layout regions ---------- */
-.dock-left { position: fixed; left: var(--space-5); top: var(--space-5); bottom: var(--space-5); z-index: 2; width: 264px;
+.dock-left { position: fixed; left: var(--space-5); top: var(--space-5); bottom: var(--space-5); z-index: var(--z-view); width: 264px;
   display: flex; flex-direction: column; gap: var(--gap); overflow-y: auto; scrollbar-width: none;
   pointer-events: none; container-type: inline-size; }
 /* --right-bottom: room left under the right dock (look/viewcube.css: the view cube's) */
-.dock-right { position: fixed; right: var(--space-5); top: var(--bar-h); bottom: var(--right-bottom, var(--space-5)); z-index: 2;
+.dock-right { position: fixed; right: var(--space-5); top: var(--bar-h); bottom: var(--right-bottom, var(--space-5)); z-index: var(--z-view);
   width: var(--dock-w); display: flex; flex-direction: column; gap: var(--gap); overflow-y: auto; scrollbar-width: none;
   pointer-events: none; }
-.dock-bottom { position: fixed; left: calc(264px + 2 * var(--space-5)); right: var(--dock-w-wide); bottom: var(--space-5); z-index: 2;
+.dock-bottom { position: fixed; left: calc(264px + 2 * var(--space-5)); right: var(--dock-w-wide); bottom: var(--space-5); z-index: var(--z-view);
   display: flex; gap: var(--gap); align-items: flex-end; justify-content: center; pointer-events: none; }
 .dock-left > *, .dock-right > *, .dock-bottom > * { pointer-events: auto; }
 
@@ -141,7 +141,7 @@ select, .field > select { max-width: 100%; min-width: 0; text-overflow: ellipsis
 /* the pill (.opt): a choice in a bar (the topbar's, or shape 'pill' of ui/controls.js button), its states in one place.
    The container's own tweaks (.topbar .opt, phone.css) stay with the container. */
 .opt { font: var(--weight-strong) var(--text-ui-s) var(--font-mono); color: var(--ink); background: none; border: 0;
-  border-radius: var(--radius-control); padding: var(--space-1) var(--space-3); transition: background 120ms, color 120ms; }
+  border-radius: var(--radius-control); min-height: var(--hit); padding: var(--space-1) var(--space-3); transition: background 120ms, color 120ms; }
 .opt:hover:not(:disabled, [aria-disabled="true"]):not(.on):not([aria-pressed="true"]):not([aria-checked="true"]):not([aria-expanded="true"]) { background: var(--hover); }
 .opt[aria-pressed="true"], .opt[aria-checked="true"], .opt[aria-expanded="true"], .opt.on { background: var(--pill-on); color: var(--pill-on-ink); }
 .opt.na { opacity: var(--disabled-opacity); }
@@ -278,12 +278,12 @@ table.grid td, table.grid th { white-space: pre; overflow: hidden; text-overflow
 /* a phone, or a window too short to give the System panel a part of its own: the whole dock scrolls */
 @media (max-width: 640px), (max-height: 520px) { .dock-left > .stack { flex: none; overflow: visible; } }
 /* the picked part's popover (control/pick.js), beside the pointer */
-.sys.pick { position: fixed; z-index: 4; max-width: var(--dock-w); padding: var(--space-3) var(--space-4); }
+.sys.pick { position: fixed; z-index: var(--z-pick); max-width: var(--dock-w); padding: var(--space-3) var(--space-4); }
 .pick .name { font: var(--weight-strong) var(--text-ui) var(--font-mono); word-break: break-all; }
 .sys.pick .muted { color: var(--ink-muted); font-size: var(--text-label); margin-top: var(--space-1); }
 
 /* why a locked button did nothing (ui/why.js): over the sheet and the windows, never in the way of a press */
-.why { position: fixed; left: 50%; bottom: calc(var(--space-5) + var(--stop-h, env(safe-area-inset-bottom))); transform: translateX(-50%); z-index: 1400;
+.why { position: fixed; left: 50%; bottom: calc(var(--space-5) + var(--stop-h, env(safe-area-inset-bottom))); transform: translateX(-50%); z-index: var(--z-why);
   max-width: calc(100vw - 2 * var(--space-5)); box-sizing: border-box; width: max-content; padding: var(--space-2) var(--space-5); border-radius: var(--radius-control);
   background: var(--pill-on); color: var(--pill-on-ink); font: var(--text-ui-s) var(--font-mono); pointer-events: none; opacity: 0; visibility: hidden; }
 .why.on { opacity: 1; visibility: visible; }
@@ -310,7 +310,7 @@ body[data-link="down"] .win .body { filter: grayscale(1); opacity: 0.6; }
 }
 
 /* ---------- live camera window (replay/eyecam.js): floats over the docks, dragged by its title ---------- */
-.eyecam { position: fixed; z-index: 3; padding: var(--space-2) var(--space-3) var(--space-3); }
+.eyecam { position: fixed; z-index: var(--z-desk); padding: var(--space-2) var(--space-3) var(--space-3); }
 .eyecam > h2 { align-items: center; margin-bottom: var(--space-2); cursor: grab; touch-action: none; user-select: none; }
 .eyecam.dragging > h2 { cursor: grabbing; }
 /* the view sets the panel width: at its narrowest still wider than the title */

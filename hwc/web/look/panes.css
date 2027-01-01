@@ -99,7 +99,7 @@ canvas[data-cur=hands] { cursor: grab; }
 .lword, .mpill { font: var(--weight-strong) var(--text-ui) var(--font-mono); letter-spacing: 0; text-transform: none; white-space: nowrap; }
 .lword.fine, .mpill.fine { color: var(--ok-ink); } .lword.hot, .mpill.hot { color: var(--warn-ink); }
 .lword.cool, .mpill.cool { color: var(--soft-ink); } .mpill.alarm { color: var(--bad-ink); }
-.machine-edge { position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 1000; pointer-events: none; background: var(--sky); }
+.machine-edge { position: fixed; inset: 0 0 auto 0; height: 3px; z-index: var(--z-edge); pointer-events: none; background: var(--sky); }
 .machine-edge[data-kind="emu"] { background: var(--amber, var(--warn-ink)); } .machine-edge[data-kind="real"] { background: var(--red); }
 
 /* kept from hwc's components.css (babd458; its later revision removed them): a card's hint, and the Target sliders' band

@@ -1,6 +1,6 @@
 /* The ⌘K palette (hwc/web/control/palette.js): token colours only; text on the palette's panel at ≥ 4.5:1 in both themes
    (--ink on --card; the selected row is --accent with --accent-ink, 4.8:1 light, 5.9:1 dark). */
-.pal { position: fixed; inset: 0; z-index: 1300; background: color-mix(in srgb, var(--panel) 50%, transparent); display: flex; align-items: flex-start; justify-content: center;
+.pal { position: fixed; inset: 0; z-index: var(--z-overlay); background: color-mix(in srgb, var(--panel) 50%, transparent); display: flex; align-items: flex-start; justify-content: center;
   padding-top: 14vh; }
 .pal[hidden] { display: none; }
 .pal-box { width: min(520px, calc(100vw - 32px)); background: var(--card); color: var(--ink); border: 1px solid var(--card-line);
@@ -19,7 +19,7 @@
 .pal-list li.sel small { color: var(--accent-ink); }
 /* ⌘K's light on the control it found (hwc/web/control/spotlight.js): the palette's own dim goes on, closes in on the control and fades. Under
    prefers-reduced-motion it only fades. */
-.spot { position: fixed; z-index: 1300; pointer-events: none; box-sizing: border-box; left: calc(var(--spot-x) - 6px); top: calc(var(--spot-y) - 6px);
+.spot { position: fixed; z-index: var(--z-overlay); pointer-events: none; box-sizing: border-box; left: calc(var(--spot-x) - 6px); top: calc(var(--spot-y) - 6px);
   width: calc(var(--spot-w) + 12px); height: calc(var(--spot-h) + 12px); border-radius: var(--radius-control); opacity: 0;
   box-shadow: 0 0 0 2px var(--accent), 0 0 0 200vmax color-mix(in srgb, var(--panel) 50%, transparent);
   animation: spot-fade var(--spot-ms) ease-in-out, spot-close calc(var(--spot-ms) * 0.3) cubic-bezier(0.2, 0.8, 0.2, 1); }
