@@ -1,7 +1,7 @@
-// The control page on a phone (hwc/hwc/web/look/phone.css; chosen from three directions,
+// The control page on a phone (hwc/web/look/phone.css; chosen from three directions,
 // docs/process 240–245): the 3D view fills the screen, the desk's windows
-// (hwc/hwc/web/control/win/desk.js) live in a bottom sheet — a grabber, three detents (peek, half,
-// most: hwc/hwc/web/control/win/sheet.js), and Control | Monitor choosing which windows it holds —
+// (hwc/web/control/win/desk.js) live in a bottom sheet — a grabber, three detents (peek, half,
+// most: hwc/web/control/win/sheet.js), and Control | Monitor choosing which windows it holds —
 // and the view is framed in what the sheet leaves (hwc/web/operator/camera.js frameIn). The top
 // bar keeps one row: the modes, Pause (pause.js) and ⋯, which opens the rest
 // (SIM, VIEW, WINDOW, help) over the view. On its side the sheet is a column
@@ -14,8 +14,8 @@ import { store } from '../../ui/dom.js';
 import { el, seg, toggle } from '../ui.js';
 import { cover, detents, dragged, settle } from './sheet.js';
 
-// the phone breakpoints: 640 px wide (hwc/hwc/web/look/topbar.css, components.css) and 520 px tall, on its side; the same numbers
-// as the tokens' breakpoints (hwc/hwc/web/look/tokens.css) when those are on main; keep the three in step
+// the phone breakpoints: 640 px wide (hwc/web/look/topbar.css, components.css) and 520 px tall, on its side; the same numbers
+// as the tokens' breakpoints (hwc/web/look/tokens.css) when those are on main; keep the three in step
 export const PHONE = '(max-width: 640px), (max-height: 520px)'; // portrait, or a phone on its side
 
 

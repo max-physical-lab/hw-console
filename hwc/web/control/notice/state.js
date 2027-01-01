@@ -1,4 +1,4 @@
-// Form 3, the state word: a readout's text in a node with no role, and the kit's busy announcer (hwc/hwc/web/control/notice/index.js lists the five forms).
+// Form 3, the state word: a readout's text in a node with no role, and the kit's busy announcer (hwc/web/control/notice/index.js lists the five forms).
 import { put } from '../ui.js';
 
 /**

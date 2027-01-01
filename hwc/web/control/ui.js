@@ -20,7 +20,7 @@ export function tag(node, verb, widget) {
   return node;
 }
 
-// Apply a change without its transitions (hwc/hwc/web/look/components.css .settling): a
+// Apply a change without its transitions (hwc/web/look/components.css .settling): a
 // state restored at load appears as it is instead of playing its fold. The
 // style is flushed inside, so the change is already in place when the
 // transitions return (frame-independent: a hidden tab draws no frames).
@@ -35,7 +35,7 @@ export function settled(apply) {
   }
 }
 
-// Open or shut a .fold region (hwc/hwc/web/look/components.css): it animates; shut, it is
+// Open or shut a .fold region (hwc/web/look/components.css): it animates; shut, it is
 // inert (no focus, no clicks) at once, though it stays visible while closing.
 export function shut(region, closed) {
   region.classList.toggle('shut', closed);

@@ -7,7 +7,7 @@
 // the instruments. The hello runs the windows' own state first, then the gate: the ball and the mode come after it.
 //
 // A step that only draws the machine's state (the target, the instruments' readouts: declared `view` in the registry) runs on the frame its source gives:
-// the host's live frame, or while a recording plays (hwc/hwc/web/control/playback/) that recording's frame at its time (`show`), the one pipeline with only the
+// the host's live frame, or while a recording plays (hwc/web/control/playback/) that recording's frame at its time (`show`), the one pipeline with only the
 // source swapped. The steps that follow the live host (its power, lease, gate, the sim's world) keep running on live frames meanwhile.
 
 /** hello stages */

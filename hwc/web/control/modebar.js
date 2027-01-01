@@ -1,7 +1,7 @@
 // The MODE section's pills from the host: which modes there are (hello.modes: the host's registry,
 // host/contract/modereg.py) and which may run now (hello.readiness, then a {type: 'readiness'} message each time the host's
 // document changes: host/served/readypush.py). A mode that may not is disabled, its title the first thing it misses
-// (hwc/hwc/web/control/plain.js needWords); the page decides none of it.
+// (hwc/web/control/plain.js needWords); the page decides none of it.
 import { needWords } from './plain.js';
 
 // hello -> [[name, label, summary, group]] (console.js makeConsole's modes), in the host's order
