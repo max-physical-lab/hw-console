@@ -25,7 +25,7 @@ import json
 import os
 import threading
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from aiohttp import WSCloseCode, WSMsgType, web
@@ -34,8 +34,7 @@ from hwc import serve
 from hwc.serve.access import ALLOW, HINT, Allow, guard, preflight, sibling_cors
 from hwc.serve.gate import Gate
 from hwc.serve.inbox import refusal
-from hwc.serve.control.lease import Lease
-from hwc.serve.policy import HWC, Policy
+from hwc.serve.control.lease import Lease, on_page
 from hwc.serve.warming import Warming
 
 HEARTBEAT = 10.0  # s between pings to a page; one unanswered for half that drops it (gone silently: WiFi, sleep)
@@ -69,18 +68,13 @@ class Config:
     build: Callable[[Callable[[dict], None]], Session]  # emit -> a session, not started; in an executor thread
     keep: Callable[[Session], None] | None = None  # a stopped (not fatal) session written to disk, in an executor thread
     discard: Callable[[], None] | None = None  # what was kept thrown away (a dead session replaced, or a fatal one)
-    policy: Policy = HWC
     heartbeat: float = HEARTBEAT
     backlog: int = BACKLOG
     max_msg: int = MAX_MSG
     shutdown: float = SHUTDOWN
     allow_hint: str = HINT  # where a refused client is told to look (access.Allow.hint)
     on_page: Callable[[int, web.Request | None], None] = lambda page, request: None  # a page joined (its request: Origin, query) or left (None)
-    lease: Lease = None  # type: ignore[assignment]  # None: a lease alone, from `policy`; a machine with a verb table hands in its own
-
-    def __post_init__(self) -> None:
-        if self.lease is None:
-            self.lease = Lease(self.policy)
+    lease: Lease = field(default_factory=Lease.without_table)  # a machine with a verb table hands in its own
 
 
 @web.middleware
@@ -102,6 +96,7 @@ class Hub:
         self.tasks: set[asyncio.Task] = set()  # sends in flight (a task nobody holds may be collected)
         self.down = False  # the server is shutting down: no session starts any more
         self.lease = config.lease  # the page that drives the machine (hwc.serve.control.lease)
+        self.seen = on_page(config.lease)  # who each page is, as the lease keeps it
         self.warming = Warming(lambda ws, text: self._spawn(self._send(ws, text)))  # the pages waiting for their hello
 
     def _emit(self, loop: asyncio.AbstractEventLoop):
@@ -194,6 +189,7 @@ class Hub:
             me, _ = self.pages.pop(ws, (None, None))
             self.lease.leave(me)
             if me is not None:
+                self.seen(me, None)
                 self.config.on_page(me, None)
             if not self.pages and self.live is not None:
                 self.live.gate.watch(False)  # kept, parked: the next page (a reload) finds it as it was
@@ -243,6 +239,7 @@ async def socket(request: web.Request) -> web.WebSocketResponse:
     try:
         try:
             me = await hub.join(ws, request.transport, told=request.query.get("progress") == "1")
+            hub.seen(me, request)
             hub.config.on_page(me, request)  # (the consumer's: e.g. who the connection is, by its Origin)
         except Exception as e:  # the page is told why there is no session
             if not ws.closed:  # a page gone meanwhile hears nothing
@@ -261,7 +258,7 @@ async def socket(request: web.Request) -> web.WebSocketResponse:
                 await ws.send_str(json.dumps({"type": "error", "message": "the session stopped: reconnecting"}))
                 continue
             if why := hub.lease.refuses(me, cmd):  # another page drives the machine
-                await ws.send_str(json.dumps(refusal(cmd, why, policy=hub.config.policy)))
+                await ws.send_str(json.dumps(refusal(cmd, why, policy=hub.lease.policy)))
                 continue
             if hub.live.command(cmd, me):  # taken: only then is the lease this page's (hwc.serve.control.lease)
                 hub.lease.take(me, cmd)

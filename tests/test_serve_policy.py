@@ -16,7 +16,7 @@ def test_a_machine_declared_to_hold_its_pose_has_the_table_it_always_had():
 
 def test_a_release_of_a_machine_that_may_fall_is_the_holders_and_waits_its_turn():
     """hw-console#25: it neither passes another page's lease nor overtakes the move to a supported pose that was sent before it."""
-    lease, box = Lease(), Inbox()
+    lease, box = Lease.without_table(), Inbox()
     rest, release, stop = {"type": "targets", "q": [0]}, {"type": "power", "action": "release"}, {"type": "power", "action": "stop"}
     assert lease.refuses(2, release) is None  # nobody has control: it takes it, as any command that drives
     lease.take(1, rest)

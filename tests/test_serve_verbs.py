@@ -12,7 +12,7 @@ from hwc.serve.verbtable import VerbTable
 def test_policy_and_keys_come_from_the_rows():
     policy = TABLE.policy_for("real")
     assert policy.urgent == {("power", "stop")} and ("move", None) not in policy.free and ("pose", None) in policy.free
-    assert policy.drives == {"power", "move"} and TABLE.stop_now_keys() == {("power", "stop")}
+    assert policy.drives == {"power", "move"} and policy.stop_now == {("power", "stop")}
     assert TABLE.policy_for("real") is policy
 
 

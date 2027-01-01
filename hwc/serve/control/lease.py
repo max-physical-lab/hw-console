@@ -3,7 +3,7 @@
 Every page may watch. The commands that move the machine or change the session for every page come from one page at a time, the lease's holder:
 1. nobody holds it: any page's first lease command is taken, and the server gives that page the lease;
 2. another page holds it and is live (its last taken command < LEASE s ago): refused, saying whose it is and since when;
-3. a lapsed lease is taken over by `claim` (strict: STRICT_TAKEOVER) on a machine that admits through hwc.serve.control.admission;
+3. a lapsed lease is taken over by `claim` only on a machine that admits through hwc.serve.control.admission;
 4. Stops are every page's (`Policy.free`, and a Pause of `Policy.pausing`): never refused for want of the lease;
 5. a page that closes lets it go;
 6. a command that waited in the queue runs only if the page that sent it has held the lease ever since (admission.stamp, check_run).
@@ -31,18 +31,31 @@ from hwc.serve.verbtable import VerbTable
 
 LEASE = 5.0  # s of its holder's silence after which another page may take it
 LEASE_RENEW_S = LEASE / 5  # s between a driving client's claims (hello.leaseRenewS)
-STRICT_TAKEOVER = True  # a lapsed lease is taken by a claim only (the pages claim)
 WHO_MAX = 40
 CLAIM_HOLD_S = 120.0  # s after the last taken command during which the deploy gate holds a restart (hw-console#14): a multi-step flow has gaps
 
 
 class Lease:
-    """`table`: the machine's verb rows (hwc.serve.verbtable.VerbTable), `holds`: its bench hold (hwc.serve.control.hold.Holds); a machine
-    with neither has the lease alone."""
+    """`table`: the machine's verb rows (hwc.serve.verbtable.VerbTable), `holds`: its bench hold (hwc.serve.control.hold.Holds). A hub with
+    no command table has the lease alone: `without_table`."""
 
-    def __init__(self, policy: Policy = HWC, clock=time.monotonic, *, table: VerbTable | None = None, holds: Holds | None = None):
-        self.policy, self.clock = policy, clock
+    table: VerbTable | None = None
+    holds: Holds | None = None
+
+    def __init__(self, policy: Policy, clock=time.monotonic, *, table: VerbTable, holds: Holds):
+        self._begin(policy, clock)
         self.table, self.holds = table, holds
+
+    @classmethod
+    def without_table(cls, policy: Policy = HWC, clock=time.monotonic) -> Lease:
+        """The lease alone: who leads, and what every page may send (`policy`). No hold, no scopes, no gui_only rows: the control layer
+        (admission, bench) needs a table and does not work on it."""
+        lease = cls.__new__(cls)
+        lease._begin(policy, clock)
+        return lease
+
+    def _begin(self, policy: Policy, clock) -> None:
+        self.policy, self.clock = policy, clock
         self.holder = None  # the page that has control, or nobody
         self.last = 0.0  # when its last command came
         self.pages: dict[int, dict] = {}  # page -> {"role", "who", "hold"}
@@ -92,16 +105,8 @@ class Lease:
             self.holder = None
 
 
-def _info(lease: Lease | None, page) -> dict:
-    return {} if lease is None else lease.pages.get(page, {})
-
-
-def _unled(lease: Lease | None, msg: dict) -> bool:
-    return lease is not None and lease.table is not None and lease.table.unled(msg)
-
-
-def _only_ends(lease: Lease | None, msg: dict) -> bool:
-    return lease is not None and lease.table is not None and lease.table.only_ends(msg)
+def _info(lease: Lease, page) -> dict:
+    return lease.pages.get(page, {})
 
 
 def names_hold(live, page) -> str | None:
@@ -149,11 +154,8 @@ def owner_meta(live, page) -> dict:
 
 def gui_refusal(live, msg: dict, page) -> str | None:
     """Why a non-GUI connection may not send this (gui_only), or None."""
-    v = None if live.lease is None or live.lease.table is None else live.lease.table.find(msg)
-    if v is None:
-        return None
-    gui = role(live, page) == "gui"
-    if "*" in v.gui_only and not gui:
+    v = live.lease.table.find(msg)
+    if v is not None and v.gui_only and role(live, page) != "gui":
         return f"{v.action or v.type}_gui_only: {v.name} is a person's, from the playground (not an agent's)"
     return None
 
@@ -164,7 +166,7 @@ def _lapsed(lease: Lease) -> bool:
 
 def gives_lease(live, msg: dict, page) -> bool:
     """Whether `page`'s admitted command makes the lease the page's, or renews it: all do but one that takes none (VerbTable.unled) from a page without it."""
-    return not _unled(live.lease, msg) or (live.lease is not None and live.lease.holder == page)
+    return not live.lease.table.unled(msg) or live.lease.holder == page
 
 
 def not_leading(live, msg: dict) -> str:
@@ -177,16 +179,15 @@ def not_leading(live, msg: dict) -> str:
 
 def driver(live):
     """frame.driver: the page that holds the lease (None: nobody)."""
-    lease = live.lease
-    return None if lease is None else lease.holder
+    return live.lease.holder
 
 
 def lease_frame(live) -> dict:
     """frame.lease: {holder, who, ttl, held} (ttl: s until it lapses; None values with no holder; held: the watchdog's last pass saw a hold on the
     bench, or a record of one it could not read, so whoever leads, a connection that does not name it is refused (`held_refusal`) and only `claim.take` ends it)."""
     lease = live.lease
-    held = live.idle.hold_id is not None or (lease is not None and lease.unread)
-    if lease is None or lease.holder is None:
+    held = live.idle.hold_id is not None or lease.unread
+    if lease.holder is None:
         return {"holder": None, "who": None, "ttl": None, "held": held}
     return {
         "holder": lease.holder,

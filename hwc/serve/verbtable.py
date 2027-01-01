@@ -31,8 +31,9 @@ class VerbTable:
         assert len({v.key for v in self._rows}) == len(self._rows), "a (type, action) row twice"
         for v in self._rows:
             assert all(a.type in known for a in v.args), f"{v.name}: argument types {[a.type for a in v.args]}"
+            assert v.observe or (v.drives is not None and v.scope is not None), f"{v.name}: state its drives and its scope"
         for t in {v.type for v in self._rows}:
-            assert len({(v.drives, v.coalesced) for v in self._rows if v.type == t}) == 1, (
+            assert len({(bool(v.drives), v.coalesced) for v in self._rows if v.type == t}) == 1, (
                 f"{t}: drives / coalesced differ within the type"
             )
         self._by_key = {v.key: v for v in self._rows}
@@ -47,9 +48,6 @@ class VerbTable:
 
     def rows(self) -> tuple[Verb, ...]:
         return self._rows
-
-    def with_action(self) -> frozenset[str]:
-        return self._with_action
 
     def find(self, msg) -> Verb | None:
         """The row of a command (None: no such type and action)."""
@@ -155,8 +153,8 @@ class VerbTable:
                 coalesced=frozenset(v.type for v in vs if v.coalesced),
                 drives=frozenset(v.type for v in vs if v.drives),
                 free=frozenset(v.key for v in vs if v.lease == "free"),
-                stop_now=frozenset(self.stop_now_keys()),
-                observe=frozenset(self.observe_keys()),
+                stop_now=frozenset(v.key for v in self._rows if v.stop_now),  # (a Stop of any kind: one is never queued behind a read)
+                observe=frozenset(v.key for v in self._rows if v.observe),
                 pausing=frozenset(v.key for v in vs if v.pausing),
                 with_action=self._with_action & {v.type for v in vs},
                 refusal_action=frozenset(v.type for v in vs if v.route_by_action),
@@ -165,14 +163,6 @@ class VerbTable:
 
     def on(self, kind: str) -> tuple[Verb, ...]:
         return tuple(v for v in self._rows if kind in v.kinds)
-
-    def stop_now_keys(self) -> frozenset[tuple[str, str | None]]:
-        """The Stops that run at once on their own thread (hwc.serve.control.stopqueue)."""
-        return frozenset(v.key for v in self._rows if v.stop_now)
-
-    def observe_keys(self) -> frozenset[tuple[str, str | None]]:
-        """The rows that only read (Verb.observe)."""
-        return frozenset(v.key for v in self._rows if v.observe)
 
     def taken(self, kind: str) -> set:
         """What a paused simulation takes (applied at once by the parked thread)."""
@@ -194,7 +184,7 @@ class VerbTable:
                 "urgent": v.urgent,
                 "widget": v.widget,
                 "cli": v.cli,
-                "drives": v.drives,
+                "drives": bool(v.drives),
                 "pausedOk": v.paused_ok,
                 "stopNow": v.stop_now,
                 "stop": v.stop,
@@ -219,7 +209,7 @@ class VerbTable:
                 ),
                 **({"valueDefaults": _value_defaults(v)} if v.value_defaults else {}),
                 **({"open": True} if v.open_args else {}),
-                **({"guiOnly": list(v.gui_only)} if v.gui_only else {}),
+                **({"guiOnly": ["*"]} if v.gui_only else {}),
             }
             for v in self.on(kind)
         ]

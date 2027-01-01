@@ -237,7 +237,7 @@ def test_a_stop_jumps_the_queue_and_a_targets_flood_coalesces():
 
 def test_lease_free_commands_and_a_silent_holder():
     now = [0.0]
-    lease = Lease(hwc_policy(release_holds_pose=True), clock=lambda: now[0])
+    lease = Lease.without_table(hwc_policy(release_holds_pose=True), clock=lambda: now[0])
     go = {"type": "mode", "mode": "walk"}
     assert lease.refuses(1, go) is None
     lease.take(1, go)

@@ -14,7 +14,7 @@ from tests.toy_session import ToySession
 
 def test_hand_gives_the_lease_now_even_from_a_live_holder():
     now = [0.0]
-    lease = Lease(clock=lambda: now[0])
+    lease = Lease.without_table(clock=lambda: now[0])
     go = {"type": "mode", "mode": "walk"}
     lease.take(1, go)
     now[0] = 1.0

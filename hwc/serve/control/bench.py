@@ -60,17 +60,16 @@ def admit_claim(live, msg: dict, page) -> str:
     """A claim (taken: "claimed", the hub then gives the page the lease) or `claim.take` (a GUI's: the lease is handed over now)."""
     w = msg.get("who")
     lease = live.lease
-    if isinstance(w, str) and lease is not None:
+    if isinstance(w, str):
         lease.pages.setdefault(page, {"role": "agent"})["who"] = w[:WHO_MAX]
         lease.last_who = w[:WHO_MAX]
-    if lease is not None:
-        _takes(live, page)
-    if msg.get("action") == "take" and lease is not None:
+    _takes(live, page)
+    if msg.get("action") == "take":
         _take_over(live, page)
         lease.hand(page)
-    elif lease is not None and lease.holder != page:  # (a renewal is the page's timer's, not a person's)
+    elif lease.holder != page:  # (a renewal is the page's timer's, not a person's)
         person_drives(live, page)
-    if lease is not None and role(live, page) == "gui":
+    if role(live, page) == "gui":
         lease.person_at = lease.clock()
     return "claimed"
 
@@ -112,11 +111,11 @@ def person_leads(live) -> bool:
     return lease.taken_over or live.lease.holds.person_has(live.lease.holds.record_path())
 
 
-def held_refusal(live, msg: dict, named: str | None, policy) -> str | None:
+def held_refusal(live, msg: dict, named: str | None) -> str | None:
     """Why a connection that names the hold `named` (`names_hold`) may not send this because somebody else holds the bench, or because a person took
     over from its hold, or that hold is narrower than the verb (its scope), or None. The holder's own command is noted as its latest use."""
-    free = policy.key(msg) in policy.free
-    if live.lease is None or (free and not named):
+    free = live.policy.key(msg) in live.policy.free
+    if free and not named:
         return None
     now = live.lease.holds.clock()
     try:
@@ -183,7 +182,7 @@ def holder(live) -> str | None:
     if hold:
         return f"the bench is held by {hold.who} ({hold.why})"
     lease = live.lease
-    if lease is None or lease.holder is None or _lapsed(lease):
+    if lease.holder is None or _lapsed(lease):
         return None
     name = who(live, lease.holder)
     return f"page #{lease.holder}{f' ({name})' if name else ''} has control"
@@ -211,8 +210,6 @@ def watch_hold(live) -> None:
     stand; none is released here. Let go on purpose (its record is gone), or with the next holder there, it is the end of work and the idle park takes it
     from there (`idle`); run out with its holder gone or silent (its record is still there) it is a fault, and the machine does
     not park by itself."""
-    if live.lease is None:
-        return
     if not _RELEASE.acquire(blocking=False):
         return  # a takeover is under way: the next pass sees it whole
     bench = live.lease
