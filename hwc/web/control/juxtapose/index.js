@@ -36,8 +36,8 @@ export function juxtapose(app, { here = hubTarget, hubs = () => getJson(`${here.
   let mine = /** @type {any} */ (null), ownFrame = /** @type {any} */ (null), ownAt = /** @type {{ w: number, at: number } | null} */ (null);
   let line = /** @type {ReturnType<typeof readLine> | null} */ (null), there = /** @type {any} */ (null), port = /** @type {number | null} */ (null);
   let body = /** @type {ReturnType<typeof secondBody> | null} */ (null), state = 'asking', why = '', name = '', drawn = '', gapNow = /** @type {any} */ (null);
-  let timer = /** @type {any} */ (0), asking = false, asked = 0, epoch = 0;
-  let side = /** @type {any} */ (null), under = /** @type {any[]} */ ([]), width = 1, held = 0, back = 1; // the way it stands, the model's box, and what the camera was moved by
+  let timer = /** @type {any} */ (0), asking = false, asked = 0, epoch = 0, there2 = false; // there2: the second machine is on screen
+  let side = /** @type {any} */ (null), under = /** @type {any[]} */ ([]), width = 1, held = 0, back = 1, across = 0; // where it stands, what the camera was moved by
 
   // ---- what is on screen ----
   const note = el('div', { class: 'jux-note' }), status = el('div', { class: 'jux-status' });
@@ -48,11 +48,25 @@ export function juxtapose(app, { here = hubTarget, hubs = () => getJson(`${here.
   const button = toggle({ label: 'Both machines', shape: 'pill', title: 'show the other machine beside this one (view only)', onChange: (x) => set(x) });
   document.body.append(strip, ...tags);
 
+  // the model's true width that way (a box around a round model seen cornerwise is much wider than it); every 7th vertex is enough
+  function extent(/** @type {any} */ root, /** @type {any} */ axis) {
+    let lo = Infinity, hi = -Infinity;
+    root.traverse((/** @type {any} */ m) => {
+      const p = m.geometry?.attributes.position;
+      for (let i = 0; p && i < p.count; i += 7) {
+        const s = point.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld).dot(axis);
+        lo = Math.min(lo, s);
+        hi = Math.max(hi, s);
+      }
+    });
+    return hi - lo;
+  }
+
   // ---- the camera widens to hold both, and returns ----
   function frameCamera(/** @type {number} */ d) {
     // how much farther back than for one machine: enough for both across this screen (a phone's is narrow), at least a little
-    const own = v.camera.position.distanceTo(v.target) / back, across = v.camera.projectionMatrix.elements[0];
-    const reach = d ? Math.max(1 + 0.3 * d, (1 + d) * width * 0.6 * across / own) : 1;
+    across = v.camera.projectionMatrix.elements[0];
+    const reach = d ? Math.max(1 + 0.3 * d, (1 + d) * width * 0.6 * across / v.homeView[2]) : 1;
     const move = side.clone().multiplyScalar((d - held) * width / 2), arm = v.camera.position.clone().sub(v.target);
     v.target.add(move);
     v.camera.position.copy(v.target).addScaledVector(arm, reach / back);
@@ -60,7 +74,6 @@ export function juxtapose(app, { here = hubTarget, hubs = () => getJson(`${here.
     held = d;
     back = reach;
   }
-  let there2 = false; // the second machine is on screen: the camera holds both only then
   function stand() {
     if (!on) return;
     frameCamera(there2 ? distance : 0);
@@ -158,6 +171,7 @@ export function juxtapose(app, { here = hubTarget, hubs = () => getJson(`${here.
   function tick() {
     if (state === 'live' && now() - theirs.heard() > OLD_MS && !theirs.newest()?.paused) state = 'old';
     if (!line && now() - asked >= policy.hub.poll) find(); // nobody answered, or the page moved while it asked
+    if (there2 && across !== v.camera.projectionMatrix.elements[0]) stand(); // the screen changed (turned, refitted)
     draw();
   }
 
@@ -168,6 +182,8 @@ export function juxtapose(app, { here = hubTarget, hubs = () => getJson(`${here.
     button.set(on);
     keep();
     strip.hidden = !on;
+    // Home (operator/camera.js) goes to the view that holds what is on screen
+    v.framed = on ? (/** @type {any} */ at, /** @type {number} */ dist) => [at.clone().addScaledVector(side, held * width / 2), dist * back] : null;
     if (!on) {
       policy.clear(timer);
       drop();

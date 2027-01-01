@@ -41,7 +41,7 @@ function page(o = {}) {
   const both = juxtapose({ v, parts: { root, byId }, drawn }, { here: { port: () => 8730, origin: () => '' }, open, now: () => clock.t,
     came: (f) => f.came, hubs: async () => ({ hubs: [{ name: 'sim', port: 8730, up: true }, { name: 'real', port: 8731, up: true }] }), ...o });
   const group = () => scene.children.find((c) => c.name === 'juxtapose');
-  return { both, sockets, clock, group, arm: () => group().children.at(-1), tick: () => new Promise((r) => setTimeout(r, 0)) };
+  return { both, sockets, clock, group, arm: () => group().children[1], tick: () => new Promise((r) => setTimeout(r, 0)) };
 }
 
 async function running(d, o) {
@@ -86,12 +86,16 @@ test('the second line is read only: nothing is sent, and it never says it is a p
   assert.equal(s.url, 'ws://h:8731/ws');
 });
 
-test('distance 0 puts the second machine in the very place of the first', async () => {
+test('distance 0 puts the second machine in the very place of the first, and draws only what differs', async () => {
   const p = await running(0);
+  const [post, arm] = [() => p.group().children[0], p.arm];
   p.both.frame(frame(1, 0.3));
   p.sockets[0].say(frame(900, 0.3));
   assert.deepEqual(p.group().position.toArray(), [0, 0, 0]);
-  assert.equal(p.arm().matrix.elements[12], 30);
+  assert.equal(arm().matrix.elements[12], 30);
+  assert.deepEqual([post().visible, arm().visible], [false, false], 'two that agree look like one');
+  p.sockets[0].say(frame(900.05, 0.31)); // 1 mm
+  assert.deepEqual([post().visible, arm().visible], [false, true]);
 });
 
 test('both are drawn at the same moment, whatever their clocks, delays and rates', async () => {
@@ -111,22 +115,23 @@ test('both are drawn at the same moment, whatever their clocks, delays and rates
 });
 
 test('a lost or silent machine looks old, and comes back', async () => {
-  const p = await running(1);
+  const p = await running(1.2);
   const s = p.sockets[0], status = () => p.both.strip.querySelector('.jux-status').textContent;
   s.say(frame(1, 0.5));
-  const color = () => p.arm().material.color.getHexString();
-  const live = color();
+  const worn = () => [p.arm().material.userData.tint.value, p.arm().material.opacity];
+  assert.deepEqual(worn(), [0, 1], 'apart: its own materials, opaque');
   assert.match(status(), /^REAL: live/);
   p.clock.t += 5000;
   await new Promise((r) => setTimeout(r, 700));
   assert.equal(p.both.peek().state, 'old');
   assert.match(status(), /old picture.* 5 s/);
-  assert.notEqual(color(), live);
+  assert.deepEqual(worn(), [1, 0.35]);
+  assert.equal(p.arm().material.userData.color.getHexString(), '808080');
   s.say(frame(6, 0.5));
-  assert.equal(color(), live);
+  assert.deepEqual(worn(), [0, 1]);
   s.onclose();
   assert.equal(p.both.peek().state, 'lost');
   assert.match(status(), /lost/);
-  assert.equal(color(), '808080');
+  assert.deepEqual(worn(), [1, 0.35]);
   p.both.set(false);
 });

@@ -17,8 +17,7 @@ const pose6 = (a, b, f) => a.map((x, i) => x + (i < 3 ? b[i] - x : ((((b[i] - x)
 function mix(a, b, f) {
   const out = blend(a, b, f);
   const from = /** @type {any} */ (a.base), to = /** @type {any} */ (b.base);
-  if (from?.pose && to?.pose)
-    out.base = /** @type {any} */ ({ pose: pose6(from.pose, to.pose, f) });
+  if (from?.pose && to?.pose) out.base = /** @type {any} */ ({ pose: pose6(from.pose, to.pose, f) });
   return out;
 }
 
@@ -87,12 +86,18 @@ export function gap(a, b, [x, y, z]) {
   return { mm: Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]), deg: Math.acos(Math.max(-1, Math.min(1, (trace - 1) / 2))) * 180 / Math.PI };
 }
 
-/** a body worth pointing at: 0.5 mm or 0.25 degrees apart */
-export const differs = (/** @type {{ mm: number, deg: number }} */ g) => g.mm >= 0.5 || g.deg >= 0.25;
+/** how far past "the same" a body is: 1 at 0.5 mm or 0.25 degrees */
+export const excess = (/** @type {{ mm: number, deg: number }} */ g) => Math.max(g.mm / 0.5, g.deg / 0.25);
 
-/** How the second machine looks at distance d (machine widths): faint over the first one where they agree and they coincide, strong
- * where they differ; nearly solid once it stands beside it. @param {number} d */
-export function look(d) {
-  const s = Math.min(1, Math.max(0, d / 0.8)), k = s * s * (3 - 2 * s);
-  return { same: 0.07 + (0.9 - 0.07) * k, other: 0.6 + (0.9 - 0.6) * k };
+const smooth = (/** @type {number} */ x) => { const s = Math.min(1, Math.max(0, x)); return s * s * (3 - 2 * s); };
+
+/** 0 while the two machines overlap, 1 once the second stands clear (d in machine widths) */
+export const apart = (/** @type {number} */ d) => smooth((d - 0.45) / 0.15); // the box a width is counted in is wider than the machine
+
+/** How a body of the second machine is drawn: its opacity and how much of it is the marking colour (0: its own materials). Where
+ * they coincide only what differs shows, fading in from the tolerance to twice it (no edge to flicker at).
+ * @param {number} d @param {number} e excess() @param {boolean} old the picture is not now */
+export function look(d, e, old) {
+  const k = apart(d), over = Math.max(0.45 * smooth(d / 0.2), 0.6 * Math.min(1, Math.max(0, e - 1)));
+  return { alpha: over + ((old ? 0.35 : 1) - over) * k, tint: old ? 1 : 1 - k };
 }
