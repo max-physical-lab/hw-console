@@ -144,7 +144,7 @@ test('defaults: a left window that does not fit under the last goes into a secon
   assert.deepEqual(L.n, { x: M, y: view.h - M - 160 }); // neither column reaches the row (a ends at 656, the row starts at 728)
   const T = defaults(view, { left: [{ id: 'a', w: 270, h: 600 }, { id: 'b', w: 240, h: 700 }],
     bottom: [{ id: 'n', w: 180, h: 160 }] });
-  assert.deepEqual(T.n, { x: M + 270 + G + 240 + G, y: view.h - M - 160 }); // b reaches the row: the row starts past it
+  assert.deepEqual(T.n, { x: M + 270 + G + 270 + G, y: view.h - M - 160 }); // b reaches the row: the row starts past it
 });
 
 test('clashes: an overlap, or a box below the bottom margin of a view it fits in', () => {

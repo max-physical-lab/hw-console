@@ -6,8 +6,8 @@ import { test } from 'node:test';
 
 const css = readFileSync(new URL('../hwc/web/look/components.css', import.meta.url), 'utf8');
 
-test('.row: the label column is auto (at least 40px), so a long label is not cut; the range and the readout keep their columns', () => {
-  assert.match(css, /\.row \{[^}]*grid-template-columns: minmax\(40px, auto\) minmax\(0, 1fr\) 58px;/);
+test('.row: the label column is auto (at least 40px), so a long label is not cut; the readout column fits its number', () => {
+  assert.match(css, /\.row \{[^}]*grid-template-columns: minmax\(40px, auto\) minmax\(0, 1fr\) auto;/);
 });
 
 test('.row.no-readout: the range spans from the second column to the end (the value column too)', () => {
