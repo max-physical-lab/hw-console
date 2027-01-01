@@ -1,0 +1,81 @@
+"""hwc.serve.control on a two-axis machine (tests/control_box.py): each test guards one sequence."""
+
+from __future__ import annotations
+
+import pytest
+
+from hwc.serve.control import admission, bench, machine
+from hwc.serve.control.holdrecord import FILE
+from hwc.serve.control.lease import LEASE
+from hwc.serve.refused import Refused
+from tests.control_box import A, B, Toy
+
+MOVE = {"type": "move", "pan": 10, "tilt": 0}
+
+
+def test_one_page_drives_and_a_lapsed_lease_is_taken_by_a_claim_only(tmp_path):
+    toy = Toy(tmp_path)
+    assert toy.send(dict(MOVE)) is None
+    assert toy.send(dict(MOVE), B) is False
+    toy.clock.t += LEASE + 0.1
+    assert toy.send(dict(MOVE), B) is False and toy.send({"type": "claim"}, B) == "claimed"
+
+
+def test_a_queued_command_does_not_run_once_another_page_has_the_lease(tmp_path):
+    toy = Toy(tmp_path)
+    queued = dict(MOVE)
+    toy.send(queued)
+    toy.clock.t += LEASE + 0.1
+    toy.send({"type": "claim"}, B)
+    toy.lease.take(B, {"type": "claim"})
+    with pytest.raises(Refused, match="took the lease"):
+        admission.check_run(toy, queued, A)
+
+
+def test_a_drive_is_refused_while_a_stop_is_pending_and_one_admitted_before_it_is_void(tmp_path):
+    toy = Toy(tmp_path)
+    queued, stop = dict(MOVE), {"type": "power", "action": "stop"}
+    toy.send(queued)
+    work = queued[admission.WORK]
+    assert toy.stops.admit(1, ("power", "stop"), True, stop, toy.policy.drives) is None
+    assert toy.stops.admit(2, ("move", None), False, MOVE, toy.policy.drives) is not None
+    assert work.over is not None
+
+
+def test_a_hold_that_runs_out_holds_the_machine_and_a_hub_started_since_still_sees_it(tmp_path):
+    toy = Toy(tmp_path)
+    toy.take_hold("h1")
+    bench.watch_hold(toy)
+    (tmp_path / FILE).write_text((tmp_path / FILE).read_text().replace('"expires": ', '"expires": -'))
+    again = Toy(tmp_path)  # (the hub was down while its holder vanished)
+    bench.watch_hold(again)
+    assert len(again.held) == 1 and again.pinned == again.holds.words.ran_out and again.lease.seen.id is None
+
+
+def test_a_watchdog_that_cannot_act_holds_the_machine_once(tmp_path, monkeypatch):
+    toy = Toy(tmp_path)
+    monkeypatch.setattr(toy.holds, "read", lambda *a: (_ for _ in ()).throw(RuntimeError("broken")))
+    bench.watch_hold(toy)
+    bench.watch_hold(toy)
+    assert len(toy.held) == 1 and "broken" in toy.held[0]
+
+
+def test_a_machine_that_lacks_a_member_does_not_start():
+    class Half:
+        lease = policy = stops = work = object()
+
+        def hold(self, why):
+            pass
+
+    with pytest.raises(TypeError, match="end_motion"):
+        machine.check(Half())
+
+
+def test_an_end_of_motion_that_fails_holds_at_once(tmp_path, monkeypatch):
+    toy = Toy(tmp_path)
+    toy.take_hold("h1")
+    bench.watch_hold(toy)
+    toy.holds.release(toy.holds.record_path(), "h1")
+    monkeypatch.setattr(toy, "end_motion", lambda why, keep: (_ for _ in ()).throw(RuntimeError("runner gone")))
+    bench.watch_hold(toy)
+    assert len(toy.held) == 1 and "runner gone" in toy.held[0]

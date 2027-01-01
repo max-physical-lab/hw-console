@@ -19,6 +19,40 @@ from hwc.serve.control.holdrecord import Held, Hold, HoldWords, _parsed, boot_id
 from hwc.serve.verbs import SCOPES, admits
 
 
+class LastSeen:
+    """`id`: the bench hold last seen live, None: none. Kept on disk: a holder that vanished while the hub was down is seen as one. A record
+    that cannot be read raises at each read of `id` until `see` writes a new one: what it said is unknown."""
+
+    def __init__(self, path: Callable[[], Path], fresh: bool = False) -> None:
+        self._path, self._fresh = path, fresh
+        self._known, self._id = False, None
+
+    @property
+    def id(self) -> str | None:
+        if not self._known:
+            path = self._path()
+            if self._fresh:
+                path.unlink(missing_ok=True)
+                self._fresh = False
+            try:
+                self._id = json.loads(path.read_bytes())["hold"]
+            except FileNotFoundError:
+                self._id = None
+            except (KeyError, TypeError) as e:
+                raise ValueError(f"{path}: not a record of a hold ({type(e).__name__})") from e
+            self._known = True
+        return self._id
+
+    def see(self, hold_id: str | None) -> None:
+        """OSError: not on disk (it is known to this process all the same, and said once)."""
+        if self._known and hold_id == self._id:
+            return
+        self._known, self._id, self._fresh = True, hold_id, False
+        path = self._path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        durable.replace_file(path, json.dumps({"hold": hold_id}).encode())
+
+
 class Holds:
     """A machine's hold: where its record is (`state_dir`), the environment variable that names the holder (`env`) and the operator's words."""
 
@@ -26,6 +60,11 @@ class Holds:
 
     def __init__(self, state_dir: Callable[[], Path], env: str, words: HoldWords) -> None:
         self.state_dir, self.env, self.words = state_dir, env, words
+
+    def last_seen(self, hub: str = "", fresh: bool = False) -> LastSeen:
+        """The hold the watchdog of the hub `hub` last saw live (hubs of one machine share the record, not what they saw). `fresh`: a hub that
+        starts as a new machine forgets it."""
+        return LastSeen(lambda: self.state_dir() / (f"hold-seen.{hub}.json" if hub else "hold-seen.json"), fresh)
 
     def clock(self) -> float:
         return clock()

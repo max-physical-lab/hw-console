@@ -23,7 +23,7 @@ from collections.abc import Callable
 from typing import Any
 
 from hwc.serve.access import ALLOW
-from hwc.serve.control.hold import Holds
+from hwc.serve.control.hold import Holds, LastSeen
 from hwc.serve.control.work import Work
 from hwc.serve.policy import HWC, Policy
 from hwc.serve.refused import HOLD_ENDED
@@ -41,10 +41,16 @@ class Lease:
 
     table: VerbTable | None = None
     holds: Holds | None = None
+    seen: LastSeen | None = None
 
-    def __init__(self, policy: Policy, clock=time.monotonic, *, table: VerbTable, holds: Holds):
+    def __init__(
+        self, policy: Policy, clock=time.monotonic, *, table: VerbTable, holds: Holds, hub: str = "", fresh: bool = False
+    ):
+        """`hub`, `fresh`: which of the machine's hubs this is, and whether it starts as a new machine (Holds.last_seen)."""
         self._begin(policy, clock)
         self.table, self.holds = table, holds
+        self.seen = holds.last_seen(hub, fresh)  # the bench hold last seen live (hwc.serve.control.bench watch_hold)
+        self.guard_down = False  # the watchdog's pass failed and the machine was held for it
 
     @classmethod
     def without_table(cls, policy: Policy = HWC, clock=time.monotonic) -> Lease:
@@ -186,7 +192,7 @@ def lease_frame(live) -> dict:
     """frame.lease: {holder, who, ttl, held} (ttl: s until it lapses; None values with no holder; held: the watchdog's last pass saw a hold on the
     bench, or a record of one it could not read, so whoever leads, a connection that does not name it is refused (`held_refusal`) and only `claim.take` ends it)."""
     lease = live.lease
-    held = live.idle.hold_id is not None or lease.unread
+    held = lease.seen.id is not None or lease.unread
     if lease.holder is None:
         return {"holder": None, "who": None, "ttl": None, "held": held}
     return {
@@ -222,7 +228,7 @@ def _takes(live, page) -> None:
     """The lease is about to be `page`'s. Unless it is and has not lapsed, what other pages asked for is over, for good: one that gets the lease back
     before its start is installed was told meanwhile that another leads. A bench hold's connections, one after the other, are one holder's."""
     if live.lease.holder != page or _lapsed(live.lease):
-        if (held := live.idle.hold_id) is None or held != names_hold(live, page):
+        if (held := live.lease.seen.id) is None or held != names_hold(live, page):
             live.lease.takes += 1
         _end(live, lambda w: w.page not in (None, page), "another page took the lease")
 

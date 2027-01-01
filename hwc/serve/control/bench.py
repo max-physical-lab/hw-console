@@ -7,9 +7,7 @@ leads or left less than LEASE s ago (`person_has_control`), until one has been. 
 running out ends it, and the drives then hold where they stand (`watch_hold`). A hold has a scope: a `motion` one admits its connections the verbs
 of that scope only (the verb table's `scope`) and refuses the rest in the verb's own refusal shape. No hold: nothing changes.
 
-The machine's live session gives: `lease`, `idle` (`hold_id`, `saw_hold`, `pin`, `lift`: the hold last seen, kept over a restart, and why it will
-not be wound down), `hold(why)`, `end_motion(why, keep)` (the running motion stops and the machine holds, unless `keep(page that started it)`)
-and `_out(msg)`."""
+What the machine's live session gives: hwc.serve.control.machine.Machine."""
 
 from __future__ import annotations
 
@@ -31,8 +29,8 @@ from hwc.serve.control.lease import (
 
 WHY_MAX = 120
 
-# A person's takeover is one step for the watchdog: the end of the hold's record and the idle park told that no hold is seen are under this lock, and
-# watch_hold reads the one and says the other under it too, so no pass takes the takeover for a hold that ended, nor puts the ended one back.
+# A person's takeover is one step for the watchdog: the end of the hold's record and of what was seen of it are under this lock, and
+# watch_hold reads the one and writes the other under it too, so no pass takes the takeover for a hold that ended, nor puts the ended one back.
 # The watchdog never waits on it: a pass that finds it taken skips, and the next pass sees the takeover whole. Only these reads and writes are under it
 # (no `live.hold`).
 _RELEASE = threading.Lock()
@@ -78,12 +76,18 @@ def _take_over(live, page) -> None:
     """A person has the machine: the hold on record is over with the work asked for under it, and the drives are the person's as they stand. What the disk
     did not take is told to their page and does not keep them from it."""
     with _RELEASE:
-        before = live.idle.hold_id
+        try:
+            before = live.lease.seen.id
+        except (OSError, ValueError):
+            before = None  # (unknown: the person has the machine whatever it was)
         try:
             live.lease.holds.take_over(live.lease.holds.record_path(), who(live, page) or "from the playground")
         except (OSError, ValueError) as e:
             live._out({"type": "error", "to": page, "message": f"Take control: not all of it is on record: {e}"})
-        live.idle.saw_hold(None)
+        try:
+            live.lease.seen.see(None)
+        except OSError as e:
+            live._out({"type": "error", "to": page, "message": f"Take control: not all of it is on record: {e}"})
         bench = live.lease
         bench.unread, bench.taken_over = False, True
     if before is not None:
@@ -165,7 +169,7 @@ def admit_hold(live, msg: dict, page) -> str | None:
                 path, hid, name, str(msg["why"])[:WHY_MAX], ttl_s=ttl, scope=str(msg.get("scope") or FULL)
             )
             lease.taken_over = False
-            lease.takes += int(hid != live.idle.hold_id)  # (else its own, renewed)
+            lease.takes += int(hid != lease.seen.id)  # (else its own, renewed)
     except (Held, OSError, ValueError, TypeError) as e:
         return f"hold: {e}"
     shown = data.public(live.lease.holds.clock()) if data else None
@@ -199,7 +203,7 @@ def _hold_ended(live, before: str, now: str | None, ran_out: bool) -> None:
         # (the next holder's own start is in: it goes on)
         live.end_motion(why, lambda started_by: now is not None and names_hold(live, started_by) == now)
         return
-    live.idle.pin(live.lease.holds.words.ran_out)
+    live.pin_hold(live.lease.holds.words.ran_out)
     live.hold(
         "the hold on the bench ran out with its holder gone or silent: the drives stay enabled where they stand until someone releases them"
     )
@@ -208,18 +212,18 @@ def _hold_ended(live, before: str, now: str | None, ran_out: bool) -> None:
 def watch_hold(live) -> None:
     """One pass of the watchdog: a hold on the bench that ends ends the work asked for under it and stops the running motion, and the drives hold where they
     stand; none is released here. Let go on purpose (its record is gone), or with the next holder there, it is the end of work and the idle park takes it
-    from there (`idle`); run out with its holder gone or silent (its record is still there) it is a fault, and the machine does
-    not park by itself."""
+    from there; run out with its holder gone or silent (its record is still there) it is a fault, and the machine does not park by itself.
+    A pass that fails holds the machine: a guard that cannot act does not let a motion go on."""
     if not _RELEASE.acquire(blocking=False):
         return  # a takeover is under way: the next pass sees it whole
     bench = live.lease
     try:
         try:
-            before = live.idle.hold_id  # (kept on disk: a holder that vanished while the hub was down is seen as one)
+            before = bench.seen.id
             try:
-                hold = live.lease.holds.read(live.lease.holds.record_path())
+                hold = bench.holds.read(bench.holds.record_path())
                 now = hold.id if hold else None
-                ran_out = before is not None and now is None and live.lease.holds.ran_out(live.lease.holds.record_path())
+                ran_out = before is not None and now is None and bench.holds.ran_out(bench.holds.record_path())
             except (OSError, ValueError, TypeError) as e:
                 if not bench.unread:
                     bench.unread = True
@@ -228,13 +232,22 @@ def watch_hold(live) -> None:
                     )
                 return
             bench.unread = False
-            live.idle.saw_hold(now)  # (under the lock: said after a takeover it would put the ended hold back)
+            bench.seen.see(now)  # (under the lock: written after a takeover it would put the ended hold back)
         finally:
             _RELEASE.release()
         if now not in (None, before):  # the last one's running out is no longer what holds the machine
-            live.idle.lift(live.lease.holds.words.ran_out)
-        if before is None or before == now:
-            return
-        _hold_ended(live, before, now, ran_out)
-    except Exception as e:
-        live._out({"type": "error", "message": f"the end of a hold: {type(e).__name__}: {e}"})
+            live.unpin_hold(bench.holds.words.ran_out)
+        if before is not None and before != now:
+            _hold_ended(live, before, now, ran_out)
+        bench.guard_down = False
+    except Exception as e:  # (whatever kept the guard from acting, the machine is held)
+        _guard_down(live, f"the end of a hold: {type(e).__name__}: {e}")
+
+
+def _guard_down(live, why: str) -> None:
+    """The watchdog could not do its pass: say it and hold, once until a pass goes through again."""
+    if live.lease.guard_down:
+        return
+    live._out({"type": "error", "message": why})
+    live.hold(f"the hold on the bench cannot be watched ({why}): the drives stay enabled where they stand")
+    live.lease.guard_down = True
