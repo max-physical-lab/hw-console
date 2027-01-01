@@ -10,6 +10,7 @@ import os
 import pytest
 
 from hwc import run as runfile
+from hwc import runindex
 from hwc.ops import durable
 from tests.test_run import biped_run
 
@@ -32,14 +33,14 @@ def test_write_is_atomic_on_failure(biped, tmp_path, monkeypatch):
 
 def _writer(directory: str, n: int) -> None:
     for _ in range(n):
-        runfile.write_index(directory)
+        runindex.write_index(directory)
 
 
 def test_index_two_writers(biped, tmp_path):
     _, robot = biped
     for name in "abc":
         runfile.write(tmp_path / f"{name}.json", biped_run(robot) | {"label": name}, robot)
-    runfile.write_index(tmp_path)
+    runindex.write_index(tmp_path)
     ctx = multiprocessing.get_context("spawn")
     procs = [ctx.Process(target=_writer, args=(str(tmp_path), 50)) for _ in range(2)]
     for p in procs:
@@ -61,7 +62,7 @@ def test_index_marks_wrong_schema(biped, tmp_path):
     os.utime(good, (1000, 1000))
     (tmp_path / "old.json").write_text(json.dumps({"name": "golf", "label": "Golf", "t": [0], "pose": [[0]], "joints": [[[0]]]}))
     (tmp_path / "next.json").write_text(json.dumps({"schema": "hwc.run/2", "label": "Next", "meta": {"kind": 3}}))
-    index = {e["name"]: e for e in runfile.write_index(tmp_path)}
+    index = {e["name"]: e for e in runindex.write_index(tmp_path)}
     assert index["good"] == {"name": "good", "label": "good", "kind": "script"}
     assert index["old"]["invalid"].startswith('"schema" is missing') and "hwc.run/1" in index["old"]["invalid"]
     assert index["old"]["label"] == "Golf"

@@ -11,6 +11,7 @@ import pytest
 
 from hwc import cli
 from hwc import run as runfile
+from hwc import runindex
 from hwc.project import ConfigError
 from tests import goldens
 
@@ -108,24 +109,24 @@ def test_index_lists_newest_first(biped, tmp_path):
     for i, name in enumerate(("a", "b", "c")):
         path = runfile.write(tmp_path / f"{name}.json", biped_run(robot) | {"name": name, "label": f"run {name}"}, robot)
         os.utime(path, (1000 + i, 1000 + i))
-    assert runfile.write_index(tmp_path) == [{"name": n, "label": f"run {n}"} for n in "cba"]
-    assert json.loads((tmp_path / "index.json").read_text()) == runfile.write_index(tmp_path)
+    assert runindex.write_index(tmp_path) == [{"name": n, "label": f"run {n}"} for n in "cba"]
+    assert json.loads((tmp_path / "index.json").read_text()) == runindex.write_index(tmp_path)
 
 
 def test_an_unchanged_run_file_is_not_parsed_again_by_the_next_index(biped, tmp_path, monkeypatch):
     """hw-console#10: write_index after every save parsed every earlier run (about 20 MB each); a file's line is kept by (path, mtime, size)."""
     _, robot = biped
-    runfile._PARSED.clear()
+    runindex._PARSED.clear()
     for name in ("a", "b"):
         runfile.write(tmp_path / f"{name}.json", biped_run(robot) | {"name": name, "label": f"run {name}"}, robot)
     parsed: list[str] = []
-    real = runfile._index_line
-    monkeypatch.setattr(runfile, "_index_line", lambda f: parsed.append(f.stem) or real(f))
-    first = runfile.write_index(tmp_path)
+    real = runindex._index_line
+    monkeypatch.setattr(runindex, "_index_line", lambda f: parsed.append(f.stem) or real(f))
+    first = runindex.write_index(tmp_path)
     assert sorted(parsed) == ["a", "b"]
-    assert runfile.write_index(tmp_path) == first and sorted(parsed) == ["a", "b"]  # nothing parsed again
+    assert runindex.write_index(tmp_path) == first and sorted(parsed) == ["a", "b"]  # nothing parsed again
     runfile.write(tmp_path / "a.json", biped_run(robot) | {"name": "a", "label": "run a, again"}, robot)  # replaced (renamed into place)
-    again = {e["name"]: e["label"] for e in runfile.write_index(tmp_path)}
+    again = {e["name"]: e["label"] for e in runindex.write_index(tmp_path)}
     assert again == {"a": "run a, again", "b": "run b"} and sorted(parsed) == ["a", "a", "b"]  # only the changed file
 
 
@@ -136,14 +137,14 @@ def test_index_skips_a_bad_file_with_a_reason_and_is_written_whole(biped, tmp_pa
     (tmp_path / "cut.json").write_text('{"schema":"hwc.run/1","t":[0,0.0')  # truncated: a recording killed mid-write
     (tmp_path / "list.json").write_text("[1, 2]")  # JSON, not an object
     (tmp_path / "binary.json").write_bytes(b"\xff\xfe\x00")
-    listed = runfile.write_index(tmp_path)
+    listed = runindex.write_index(tmp_path)
     index = {e["name"]: e for e in listed}
     assert set(index) == {"good", "cut", "list", "binary"}
     assert index["good"] == {"name": "good", "label": "a good one"}  # the others are untouched by the bad ones
     assert "not valid JSON" in index["cut"]["invalid"] and "list" in index["list"]["invalid"] and index["binary"]["invalid"]
     assert all(e["label"] == e["name"] for n, e in index.items() if n != "good")
     assert json.loads((tmp_path / "index.json").read_text()) == listed
-    assert runfile.write_index(tmp_path) == listed  # a second run does not take index.json for a run file
+    assert runindex.write_index(tmp_path) == listed  # a second run does not take index.json for a run file
     assert list(tmp_path.glob("*.tmp")) == []  # no half-written index left behind
 
 
@@ -208,11 +209,11 @@ def test_index_takes_a_known_runs_label_and_kind_from_its_producer(biped, tmp_pa
     runfile.write(tmp_path / "known.json", biped_run(robot) | {"name": "known", "label": "from the file"}, robot)
     (tmp_path / "unknown.json").write_text("not json")  # no record for it: the file is parsed, and listed invalid
     records = {"known": {"label": "from the manifest", "kind": "walk"}}
-    listed = {e["name"]: e for e in runfile.write_index(tmp_path, known=records.get)}
+    listed = {e["name"]: e for e in runindex.write_index(tmp_path, known=records.get)}
     assert listed["known"] == {"name": "known", "label": "from the manifest", "kind": "walk"}
     assert "not valid JSON" in listed["unknown"]["invalid"]
     (tmp_path / "known.json").write_text("{broken")  # a known run is listed from its record, not from its file
-    again = {e["name"]: e for e in runfile.write_index(tmp_path, known=records.get)}
+    again = {e["name"]: e for e in runindex.write_index(tmp_path, known=records.get)}
     assert again["known"]["label"] == "from the manifest"
 
 
