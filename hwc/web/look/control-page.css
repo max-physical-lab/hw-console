@@ -1,0 +1,18 @@
+/* Everything a control page needs, in the order its rules expect: one <link> for a page, so no page can miss a sheet (without
+   geometry.css every window piles on the top left corner). */
+@import url('./tokens.css');
+@import url('./components.css');
+@import url('./kinds.css');
+@import url('./viewcube.css');
+@import url('./desk.css');
+@import url('./topbar.css');
+@import url('./panes.css');
+@import url('./workspace.css');
+@import url('./loading.css');
+@import url('./geometry.css');
+@import url('./phone.css');
+@import url('./console.css');
+@import url('./viewmenu.css');
+@import url('./playback.css');
+@import url('./fan.css');
+@import url('./console-phone.css');
