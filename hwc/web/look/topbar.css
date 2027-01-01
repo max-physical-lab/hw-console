@@ -54,12 +54,6 @@
   .topbar .sec + .sec { border-left: 0; margin-left: 0; padding-left: var(--space-1); }
   #rate { width: 84px; } #span { width: 64px; }
 }
-/* the E-stop stays in the bar on a phone, where phone.css hides the sections it does not show */
-body.phone .topbar > .sec.estop { display: flex; padding: 0; margin: 0; border: 0; }
-/* End loads (bar.js): shown while a load acts; off, its room stays on a desktop (no reflow), and a phone's one row has none */
-.topbar .opt.endloads[data-off] { visibility: hidden; }
-body.phone .topbar .opt.endloads[data-off] { display: none; }
-
 /* Pause (control/pause.js): first in SIM; while paused a badge under the bar, its Resume one tap.
    A command is the accent: the pause that is on */
 .topbar .opt.pause.on { background: var(--accent); color: var(--accent-ink); }
@@ -79,12 +73,6 @@ body.phone .topbar .opt.endloads[data-off] { display: none; }
 .topbar .pause .ico { width: 8px; height: 9px; box-sizing: border-box; border: solid currentColor; border-width: 0 3px; }
 .topbar .pause:is([data-s="paused"], [data-s="resuming"]) .ico { border-width: 4.5px 0 4.5px 8px;
   border-color: transparent transparent transparent currentColor; }
-/* Host rebuilt (control/rebuilt.js): below the paused badge, a warning with Reload */
-.rebuilt-badge { top: 108px; z-index: 36; }
-.rebuilt-badge b { color: var(--warn-ink); }
-.rebuilt-badge b::before { display: none; }
-body.phone .rebuilt-badge { top: 104px; }
-
 /* the lock's reason or a refusal's words (bar.js): a row under the bar, not in it, so no section moves when it shows.
    Under the paused badge while paused (the badge is one row of its own) */
 .chip-row { position: fixed; top: calc(var(--bar-bottom, var(--bar-h)) + var(--space-3)); left: 0; right: 0; margin: 0 auto; width: fit-content;

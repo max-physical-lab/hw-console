@@ -9,7 +9,6 @@ body.phone .console > * { grid-column: 1 / -1; }
 body.phone .console > .head { grid-row: 1; grid-column: 1; min-height: 44px; padding-right: var(--space-2); border: 0; }
 body.phone .console > .more { grid-row: 1; grid-column: 3; display: block; width: 40px; min-height: 38px; align-self: center; font-size: var(--text-big); line-height: 1; padding: 0; }
 body.phone .console .msub { display: none; }
-body.phone .console .endloads[aria-disabled="true"] { display: none; }
 body.phone .modesw button, body.phone .console .tools button { min-height: 36px; }
 body.phone .modesw button { font-size: var(--text-ui); }
 body.phone .console:not(.open) > :is(.driver, .time, .world) { display: none; }

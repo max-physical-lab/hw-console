@@ -256,17 +256,6 @@ table.grid td, table.grid th { white-space: pre; overflow: hidden; text-overflow
 .keep3 { height: 3lh; -webkit-line-clamp: 3; }
 .keep2 { height: 2lh; -webkit-line-clamp: 2; }
 .keep1 { height: 1lh; -webkit-line-clamp: 1; }
-.list { margin: var(--space-1) 0; padding-left: var(--space-5); font: var(--text-data) var(--font-mono); }
-.list.hits { height: calc(3 * 1.5em); overflow-y: auto; }
-.list.hits li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.5; }
-.list.hits li { cursor: pointer; } .list.hits li:hover { color: var(--accent); }
-/* the collision heat map's scale (control/heat.js; colors from the --heat-* tokens) */
-.heat-legend { margin: var(--space-2) 0 2px; font: var(--text-label) var(--font-mono); color: var(--ink-muted); }
-.heat-legend .ramp { height: 7px; border-radius: var(--radius-pill); }
-.heat-legend .ticks { position: relative; height: 13px; margin-top: 2px; }
-.heat-legend .ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
-.heat-legend .ticks span:first-child { transform: none; }
-.heat-legend .ticks span:last-child { transform: translateX(-100%); }
 .card table.grid { font-size: var(--text-label); }
 .card table.grid th, .card table.grid td:first-child { color: var(--ink-muted); }
 /* the controls under the System panel: they scroll, it stays (the padding
