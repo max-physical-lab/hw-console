@@ -6,7 +6,8 @@ const { positionPanels } = await import('../hwc/web/operator/position/panels.js'
 
 test('position panels bind named active joints and render host feedback across reconnects', () => {
   const bodies = {}, sent = [];
-  const panels = positionPanels(id => bodies[id] = document.createElement('div'), m => sent.push(m));
+  const desk = {add: ({id}) => ({body: bodies[id] = document.createElement('div')})};
+  const panels = positionPanels(desk, m => sent.push(m));
   const hello = {controls: [
     {name:'turn', joint:'a', unit:'rad', min:-1, max:1},
     {name:'travel', joint:'b', unit:'mm', min:-3, max:3},

@@ -1,10 +1,11 @@
 // Build once per desk. Rebind controls on reconnect and show only host measurements.
 import {el, slider} from '../../ui/index.js';
 
-export function positionPanels(add, send) {
-  const now = add('now','Now','panel');
-  const controls = add('targets','Position control','card');
-  const tracking = add('tracking','Drive tracking','panel');
+export function positionPanels(desk, send) {
+  const add = (id, kind, title, width) => desk.add({id, kind, title, sizes:['m'], widths:{m:width}}).body;
+  const now = add('now','panel','Now',235);
+  const controls = add('targets','card','Position control',278);
+  const tracking = add('tracking','panel','Drive tracking',345);
   const clock = el('output');
   const state = el('strong');
   const lag = el('span');
