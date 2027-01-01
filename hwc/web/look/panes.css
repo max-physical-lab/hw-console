@@ -1,0 +1,112 @@
+/* What a control page's windows hold in common (the desk's cards and panels, built from tokens.css;
+   the windows themselves are desk.css, the buttons components.css - a window sets their size and surface).
+   A machine's own panels' rules are the machine's (its look/panels.css), loaded after this one. */
+
+/* rows of equal cells: buttons, drives */
+.cells.two { grid-template-columns: repeat(2, 1fr); }
+.cells.three { grid-template-columns: repeat(3, 1fr); }
+.cells.four { grid-template-columns: repeat(4, 1fr); }
+.win .cells { margin-top: var(--space-3); }
+.win .cells:first-child { margin-top: 0; }
+.win select { font: var(--text-ui-s) var(--font-mono); padding: 2px var(--space-1); }
+.win .field { margin: 0; }
+.win .field > select { min-width: 0; }
+.win .hint { margin: var(--space-2) 0 0; font-size: var(--text-ui-s); color: var(--ink-muted); }
+.win .x { width: 18px; height: 18px; border: 0; background: none; color: var(--ink-muted); cursor: pointer;
+  font-size: var(--text-ui); line-height: 1; padding: 0; border-radius: var(--radius-chip); }
+.win .x:hover:not([aria-disabled="true"]) { color: var(--bad-ink); }
+/* the ✕ keeps its 18 px on the phone: the kit's phone rule `body.phone .win :is(.btn, button):not(.lights *)` gives every window button
+   40 px, at specificity [0,4,1]. The doubled .x is a plain specificity bump to [0,4,2] so this wins; it is not a selector distinction */
+body.phone .win button.x.x { min-height: 0; }
+
+/* Machine: the state in the title, a line of progress, what is wrong, the commands */
+.pword { font: var(--weight-strong) var(--text-ui) var(--font-mono); letter-spacing: 0; text-transform: none; color: var(--ink); }
+.pword.fine { color: var(--ok-ink); } .pword.hot { color: var(--warn-ink); }
+.pword.alarm { color: var(--bad-ink); } .pword.cool { color: var(--soft-ink); }
+.machine-line { display: flex; align-items: center; gap: var(--space-3); min-height: 1lh; font: var(--text-ui-s) var(--font-mono); color: var(--ink-muted); }
+.machine-line > .off:empty { display: none; }
+.machine-alarm { font-weight: var(--weight-strong); }
+.machine-warn { display: flex; align-items: center; gap: var(--space-2); } .machine-warn > .note { flex: 1; min-width: 0; margin: 0; }
+.machine-warn > .dismiss { flex: none; }
+/* a line with nothing to say keeps its node in the accessibility tree: a live region that appears with its text is not announced */
+.machine .note:empty { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+.machine .cells.three { --btn-pad: 0 6px; }
+
+/* Target: an axis per row, its hue on the dot */
+.axes .row { grid-template-columns: 52px 1fr 54px; margin: 0; height: 24px; }
+.axes .row label { display: flex; align-items: center; gap: 7px; }
+.axes input[type=number] { padding: 2px var(--space-2); text-align: right; }
+.win .vals b { font-weight: var(--weight-regular); color: var(--ink); }
+.win.panel .vals b { color: var(--panel-ink); }
+.lastrow { grid-template-columns: auto 1fr auto; align-items: center; }
+.lastrow :is(.speed, .follow) { display: flex; align-items: center; gap: var(--space-2); min-width: 0; font: var(--text-label) var(--font-mono);
+  color: var(--ink-muted); }
+.lastrow :is(.speed, .follow) input { min-width: 0; }
+.lastrow :is(.speed, .follow) output { flex: none; white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+.lastrow .speed output { width: 5ch; }
+.lastrow .follow output { width: 11ch; } /* ω 400 rad/s */
+.end-hint { color: var(--ink-muted); }
+
+.badge { font: var(--text-label) var(--font-mono); }
+.badge.good { color: var(--ok-ink); } .badge.warn { color: var(--warn-ink); }
+.readout { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; margin-top: var(--space-2);
+  font: var(--text-label) var(--font-mono); color: var(--ink-muted); }
+.readout.four { grid-template-columns: repeat(2, auto); row-gap: 2px; }
+.readout b { color: var(--ink); font-weight: var(--weight-regular); font-variant-numeric: tabular-nums; }
+
+.note-t { flex: 0 1 auto !important; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.note-t, .keys { letter-spacing: 0; text-transform: none; font-weight: var(--weight-regular); color: var(--panel-muted); }
+.keys { display: flex; gap: var(--gap); }
+.win .meters { display: grid; gap: 1px; }
+.win .meter.tilt { grid-template-columns: 34px 1fr 12ch; margin-top: var(--space-2); }
+.win table.grid { margin-top: var(--space-2); }
+
+/* Camera */.cam canvas { width: 100%; display: block; border-radius: var(--radius-chip); }
+.livecam-box { position: relative; display: grid; border-radius: var(--radius-chip); overflow: hidden; }
+.livecam-box.off { min-height: 6rem; place-items: center; }
+.livecam-box.off canvas { display: none; }
+.livecam-box .livecam-ov { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.livecam-note { padding: var(--space-3); text-align: center; color: var(--panel-muted); font-size: var(--text-ui-s); }
+.livecam-note:empty { display: none; }
+.cam .muted { color: var(--panel-muted); }
+
+/* the Show popover's fields */
+.showpop .field { margin: var(--space-1) 0; }
+.showpop .check { margin: var(--space-2) 0 0; }
+.pair .deg { display: block; color: var(--panel-muted); font-variant-numeric: tabular-nums; }
+
+canvas[data-cur=move] { cursor: move; }
+canvas[data-cur=hands] { cursor: grab; }
+
+/* the lease chip and the machine pill (lease.js, machinepill.js): in the bar after E-stop; the machine's colored top edge */
+.lword, .mpill { font: var(--weight-strong) var(--text-ui) var(--font-mono); letter-spacing: 0; text-transform: none; white-space: nowrap; }
+.lword.fine, .mpill.fine { color: var(--ok-ink); } .lword.hot, .mpill.hot { color: var(--warn-ink); }
+.lword.cool, .mpill.cool { color: var(--soft-ink); } .mpill.alarm { color: var(--bad-ink); }
+.machine-edge { position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 1000; pointer-events: none; background: var(--sky); }
+.machine-edge[data-kind="emu"] { background: var(--amber, var(--warn-ink)); } .machine-edge[data-kind="real"] { background: var(--red); }
+
+/* kept from hwc's components.css (babd458; its later revision removed them): a card's hint, and the Target sliders' band
+   (control/band.js: the track painted with the host's walls; stale = the band shown is for another target) */
+.card .hint { font-size: var(--text-ui-s); color: var(--ink-muted); margin: var(--space-1) 0; }
+.row input[type=range].banded { --track: var(--band-bg, var(--field-line)); }
+.row input[type=range].banded.stale::-webkit-slider-runnable-track { opacity: var(--disabled-opacity); }
+.row input[type=range].banded.stale::-moz-range-track { opacity: var(--disabled-opacity); }
+
+/* The Recorder window (panels/recorder.js): the controls row, the catalogue, the replay player (the large size) */
+.rec-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.rec-name { min-width: 6em; flex: 1 1 6em; } .rec-name[hidden] { display: none; } .rec-name > input { width: 100%; }
+.rec-controls + .rec-controls { margin-top: var(--space-2); }
+.rec-now { flex: 1; font: var(--text-ui) var(--font-mono); color: var(--ink-muted); }
+.rec-now[data-on="true"] { color: var(--bad-ink); }
+.rec-list { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: grid; gap: var(--space-2); max-height: 14em; overflow: auto; }
+.auto-runs[hidden] { display: none; } .auto-runs summary { margin-top: var(--space-3); cursor: pointer; color: var(--ink-muted); }
+.rec-run { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-1) var(--space-2); border-radius: var(--radius-chip); }
+.rec-run[aria-current] { background: var(--field-line); }
+.rec-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rec-act { display: flex; gap: var(--space-1); flex: none; }
+
+/* a refusal is read whole: the kit's kept-lines note (.keep1..3, hwc components.css) clips a live value to its lines, but a refusal is
+   one sentence that says what to do next (12-07: "enable: zeros rev 1725 unverified:…" hid the instruction). It grows to its words,
+   never below the lines the note keeps. */
+.note.bad:is(.keep1, .keep2, .keep3) { height: auto; -webkit-line-clamp: unset; }
+.note.bad.keep1 { min-height: 1lh; } .note.bad.keep2 { min-height: 2lh; } .note.bad.keep3 { min-height: 3lh; }

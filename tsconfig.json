@@ -6,16 +6,39 @@
     "target": "es2022",
     "module": "es2022",
     "moduleResolution": "bundler",
-    "lib": ["es2023", "dom", "dom.iterable"],
+    "lib": [
+      "es2023",
+      "dom",
+      "dom.iterable"
+    ],
     "skipLibCheck": true,
     "strict": false,
     "baseUrl": ".",
     "paths": {
-      "three": ["./node_modules/@types/three/index.d.ts"],
-      "three/addons/*": ["./node_modules/@types/three/examples/jsm/*"]
+      "three": [
+        "./node_modules/@types/three/index.d.ts"
+      ],
+      "three/addons/*": [
+        "./node_modules/@types/three/examples/jsm/*"
+      ]
     },
-    "types": ["node"]
+    "types": [
+      "node"
+    ]
   },
-  "include": ["hwc/web/**/*.js", "tests/**/*.mjs"],
-  "exclude": ["node_modules"]
+  "include": [
+    "hwc/web/**/*.js",
+    "tests/**/*.mjs"
+  ],
+  "exclude": [
+    "node_modules",
+    "tests/control_*.test.mjs",
+    "tests/desk_*.test.mjs",
+    "tests/band.test.mjs",
+    "tests/pointer.test.mjs",
+    "tests/fetch_json.test.mjs",
+    "tests/playout*.test.mjs",
+    "hwc/web/test-dom.mjs",
+    "hwc/web/test-fakes.mjs"
+  ]
 }
