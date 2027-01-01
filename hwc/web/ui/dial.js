@@ -2,7 +2,7 @@
 // warn and bad are the values from which the reading is a warning or a fault, drawn as coloured ends of the scale, and the arc takes
 // their colour there; null: the scale has none. center: an SVG node (drawn in 100 × 84, about 50, 50) in place of the number, which moves under it.
 // set(value, { old }): null or a non-finite value is unknown (—, an empty scale), never zero. old: the last reading, no longer live.
-// role=meter, its text the number with its unit.
+// role=meter, its text the number with its unit; unknown, it is role=img (a meter must have a value) named "label: no reading".
 import { el, put, svg } from './dom.js';
 import { describe, fail } from './errors.js';
 
@@ -45,9 +45,13 @@ export function dial({ label, unit = '', min = 0, max, warn = null, bad = null, 
     fill.toggleAttribute('hidden', f <= 0.004); // a round end would still draw a dot
     root.dataset.level = !known ? 'unknown' : bad !== null && value >= bad ? 'bad' : warn !== null && value >= warn ? 'warn' : '';
     root.classList.toggle('old', old);
-    root.setAttribute('aria-valuetext', known ? `${text} ${unit}`.trim() : 'no reading');
+    if (known) root.setAttribute('aria-valuetext', `${text} ${unit}`.trim());
     if (known) root.setAttribute('aria-valuenow', String(Math.min(max, Math.max(min, value))));
     else root.removeAttribute('aria-valuenow');
+    if (known) { root.setAttribute('aria-valuemin', String(min)); root.setAttribute('aria-valuemax', String(max)); }
+    else for (const a of ['aria-valuemin', 'aria-valuemax', 'aria-valuetext']) root.removeAttribute(a);
+    root.setAttribute('role', known ? 'meter' : 'img');
+    root.setAttribute('aria-label', known ? label : `${label}: no reading`);
   };
   set(null);
   return { root, set };

@@ -225,7 +225,7 @@ progress { height: 7px; accent-color: var(--accent); }
 
 /* ---------- meters, readouts, lists, tables ---------- */
 /* meter: label | track with fill (and an optional limit tick) | value */
-.meter { display: grid; grid-template-columns: 52px 1fr 13ch; gap: var(--space-3); align-items: center; margin: 1px 0; }
+.meter { display: grid; grid-template-columns: minmax(52px, max-content) 1fr 13ch; gap: var(--space-3); align-items: center; margin: 1px 0; }
 .meter .track { position: relative; height: 7px; background: var(--panel-track); border-radius: var(--radius-pill); overflow: hidden; }
 .meter .fill { position: absolute; inset: 0 auto 0 0; background: var(--amber); border-radius: var(--radius-pill); }
 .meter .fill.cool { background: var(--sky); } .meter .fill.alarm { background: var(--red); }

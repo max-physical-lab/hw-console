@@ -1,5 +1,5 @@
 // Every shared component in its states, on a toy two-axis machine, with nothing behind it. Serve the repository root
-// (uv run python -m http.server 8799) and open /gallery/. ?view=kit (default) | desk | operator; the look follows the system's;
+// (uv run python -m http.server 8799) and open /gallery/. ?view=kit (default) | desk | operator | cookbook (how to make a panel); the look follows the system's;
 // ?text=24: a large browser text size; ?state=on|off|fault|none|down (desk, operator); ?long=1: long words and numbers everywhere a page can carry them.
 import * as ui from 'hwc/ui/index.js';
 import { makeBar } from 'hwc/operator/bar.js';
@@ -13,6 +13,7 @@ import { makeRegistry } from 'hwc/control/window/registry.js';
 import { makePlan, phoneGroups } from 'hwc/control/plan.js';
 import { makeDesk } from 'hwc/control/win/desk.js';
 import { phoneShell } from 'hwc/control/win/phone.js';
+import { cookbook } from './cookbook.js';
 
 const q = new URLSearchParams(location.search);
 const view = q.get('view') ?? 'kit', state = q.get('state') ?? 'on';
@@ -111,6 +112,7 @@ function operator() {
 if (view === 'kit') kit();
 else if (view === 'desk') desk();
 else if (view === 'operator') operator();
+else if (view === 'cookbook') await cookbook(document.body);
 else if (view === 'play') {
   const p = playbar({ play() {}, pause() {}, seek() {}, jump() {}, speed() {}, exit() {} });
   document.body.append(p.root);

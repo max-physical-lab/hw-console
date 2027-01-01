@@ -39,6 +39,7 @@ export const tickLabel = (/** @type {number} */ v) => sigText(v, 3);
 /** @param {number} [span] a default window (s); @param {number} [keep] */
 export function makeFeed(span = policy.chart.feedSpanS, keep = undefined) {
   const hist = history(keep), charts = /** @type {Set<Chart>} */ (new Set()), spans = /** @type {Set<(s: number) => void>} */ (new Set());
+  const heard = /** @type {Set<(s: Sample) => void>} */ (new Set());
   let pending = 0;
   function frame() {
     pending = 0;
@@ -60,8 +61,11 @@ export function makeFeed(span = policy.chart.feedSpanS, keep = undefined) {
     onSpan: (/** @type {(s: number) => void} */ f) => spans.add(f),
     push(/** @type {Sample} */ sample) {
       hist.push(sample);
+      heard.forEach((f) => f(sample));
       redraw();
     },
+    /** Every sample as it is pushed: a panel's readings (its charts draw by themselves). */
+    subscribe: (/** @type {(s: Sample) => void} */ f) => heard.add(f),
     clear() {
       hist.clear();
       redraw();

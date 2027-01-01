@@ -6,7 +6,10 @@
 <title>hwc components</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="../hwc/web/look/control-page.css">
-<style>html.kit, .kit body { height: auto; overflow: auto; }</style>
+<style>html.kit, .kit body { height: auto; overflow: auto; }
+.cookbook { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); padding: 60px 340px 12px 300px; }
+.cookbook > * { min-width: 0; } .cookbook pre { overflow-x: auto; font: var(--text-data) var(--font-mono); } .cookbook .chart { position: relative; height: 60px; } .cookbook canvas { position: absolute; inset: 0; width: 100%; height: 100%; } .cookbook .dial { max-width: 160px; margin: 0 auto; }
+@media (max-width: 900px) { .cookbook { padding: 60px 8px 40vh; } }</style>
 <script type="importmap">{"imports":{"hwc/":"../hwc/web/"}}</script>
 </head>
 <body>

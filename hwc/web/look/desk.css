@@ -8,6 +8,25 @@
    surfaces are look/kinds.css's; the title row is look/components.css's; the
    top bar is look/topbar.css. */
 .desk { position: fixed; inset: 0; z-index: var(--z-desk); pointer-events: none; } /* over the view cube (2) */
+/* ---------- a panel's pieces (ui/readout.js, control/chart/plot.js, control/win/panels.js) */
+.muted { color: var(--ink-muted); font-size: var(--text-data); }
+.fact { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-4); margin: var(--space-1) 0; }
+.fact > .muted { flex: none; }
+.fact .v { font: var(--text-data) var(--font-mono); text-align: right; overflow-wrap: anywhere; min-width: 0; }
+.fact[data-level='warn'] .v { color: var(--warn-ink); } .fact[data-level='bad'] .v { color: var(--bad-ink); } .fact[data-level='idle'] .v { color: var(--ink-muted); }
+.panel .fact[data-level='warn'] .v { color: var(--amber); } .panel .fact[data-level='bad'] .v { color: var(--red); } .panel .fact[data-level='idle'] .v { color: var(--panel-muted); }
+.in-title { display: contents; }
+.verdict { display: inline-flex; align-items: center; gap: var(--space-2); font: var(--weight-strong) var(--text-data) var(--font-mono); color: var(--ok-ink); letter-spacing: 0; text-transform: none; }
+.verdict:empty { display: none; }
+.panel .verdict { color: var(--green); }
+.verdict[data-level='warn'] { color: var(--warn-ink); } .panel .verdict[data-level='warn'] { color: var(--amber); }
+.verdict[data-level='bad'] { color: var(--bad-ink); } .panel .verdict[data-level='bad'] { color: var(--red); }
+.cells.across { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.cells.across > .dial { width: 100%; max-width: 116px; justify-self: center; }
+.extra { margin-top: var(--space-4); }
+.extra summary { cursor: pointer; color: var(--ink-muted); font-size: var(--text-ui-s); }
+.panel .extra summary { color: var(--panel-muted); }
+.plot h4 { margin: var(--space-3) 0 var(--space-1); font-size: var(--text-data); }
 /* a note about the 3D view ("not the live pose"): at its foot, under every window, never in the way of a press */
 .view-note { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: var(--z-view); pointer-events: none;
   width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box; text-align: center; padding: var(--space-1) var(--space-5);
@@ -88,7 +107,7 @@
 .vals span { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .vals em { font-style: normal; display: flex; align-items: center; gap: var(--space-2); color: var(--ink-muted); }
 .panel .vals em { color: var(--panel-muted); }
-.win .meter { grid-template-columns: 34px 1fr 5ch; height: 17px; margin: 0; }
+.win .meter { grid-template-columns: minmax(34px, max-content) 1fr 5ch; height: 17px; margin: 0; }
 /* a desk window's readout line: its label text muted, its value (b) ink. A kit slider's output.line in a .row keeps --ink and the
    kit clip (height 1lh, overflow hidden): .win .row > output.line outranks this rule (round 15) */
 .win .line { display: flex; justify-content: space-between; height: auto; color: var(--panel-muted); }

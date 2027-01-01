@@ -22,7 +22,7 @@ const server = createServer(async (req, res) => {
 });
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
 
-const VIEWS = ['view=kit', 'view=kit&long=1', 'view=desk', 'view=desk&state=none', 'view=desk&state=down&long=1', 'view=operator&state=down', 'view=play&long=1'];
+const VIEWS = ['view=kit', 'view=kit&long=1', 'view=desk', 'view=desk&state=none', 'view=desk&state=down&long=1', 'view=operator&state=down', 'view=cookbook', 'view=play&long=1'];
 const SIZES = [[320, 568, 'dark'], [390, 844, 'light'], [844, 390, 'dark'], [1024, 700, 'light'], [1440, 900, 'dark'], [2560, 1080, 'light'], [720, 450, 'dark'], [1440, 900, 'light', 24]]; // 720x450: 1440x900 at 200 % zoom; 24: the browser's text size
 const engine = process.env.ENGINE ?? 'chromium';
 const browser = await pw[engine].launch(engine === 'chromium' ? { channel: 'chrome' } : {});

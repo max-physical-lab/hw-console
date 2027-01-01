@@ -1,6 +1,6 @@
 // A meter: a labelled bar for a fraction (hwc/web/ui/meter.js), the markup components.css .meter styles: label | .track > .fill, .tick | .val.
 // It is role=meter (aria-label = label, aria-valuemin 0, aria-valuemax 1, aria-valuenow = the clamped fraction, aria-valuetext = the
-// text). meter({ label, tone, tick }): label a non-empty string; tone '' (the default), 'ok', 'warn' or 'bad' (checked); tick a
+// text); without a finite value it is role=img (a meter must have one) named "label: text". meter({ label, tone, tick }): label a non-empty string; tone '' (the default), 'ok', 'warn' or 'bad' (checked); tick a
 // fraction or null, the first tick position: omitted it is null (hidden), a non-finite number hides it, anything else but a number or null throws.
 // set(frac, text, tone): frac is a number; it is clamped to [0, 1] (the fill's width, aria-valuenow). A non-finite frac (NaN, Infinity)
 // is an empty fill with no aria-valuenow: the text still shows. text (a string) is the value cell and the aria-valuetext. tone, when
@@ -72,7 +72,11 @@ export function meter({ label, tone = '', tick = null }) {
       } else {
         root.removeAttribute('aria-valuenow');
       }
-      if (root.getAttribute('aria-valuetext') !== text) root.setAttribute('aria-valuetext', text);
+      for (const [a, v] of /** @type {const} */ ([['aria-valuemin', '0'], ['aria-valuemax', '1'], ['aria-valuetext', text]])) {
+        if (finite) { if (root.getAttribute(a) !== v) root.setAttribute(a, v); } else root.removeAttribute(a);
+      }
+      root.setAttribute('role', finite ? 'meter' : 'img');
+      root.setAttribute('aria-label', finite ? label : `${label}: ${text}`);
       put(val, text);
     },
     /** @param {number | null} frac */
