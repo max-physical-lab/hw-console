@@ -85,6 +85,7 @@
 .title .btn, .panel > h2 .btn, .eyecam .btn { --btn-pad: 0 var(--space-3) 1px; }
 /* a button on a window's title row (Disturb's End loads): the row's 20 px, not the window's 28 px button */
 .win > .head > .btn { --btn-h: 20px; --btn-pad: 0 var(--space-2); }
+.win > .head .lights { --btn-h: 22px; } /* the round window buttons */
 
 /* ---------- buttons: .btn (a command or a state), .sm, .quiet, .field; .primary is the
    command (accent), .danger the destructive one. Size and surface are variables:
@@ -92,7 +93,7 @@
    The button only reads them, with the base values as fallbacks, and never declares
    them: a declaration on the button would shadow what its window sets. */
 .btn, .seg button, .seg-b {
-  height: var(--btn-h, auto); padding: var(--btn-pad, var(--space-1) var(--space-5));
+  height: var(--btn-h, auto); min-height: var(--btn-h, auto); padding: var(--btn-pad, var(--space-1) var(--space-5));
   font: var(--weight-strong) var(--btn-fs, var(--text-ui))/1.4 var(--font-ui);
   color: var(--ink); background: var(--btn-bg, transparent); border: 1px solid var(--btn-line, var(--control-line));
   border-radius: var(--radius-control); }
@@ -116,6 +117,9 @@
 /* forced colours drop box-shadow (the bar above): the busy cue there is a 3px foot border in CanvasText (its style set: .seg.dark, .segbar and .opt have border 0), and the underline stays */
 @media (forced-colors: active) { .btn[aria-busy="true"], .seg button[aria-busy="true"], .seg-b[aria-busy="true"], .opt[aria-busy="true"],
   .seg.dark button[aria-busy="true"], .segbar .seg-b[aria-busy="true"] { border-bottom: 3px solid CanvasText; } } /* explicit, not :where(): the reset rules (.seg.dark button, .segbar .seg-b, .opt) are (0,2,1)-(0,3,0) and must lose */
+/* with a pointer, a button that stands alone keeps its own width: a column (a window's body, a card) or a grid does not stretch it
+   across (on a phone it does: the whole row is the target) */
+:where(body:not(.phone)) :where(.win > .body, .card, .panel) > .btn { align-self: flex-start; justify-self: start; }
 .btn.sm, .seg.sm, .segbar.sm, .win { --btn-h: 28px; --btn-fs: var(--text-ui-s); --btn-pad: 0 var(--space-4); }
 .btn.quiet { --btn-line: transparent; }
 /* .cells is the kit's generic grid helper (desk.css: a grid, its children min-width 0); its buttons never wrap, whatever the count

@@ -59,6 +59,20 @@ for (const [width, height, colorScheme, text] of SIZES) {
           out.push(`window ${w.id} holds content that cannot be reached`);
         }
       }
+      for (const b of document.querySelectorAll('.btn, .seg button, .seg-b')) { // never squashed under its control height
+        const h = parseFloat(getComputedStyle(b).getPropertyValue('--btn-h'));
+        if (h && b.checkVisibility() && b.offsetHeight < h - 1) out.push(`button "${b.textContent}" is ${b.offsetHeight}px high, not ${h}px`);
+      }
+      for (const note of document.querySelectorAll('.view-note')) { // a note of the view lies under the windows
+        note.style.pointerEvents = 'auto';
+        const n = note.getBoundingClientRect();
+        for (const w of wins) {
+          const r = w.getBoundingClientRect();
+          const x = (Math.max(n.left, r.left) + Math.min(n.right, r.right)) / 2, y = (Math.max(n.top, r.top) + Math.min(n.bottom, r.bottom)) / 2;
+          if (x > Math.max(n.left, r.left) && y > Math.max(n.top, r.top) && note.contains(document.elementFromPoint(x, y))) out.push(`a view note covers window ${w.id}`);
+        }
+        note.style.pointerEvents = '';
+      }
       const words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       const range = document.createRange();
       for (let node; (node = words.nextNode());) {

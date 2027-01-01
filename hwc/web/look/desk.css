@@ -8,6 +8,11 @@
    surfaces are look/kinds.css's; the title row is look/components.css's; the
    top bar is look/topbar.css. */
 .desk { position: fixed; inset: 0; z-index: var(--z-desk); pointer-events: none; } /* over the view cube (2) */
+/* a note about the 3D view ("not the live pose"): at its foot, under every window, never in the way of a press */
+.view-note { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: var(--z-view); pointer-events: none;
+  width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box; text-align: center; padding: var(--space-1) var(--space-5);
+  border-radius: var(--radius-pill); background: var(--field); color: var(--warn-ink); font: var(--text-data) var(--font-mono); }
+@media (max-width: 640px), (max-height: 520px) { .view-note { bottom: auto; top: 96px; } }
 .win { position: absolute; display: flex; flex-direction: column; min-height: 0; pointer-events: auto;
   box-sizing: border-box; }
 /* a window's buttons take the desk's size (components.css .win) and, on a card, the field fill */

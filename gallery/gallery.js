@@ -73,7 +73,8 @@ function desk() {
   const readings = ui.table({ columns: [{ key: 'a', label: 'Actual', num: true }], rows: ['pan', 'tilt'], label: 'readings' });
   readings.set('pan', 'a', '12.4°');
   add('readings', 'panel', 'Readings').append(readings.root);
-  if (q.has('long')) add('long', 'panel', 'Long').append(...Array.from({ length: 60 }, (_, i) => el('div', {}, `line ${i}`))); // taller than any view
+  if (q.has('long')) add('long', 'panel', 'Long').append(ui.button('Save curve', () => {}, { variant: 'primary' }), ...Array.from({ length: 60 }, (_, i) => el('div', {}, `line ${i}`))); // taller than any view
+  document.body.append(el('div', { class: 'view-note' }, word('3D model, not the live pose')));
   const pause = pauseControl(() => {});
   const machine = machinePill({ name: word('Toy gimbal'), short: 'Toy' });
   con = makeConsole({ onRate: () => {}, feed: { span: () => 30, setSpan() {}, onSpan() {} }, onReset: () => d.reset(), show: [], pause: pause.button,
