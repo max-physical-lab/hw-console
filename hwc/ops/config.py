@@ -32,16 +32,20 @@ from hwc.schemas import Problem
 REQUIRED = ("schema", "project", "slug", "hosts", "services")
 STR_KEYS = ("project", "slug", "env_prefix", "repo", "checkout_rel", "state_dir", "deploy_dir", "output_dir", "launchd_prefix")
 MAP_KEYS = ("jobs", "allow", "assets", "deploy", "power", "compute", "backup", "cloud", "pipelines")
-HOST_KEYS: dict[str, type] = {"ip": str, "ssh": str, "role": str, "lane_slots_cap": int, "nice": int}
+HOST_KEYS: dict[str, type] = {"ip": str, "ssh": str, "role": str, "lane_slots_cap": int, "nice": int, "supervisor": str, "sudo": bool}
+SUPERVISORS = ("launchd", "systemd")  # hwc/ops/sh/sv-<name>.sh
 SERVICE_KEYS: dict[str, type] = {
     "host": str, "port": int, "bind": str, "label": str, "page": str, "probe": str, "state_subdir": str, "not_ahead_of": str, "post_deploy": str,
+    "units": list, "optional_units": list, "link": str,  # units switched together, those restarted only if they ran, the release symlink's name
 }  # fmt: skip
 SECTIONS: dict[str, dict[str, type]] = {  # the insides of the sections the shell tools (hwc/ops/sh/) read; the others are their layers' own
     "assets": {"dirs": list, "marker": str, "fresh_cmd": str, "repair_cmd": str, "build_cmd": str, "clone_from": list},
-    "deploy": {"gated": list, "gate_cmd": str, "check_cmd": str, "estimate_cmd": str, "live_cmd": str, "warm_cmd": str, "prepare_hint": str, "legacy": dict},
+    "deploy": {"gated": list, "gate_cmd": str, "check_cmd": str, "estimate_cmd": str, "live_cmd": str, "warm_cmd": str, "prepare_hint": str, "legacy": dict,
+               "ship": dict, "files_cmd": str, "probe_cmd": str, "reboot": list},
     "backup": {"dest": str, "log_max_mb": int, "archive": dict, "alert_cmd": str, "retain": list, "volume": dict, "mirror": dict},
     "power": {"driving": list, "safe": list, "release_holds_pose": bool},  # the session's state words (hwc/serve/deployinfo.py power_words); release_holds_pose()
 }
+SHIP_KEYS: dict[str, type] = {"paths": list, "pack_cmd": str}  # deploy.ship: pack here and send (deploy-ship.sh)
 VOLUME_KEYS: dict[str, type] = {"sentinel": str}
 MIRROR_KEYS: dict[str, type] = {"dest": str, "sentinel": str}  # backup.mirror: a pure backup drive (backup-mirror.sh)
 ARCHIVE_KEYS: dict[str, type] = {"globs": list, "local_h": int, "index": str}
@@ -98,6 +102,8 @@ def _hosts(hosts: Obj | None) -> list[Problem]:
             out.append(Problem(f"hosts.{name}", "must be an object {ip, ssh}", f'"{name}": {{"ip": "100.64.0.2", "ssh": "me@100.64.0.2"}}'))
             continue
         out += _typed(f"hosts.{name}", h, HOST_KEYS, ("ip", "ssh"))
+        if "supervisor" in h and h["supervisor"] not in SUPERVISORS:
+            out.append(Problem(f"hosts.{name}.supervisor", f"{h['supervisor']!r}, expected one of {', '.join(SUPERVISORS)}", '"supervisor": "systemd"'))
         if isinstance(h.get("ip"), str):
             out += _ip(f"hosts.{name}.ip", h["ip"], '"ip": "100.64.0.2"')
     return out
@@ -120,6 +126,9 @@ def _service(name: str, s: Obj, hosts: Obj, services: Obj, ports: dict[int, str]
         out.append(Problem(f"{where}.host", f"{host!r} is not a host (have: local, {', '.join(hosts)})", '"host": "local"'))
     if host == "local" and bind == "tailnet":
         out.append(Problem(where, "a service on 'local' has no tailnet ip, so bind 'tailnet' is impossible", '"bind": "loopback"'))
+    for k in ("units", "optional_units"):
+        if _strings(s.get(k)) is False:
+            out.append(Problem(f"{where}.{k}", "must be a list of strings", f'"{k}": ["a.service"]'))
     post = s.get("post_deploy")
     if isinstance(post, str) and post not in services:
         out.append(Problem(f"{where}.post_deploy", f"{post!r} is not a service (have: {', '.join(services)})"))
@@ -169,9 +178,13 @@ def _sections(d: Obj) -> list[Problem]:
         if (sec := _obj(d.get(name))) is None:
             continue
         out += _typed(name, sec, keys, ())
-        for k in ("dirs", "clone_from", "gated", "driving", "safe"):
+        for k in ("dirs", "clone_from", "gated", "driving", "safe", "reboot"):
             if _strings(sec.get(k)) is False:
                 out.append(Problem(f"{name}.{k}", "must be a list of strings", f'"{k}": ["a", "b"]'))
+        if name == "deploy" and (ship := _obj(sec.get("ship"))) is not None:
+            out += _typed("deploy.ship", ship, SHIP_KEYS, ("paths",))
+            if _strings(ship.get("paths")) is False:
+                out.append(Problem("deploy.ship.paths", "must be a list of strings", '"paths": ["src", "deploy"]'))
         if name == "deploy" and (leg := _obj(sec.get("legacy"))) is not None:
             known = _obj(d.get("services")) or {}
             out += [Problem(f"deploy.legacy.{k}", f"{v!r}, expected a directory name", '"sim": "sim-live"') for k, v in leg.items() if not isinstance(v, str)]

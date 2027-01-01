@@ -6,7 +6,7 @@
 #   target       its ssh address                 repo   the checkout under that Mac's $HOME (the table's checkout_rel)
 #   slug         the table's slug: the locks are /tmp/<slug>-lock-<id>, the hold's fifo <slug>-hold.*
 #   ops_ssh <host>  a host's ssh address         ssh_ [host] …   ssh with the batch options ($ssh_timeout, default 10 s, is the connect timeout)
-#   q <string>   one shell word, quotes and all
+#   q <string>   one shell word, quotes and all (ops-lib.sh)
 [ -n "${HWC_OPS_SH:-}" ] && [ -r "$HWC_OPS_SH/ops-lib.sh" ] || { echo "${tool:-remote}: HWC_OPS_SH must name hwc/ops/sh (hwc path ops)" >&2; exit 2; }
 . "$HWC_OPS_SH/ops-lib.sh"
 ops_need || exit 2
@@ -32,7 +32,6 @@ ssh_() {
   ssh -o BatchMode=yes -o ConnectTimeout="${ssh_timeout:-10}" $_alive \
     -o ControlMaster=auto -o ControlPath="$_mux" -o ControlPersist=60 "$@"
 }
-q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }  # one shell word, quotes and all
 
 # remote_hold: /tmp/<slug>-lock-$id stays locked on the target from now until this shell
 # ends, however it ends. The lock lives in an ssh session whose stdin is a fifo

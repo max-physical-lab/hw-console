@@ -36,6 +36,9 @@
 #     it takes deploy.lock without waiting, so a switch that is running skips it (the next prepare prunes)
 #   A sha a service runs now is already prepared: said, exit 0, nothing touched.
 #
+# The supervisor is the host's (hosts.<h>.supervisor: launchd, sv-launchd.sh; systemd, sv-systemd.sh). A table with `deploy.ship` packs the
+# release here and sends it (deploy-ship.sh). `deploy status [<sha>]` says what each service runs (deploy-status.sh).
+#
 # Exit: 0 live (or staged, not installed; or prepared) | 2 refused by the gate or no rollback target | 3 not prepared | 4 stale assets |
 #       5 check failed | 6 rolled back | 7 dirty | 8 rolled back, but the previous version does not answer | 64 usage | 78 no table
 # Knobs (HWC_<KEY> or <PREFIX>_<KEY>): STATE_DIR, DEPLOY_DIR (the table's deploy_dir, else ~/deploy), REPO (the main checkout), POLL_S.
@@ -49,15 +52,22 @@ export HWC_OPS_SH
 ops_need || exit 78
 _hwc_pfx=$(ops_prefix)
 state=$(ops_state)
-mkdir -p "$state/run" "$state/logs"
+shipped=$(hwc_env SHIPPED)  # set on the target of a shipped release (deploy-ship.sh)
+ship=  # this machine packs and sends: nothing runs or is locked here
+[ -n "$shipped" ] || ship=$(jq -r '.deploy.ship // empty' "$hwc_ops")
+[ -n "$ship" ] || mkdir -p "$state/run" "$state/logs"
+[ -z "$shipped" ] || trap '' HUP PIPE  # the connection that started it may go: the switch still finishes, or is undone
 prepare=0 lk=deploy
 if [ "${1:-}" = --prepare-only ]; then prepare=1 lk=prepare; shift; fi
-if [ -z "${HWC_DEPLOY_LOCKED:-}" ]; then  # one at a time (-t 0: a second one says so at once instead of queueing)
+if [ -z "$ship${HWC_DEPLOY_LOCKED:-}" ]; then  # one at a time (-t 0: a second one says so at once instead of queueing)
   HWC_DEPLOY_LOCKED=1 exec $(plat_lockf_cmd "$here") -k -t 0 "$state/run/$lk.lock" sh "$0" $( [ "$prepare" = 1 ] && echo --prepare-only ) "$@"
 fi
 services=$(ops_services)
 svc= build=0 from= force= fresh=
-if [ "$prepare" = 1 ]; then
+status=
+if [ "${1:-}" = status ] && [ "$prepare" = 0 ]; then
+  status=1 ref=${2:-}
+elif [ "$prepare" = 1 ]; then
   ref=${1:-}
   [ -n "$ref" ] || { echo "usage: hwc ops deploy --prepare-only <sha|main> [--build-assets] [--assets-from DIR]" >&2; exit 64; }
   shift
@@ -84,14 +94,18 @@ else
     shift
   done
 fi
-if [ "$prepare" = 1 ]; then  # the host the services run on: the table's primary one (a table with none: any Mac)
+if [ "$prepare$status" != 0 ]; then  # the host the services run on: the table's primary one (a table with none: any Mac)
   host=$(jq -r '[.hosts // {} | to_entries[] | select(.value.role == "primary") | .key][0] // empty' "$hwc_ops")
 else
   host=$(ops_svc "$svc" host)
 fi
-m=$(plat_machine)
-what="the services run"; [ -z "$svc" ] || what="$svc runs"
-[ -z "$host" ] || [ "$m" = "$host" ] || { echo "deploy: $what on $host, this is $m: run it there, from the main checkout" >&2; exit 64; }
+if [ -z "$ship" ]; then
+  m=$(plat_machine)
+  what="the services run"; [ -z "$svc" ] || what="$svc runs"
+  [ -z "$host" ] || [ "$m" = "$host" ] || { echo "deploy: $what on $host, this is $m: run it there, from the main checkout" >&2; exit 64; }
+  supervisor=$(jq -r --arg h "$host" '.hosts[$h].supervisor // "launchd"' "$hwc_ops")
+  . "$here/sv-$supervisor.sh"  # sv_ready sv_hold sv_start sv_stop sv_active sv_enable sv_pid sv_port_pid
+fi
 slug=$(ops_get .slug)
 deploys=$(hwc_env DEPLOY_DIR "$(ops_path .deploy_dir)")
 deploys=${deploys:-$HOME/deploy}
@@ -140,5 +154,8 @@ fetch_resolve() {  # fetch, then $sha, $sha12 and $staging for $ref (main: origi
   staging="$deploys/$slug-$sha12"
 }
 
+[ -z "$ship" ] || . "$here/deploy-ship.sh"  # pack here, send, and run there; it ends in an exit
+[ -z "$shipped" ] || fetch_resolve() { sha=$ref sha12=$ref staging="$deploys/$slug-$ref"; }  # there is no repository here: the sha was resolved where it is
+[ -z "$status" ] || . "$here/deploy-status.sh"  # it ends in an exit
 [ "$prepare" = 0 ] || . "$here/deploy-prepare.sh"  # --prepare-only; it ends in an exit
 . "$here/deploy-switch.sh"

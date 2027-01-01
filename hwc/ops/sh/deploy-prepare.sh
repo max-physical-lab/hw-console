@@ -1,15 +1,42 @@
 # hwc ops deploy --prepare-only (sourced by deploy.sh, which has parsed the arguments and holds prepare.lock; not run).
 # ---- --prepare-only -----------------------------------------------------------------------------------------------------------------------
 # (its log lines are phases of their own, `preparing` `prepared` `prepare_refused`: a reader that counts a deploy from `staged` to `live` skips them)
+finish_prepare() {  # warm, prune, say; ends in an exit
+  # deploy.warm_cmd: the first run of a new release fills caches keyed by its directory (numba's, 25-60 s of a first check measured on felix):
+  # run here, in the prepare, so the switch's check is the warm one. Its failure is said and logged, never a refusal (the switch's check judges)
+  wcmd=$(tget .deploy.warm_cmd)
+  if [ -n "$wcmd" ]; then
+    if wout=$(cd "$staging" && eval "$wcmd" 2>&1); then say "warmed: $wcmd"; else wrc=$?; say "warm_cmd exited $wrc (the switch's check will say more): $(printf '%s' "$wout" | tail -n 3 | cut -c1-200)"; log warm_failed rc "$wrc"; fi
+  fi
+  log prepared assets "\"$assets\""
+
+  # the releases a prepare leaves behind. Never the one just prepared, never one a service runs (prune-deploys.sh); it holds deploy.lock for
+  # the removal, so a switch is never racing it (a running switch: this prune is skipped, the next prepare's does it)
+  HWC_DEPLOY_PROTECT="$slug-$sha12" HWC_DEPLOY_LEGACY=$(tget '(.deploy.legacy // {}) | [.[]] | join("|")') \
+    $(plat_lockf_cmd "$here") -k -s -t 0 "$state/run/deploy.lock" sh "$here/prune-deploys.sh" "$deploys" | while IFS= read -r line; do say "$line"; done
+  say "prepared $sha12 (assets: $assets); switch with: hwc ops deploy <service> $sha12"
+  exit 0
+}
 fetch_resolve
 say "prepare $ref = $sha12"
 for l in "$deploys"/*; do  # a sha a service runs is prepared by being run: nothing under a running release is touched
   if [ -L "$l" ] && [ "$(readlink "$l" | sed 's|.*/||')" = "$slug-$sha12" ]; then
     say "${l##*/} runs $sha12 now: already prepared"
+    [ -z "$shipped" ] || { incoming=$(hwc_env INCOMING); rm -rf -- "${incoming:?}"; }
     exit 0
   fi
 done
 mkdir -p "$deploys"
+if [ -n "$shipped" ]; then  # the files arrived: checked whole, then they take the release's name
+  incoming=$(hwc_env INCOMING)
+  (cd "$incoming" && plat_sha256 -c --status release.sha256) || { say "the release did not arrive whole (release.sha256)"; rm -rf -- "${incoming:?}"; exit 7; }
+  rm -rf -- "${deploys:?}/${slug:?}-${sha12:?}"
+  mv "$incoming" "$staging" || exit 1
+  here=$staging/.hwc-ops  # these tools ran from the directory that just moved
+  HWC_OPS_SH=$here
+  tbl=$staging/deploy/ops.json assets=shipped
+  finish_prepare
+fi
 if [ ! -d "$staging" ]; then
   git -C "$repo" worktree add -q --detach "$staging" "$sha" || { say "worktree add failed"; exit 1; }
 fi
@@ -88,18 +115,4 @@ if [ -n "$marker" ]; then
       exit 1 ;;
   esac
 fi
-# deploy.warm_cmd: the first run of a new release fills caches keyed by its directory (numba's, 25-60 s of a first check measured on felix):
-# run here, in the prepare, so the switch's check is the warm one. Its failure is said and logged, never a refusal (the switch's check judges)
-wcmd=$(tget .deploy.warm_cmd)
-if [ -n "$wcmd" ]; then
-  if wout=$(cd "$staging" && eval "$wcmd" 2>&1); then say "warmed: $wcmd"; else wrc=$?; say "warm_cmd exited $wrc (the switch's check will say more): $(printf '%s' "$wout" | tail -n 3 | cut -c1-200)"; log warm_failed rc "$wrc"; fi
-fi
-log prepared assets "\"$assets\""
-
-# the releases a prepare leaves behind. Never the one just prepared, never one a service runs (prune-deploys.sh); it holds deploy.lock for
-# the removal, so a switch is never racing it (a running switch: this prune is skipped, the next prepare's does it)
-HWC_DEPLOY_PROTECT="$slug-$sha12" HWC_DEPLOY_LEGACY=$(tget '(.deploy.legacy // {}) | [.[]] | join("|")') \
-  $(plat_lockf_cmd "$here") -k -s -t 0 "$state/run/deploy.lock" sh "$here/prune-deploys.sh" "$deploys" | while IFS= read -r line; do say "$line"; done
-say "prepared $sha12 (assets: $assets); switch with: hwc ops deploy <service> $sha12"
-exit 0
-
+finish_prepare

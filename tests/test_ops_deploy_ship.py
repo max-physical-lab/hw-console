@@ -1,0 +1,151 @@
+"""`hwc ops deploy` with deploy.ship on a systemd host: pack here, send over a fake ssh, switch there with a fake systemctl. The host is a directory
+(HWC_HOST_ROOT); a unit's state is a file; the health probe reads the commit each unit was started on."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from hwc import ops
+
+GIT = ("git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false")
+API, CAM = "api.service", "camera.service"
+SYSTEMCTL = """#!/bin/sh
+echo "systemctl $*" >> "$BENCH/calls"
+verb=$1; shift
+case $verb in
+  is-active) [ "$1" != --quiet ] || { [ -e "$BENCH/units/$2" ]; exit; }
+             if [ -e "$BENCH/units/$1" ]; then echo active; else echo inactive; fi ;;
+  stop) for u; do rm -f "$BENCH/units/$u"; done ;;
+  start) for u; do if [ -e "$BENCH/deploy/current/BROKEN" ]; then echo broken; else cat "$BENCH/deploy/current/COMMIT"; fi > "$BENCH/units/$u"; done ;;
+esac
+"""
+# healthy when the unit runs the expected commit (a release carrying BROKEN starts its units on none)
+PROBE = """got=$(cut -c1-12 "$BENCH/units/api.service" 2>/dev/null) && [ "$got" = "$1" ] && echo "{\\"sha\\": \\"$1\\"}"
+"""
+GATE = """[ ! -e "$BENCH/powered" ] || { echo '{"ok": false, "code": "powered"}'; exit 2; }
+"""
+
+
+class Bench:
+    def __init__(self, tmp: Path) -> None:
+        self.tmp, self.repo, self.deploy, self.host = tmp, tmp / "repo", tmp / "deploy", tmp / "host"
+        for d in (tmp / "bin", tmp / "units", self.host, self.repo / "deploy", self.repo / "src"):
+            d.mkdir(parents=True)
+        fakes = {"systemctl": SYSTEMCTL, "ssh": '#!/bin/sh\nfor last; do :; done\nexec sh -c "$last"\n', "sudo": '#!/bin/sh\nshift\nexec "$@"\n'}
+        for name, text in fakes.items():
+            (tmp / "bin" / name).write_text(text)
+            (tmp / "bin" / name).chmod(0o755)
+        table = {
+            "schema": "hwc.ops/1", "project": "toy", "slug": "toy", "state_dir": str(tmp / "state"), "deploy_dir": str(self.deploy),
+            "hosts": {"pi": {"ip": "127.0.0.1", "ssh": "me@pi", "role": "primary", "supervisor": "systemd", "sudo": True}},
+            "services": {"robot": {"host": "pi", "port": 8765, "bind": "loopback", "label": API, "optional_units": [CAM], "link": "current"}},
+            "deploy": {"ship": {"paths": ["src", "deploy"], "pack_cmd": "sh deploy/pack.sh"}, "gated": ["robot"], "gate_cmd": "sh deploy/gate.sh",
+                       "probe_cmd": "sh deploy/probe.sh", "files_cmd": "sh deploy/files.sh", "reboot": ["boot/"]},
+        }  # fmt: skip
+        self.write("deploy/ops.json", json.dumps(table))
+        self.write("deploy/gate.sh", GATE)
+        self.write("deploy/probe.sh", PROBE)
+        self.write("deploy/pack.sh", "echo packed > packed\n")
+        self.write("deploy/files.sh", 'mkdir -p "$OUT/etc/systemd/system" "$OUT/boot"\ncp deploy/*.service "$OUT/etc/systemd/system/"\ncp deploy/boot.txt "$OUT/boot/" 2>/dev/null || true\n')
+        self.write(f"deploy/{API}", "[Install]\nv1\n")
+        subprocess.run([*GIT, "init", "-q", "-b", "main", str(self.repo)], check=True)
+        subprocess.run([*GIT, "init", "-q", "--bare", str(tmp / "origin.git")], check=True)
+        self.git("remote", "add", "origin", str(tmp / "origin.git"))
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("HWC_", "TOY_"))} | {
+            "PATH": f"{tmp / 'bin'}:{os.environ['PATH']}", "BENCH": str(tmp), "HWC_HOST_ROOT": str(self.host), "HWC_OPS_SH": str(ops.SH),
+            "HWC_OPS_FILE": str(self.repo / "deploy/ops.json"), "HWC_POLL_S": "1",
+            "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t",
+        }  # fmt: skip
+
+    def write(self, path: str, text: str) -> None:
+        (self.repo / path).write_text(text)
+
+    def git(self, *words: str) -> str:
+        return subprocess.run([*GIT, "-C", str(self.repo), *words], check=True, capture_output=True, text=True).stdout.strip()
+
+    def commit(self, merged: bool = True) -> str:
+        self.git("add", "-A")
+        self.git("commit", "-qm", "c", "--allow-empty")
+        if merged:
+            self.git("push", "-q", "origin", "main")
+        return self.git("rev-parse", "--short=12", "HEAD")
+
+    def run(self, *args: str) -> subprocess.CompletedProcess[str]:
+        (self.tmp / "calls").write_text("")
+        return subprocess.run(["sh", str(ops.SH / "deploy.sh"), *args], env=self.env, cwd=self.repo, capture_output=True, text=True, timeout=120)
+
+    def ship(self, sha: str) -> subprocess.CompletedProcess[str]:
+        r = self.run("--prepare-only", sha)
+        assert r.returncode == 0, r.stdout + r.stderr
+        return self.run("robot", sha)
+
+    def installed(self) -> dict[str, str]:
+        return {str(p.relative_to(self.host)): p.read_text() for p in self.host.rglob("*") if p.is_file()}
+
+    def linked(self) -> str:
+        return os.readlink(self.deploy / "current")
+
+
+@pytest.fixture
+def bench(tmp_path):
+    return Bench(tmp_path)
+
+
+def test_a_first_deploy_switches_installs_and_a_second_restarts_nothing(bench):
+    sha = bench.commit()
+    r = bench.ship(sha)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert bench.linked() == f"toy-{sha}" and (bench.deploy / "current/packed").exists()
+    assert bench.installed() == {f"etc/systemd/system/{API}": "[Install]\nv1\n"}
+    assert f"enable {API}" in (bench.tmp / "calls").read_text() and "tagged deploy/" in r.stdout
+    assert bench.run("status").returncode == 0
+    again = bench.run("robot", sha)
+    assert "nothing restarted" in again.stdout and "stop" not in (bench.tmp / "calls").read_text()
+
+
+def test_a_release_that_does_not_come_up_is_rolled_back_with_its_host_files(bench):
+    first = bench.commit()
+    assert bench.ship(first).returncode == 0
+    (bench.tmp / "units" / CAM).write_text("on")
+    before = bench.installed()
+    bench.write(f"deploy/{API}", "[Install]\nv2\n")
+    bench.write("deploy/boot.txt", "new")
+    bench.write("deploy/pack.sh", "touch BROKEN\n")
+    r = bench.ship(bench.commit())
+    assert r.returncode == 6, r.stdout + r.stderr
+    assert bench.linked() == f"toy-{first}" and bench.installed() == before
+    assert (bench.tmp / "units" / API).read_text().startswith(first) and (bench.tmp / "units" / CAM).exists()
+
+
+def test_a_dropped_host_file_is_removed_and_a_changed_one_asks_for_a_reboot(bench):
+    bench.write("deploy/boot.txt", "v1")
+    r = bench.ship(bench.commit())
+    assert "REBOOT NEEDED for boot/boot.txt" in r.stdout, r.stdout + r.stderr
+    (bench.repo / "deploy/boot.txt").unlink()
+    assert bench.ship(bench.commit()).returncode == 0
+    assert "boot/boot.txt" not in bench.installed()
+
+
+def test_the_gate_refuses_a_switch_and_nothing_changes(bench):
+    sha = bench.commit()
+    assert bench.run("--prepare-only", sha).returncode == 0
+    (bench.tmp / "powered").write_text("")
+    r = bench.run("robot", sha)
+    assert r.returncode == 2 and "powered" in r.stdout, r.stdout + r.stderr
+    assert not (bench.deploy / "current").exists() and bench.installed() == {} and "stop" not in (bench.tmp / "calls").read_text()
+
+
+def test_what_is_refused_before_anything_is_sent_or_switched(bench):
+    merged = bench.commit()
+    r = bench.run("robot", merged)
+    assert r.returncode == 3 and "not prepared" in r.stdout
+    local = bench.commit(merged=False)
+    assert bench.run("--prepare-only", local).returncode == 2 and not bench.deploy.exists()
+    assert bench.run("--prepare-only", merged).returncode == 0
+    (bench.deploy / f"toy-{merged}/packed").write_text("altered")
+    assert bench.run("robot", merged).returncode == 7

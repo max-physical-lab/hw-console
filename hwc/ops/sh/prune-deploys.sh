@@ -32,7 +32,9 @@ ls -dt "$deploys/$slug"-* 2>/dev/null | while IFS= read -r d; do
   echo "$d"
 done | tail -n +"$((keep + 1))" | while IFS= read -r d; do
   repo=$(git -C "$d" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
-  if [ -n "$repo" ] && git -C "$repo" worktree remove --force "$d"; then echo "pruned ${d##*/}"; else echo "could not remove $d"; fi
+  if [ -n "$repo" ] && git -C "$repo" worktree remove --force "$d"; then echo "pruned ${d##*/}"
+  elif [ -f "$d/release.sha256" ] && rm -rf -- "${d:?}"; then echo "pruned ${d##*/}"  # a shipped release: files, not a worktree
+  else echo "could not remove $d"; fi
 done
 # the shared environments (venv.sh) that no release left in place names: a release's is kept while the release is (a live one always is);
 # any directory under the deploys dir counts (a legacy unit's directory too), not only the worktrees of this slug

@@ -4,6 +4,7 @@
 #   read it with) is exit 78 at once, never a silent fallback to defaults: a tool that guessed the table would act on the wrong machine.
 #   ops_need                  0 when a table is read; else a line on stderr and status 78 (callers: `ops_need || exit 78`)
 #   ops_get <jq path>         the value, or nothing (`ops_get .slug`); strings unquoted
+#   q <string>                one shell word, quotes and all
 #   ops_root                  the project's checkout: $HWC_ROOT, else the parent of the table's directory
 #   ops_prefix                the environment prefix (HWC_ENV_PREFIX, else the table's env_prefix, else its slug upper-cased)
 #   hwc_env <KEY> [DEFAULT]   HWC_<KEY>, else <PREFIX>_<KEY>, else DEFAULT; an empty variable is unset
@@ -30,6 +31,7 @@ fi
 ops_need() {
   { [ -n "$hwc_ops" ] && [ -r "$hwc_ops" ] && command -v jq >/dev/null 2>&1; } || { echo "${tool:-hwc}: needs jq and the ops table (HWC_OPS_FILE, or deploy/ops.json under HWC_ROOT)" >&2; return 78; }
 }
+q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 ops_get() { jq -r "$1 // empty" "$hwc_ops"; }
 ops_root() { if [ -n "${HWC_ROOT:-}" ]; then echo "$HWC_ROOT"; else (cd "$(dirname "$hwc_ops")/.." && pwd); fi; }
 ops_prefix() {

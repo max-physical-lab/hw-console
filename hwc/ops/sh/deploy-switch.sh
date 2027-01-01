@@ -1,17 +1,24 @@
 # hwc ops deploy <service> <ref> (sourced by deploy.sh, which has parsed the arguments, holds deploy.lock and defines the helpers; not run).
 # ---- the switch -----------------------------------------------------------------------------------------------------------------------
 label=$(ops_svc "$svc" label)
+units=$(jq -r --arg s "$svc" '.services[$s] | (.units // [.label]) | join(" ")' "$hwc_ops")
+optional=$(jq -r --arg s "$svc" '.services[$s].optional_units // [] | join(" ")' "$hwc_ops")
+link=$(ops_svc "$svc" link); link=${link:-$svc}  # the symlink under the deploys dir that says which release runs
 probe=$(ops_probe "$svc")
 url=$(ops_url "$svc")
 poll=$(hwc_env POLL_S 90)
 asset_flag=  # (an older table's estimate_cmd may still name it: the build is the prepare step's now)
 est=$(tget .deploy.estimate_cmd)  # the time to expect (best effort)
 [ -z "$est" ] || (cd "$repo" && eval "$est") >&2 2>/dev/null || true
-prev_dir=$(readlink "$deploys/$svc" 2>/dev/null | sed 's|.*/||')  # the version the switch replaces, by its directory
+prev_dir=$(readlink "$deploys/$link" 2>/dev/null)  # the version the switch replaces, by its directory under the deploys dir
+case $prev_dir in "$deploys"/*) prev_dir=${prev_dir#"$deploys"/} ;; /*) prev_dir=${prev_dir##*/} ;; esac
 if [ -z "$prev_dir" ]; then  # the first deploy replaces the checkout an older unit ran, when there is one
   prev_dir=$(tget ".deploy.legacy.\"$svc\""); [ -d "$deploys/$prev_dir" ] || prev_dir=
 fi
-if [ -n "$prev_dir" ] && [ -d "$deploys/$prev_dir" ]; then prev=$(git -C "$deploys/$prev_dir" rev-parse --short=12 HEAD 2>/dev/null); fi
+if [ -n "$prev_dir" ] && [ -d "$deploys/$prev_dir" ]; then
+  if [ -n "$shipped" ]; then prev=$(cut -c1-12 "$deploys/$prev_dir/COMMIT" 2>/dev/null)
+  else prev=$(git -C "$deploys/$prev_dir" rev-parse --short=12 HEAD 2>/dev/null); fi
+fi
 
 # 1
 fetch_resolve
@@ -39,18 +46,23 @@ notready() {  # notready <what is missing>: exit 3, logged, with the line that m
   exit 3
 }
 [ -d "$staging" ] || notready "no worktree $staging"
-venv=$(venv_dir "$staging" "$deploys") || notready "no uv.lock in $staging"
-[ -x "$venv/bin/python" ] || notready "no environment $venv"
-marker=$(tget .assets.marker)
-[ -z "$marker" ] || [ -e "$staging/$marker" ] || notready "no $marker in $staging"
-export UV_PROJECT_ENVIRONMENT=$venv UV_NO_SYNC=1  # every uv call below uses the prepared environment and never changes it
-# a release prepared before .hwc-ops existed (a rollback target) gets its tools now, from its own environment: a rollback is never refused for them
-[ -r "$staging/.hwc-ops/ops-lib.sh" ] || release_tools "$staging" || notready "no hwc tools in $staging, and its environment has none to copy"
-gate "$staging"
-if [ -n "$(dirty "$staging")" ]; then
-  say "$staging is not clean (git status): it would serve a -dirty commit"
-  git -C "$staging" status --short -- . ':(exclude).hwc-ops' | head -n 20
-  exit 7
+if [ -n "$shipped" ]; then  # a shipped release is its files and their checksums: no repository and no environment
+  (cd "$staging" && plat_sha256 -c --status release.sha256) || { say "$staging was altered: its files do not match release.sha256"; exit 7; }
+  gate "$staging"
+else
+  venv=$(venv_dir "$staging" "$deploys") || notready "no uv.lock in $staging"
+  [ -x "$venv/bin/python" ] || notready "no environment $venv"
+  marker=$(tget .assets.marker)
+  [ -z "$marker" ] || [ -e "$staging/$marker" ] || notready "no $marker in $staging"
+  export UV_PROJECT_ENVIRONMENT=$venv UV_NO_SYNC=1  # every uv call below uses the prepared environment and never changes it
+  # a release prepared before .hwc-ops existed (a rollback target) gets its tools now, from its own environment: a rollback is never refused for them
+  [ -r "$staging/.hwc-ops/ops-lib.sh" ] || release_tools "$staging" || notready "no hwc tools in $staging, and its environment has none to copy"
+  gate "$staging"
+  if [ -n "$(dirty "$staging")" ]; then
+    say "$staging is not clean (git status): it would serve a -dirty commit"
+    git -C "$staging" status --short -- . ':(exclude).hwc-ops' | head -n 20
+    exit 7
+  fi
 fi
 
 # 4
@@ -107,29 +119,59 @@ if [ -n "$prev_dir" ] && [ ! -d "$deploys/$prev_dir" ]; then
 fi
 
 # 7
-gate "$staging"
-ln -sfn "$slug-$sha12" "$deploys/$svc"
-if ! launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1; then
-  say "$deploys/$svc -> $slug-$sha12; $label is not installed: hwc ops install $svc"
-  exit 0
+fcmd=$(tget .deploy.files_cmd) ftree=$state/run/files.$svc changes=
+if [ -n "$fcmd" ]; then
+  . "$here/deploy-files.sh"
+  rm -rf -- "${state:?}/run/files.${svc:?}" && mkdir -p "$ftree" && (cd "$staging" && OUT=$ftree HOST_ROOT=$hroot eval "$fcmd") ||
+    { log refused gate '{"code": "files_failed"}'; say "deploy.files_cmd failed: $fcmd"; exit 5; }
+  changes=$(files_changed "$ftree" "$state/$svc.files")
 fi
-launchctl kickstart -k "gui/$(id -u)/$label" || say "kickstart failed (launchd will retry)"
-
-# 8
-answers() {  # answers <sha12>: poll $url$probe until it reports <sha12> (POLL_S); 0 when it does, 1 at the deadline (no sha: 1 at once)
+pcmd=$(tget .deploy.probe_cmd)
+serves() {  # serves <sha12>: the sha the service reports now; deploy.probe_cmd (several units, several pages) prints it only when all are up on it
+  if [ -n "$pcmd" ]; then (cd "$staging" && eval "$pcmd \"\$1\"") 2>/dev/null | jq -r '.sha // empty' 2>/dev/null
+  else curl -sf -m 3 "$url$probe" | jq -r '.sha // empty' 2>/dev/null; fi
+}
+answers() {  # answers <sha12>: poll until the service reports <sha12> (POLL_S); 0 when it does, 1 at the deadline (no sha: 1 at once)
   [ -n "$1" ] || return 1
   until_t=$(( $(date +%s) + poll ))
   while :; do  # (asks at least once: a second that ticks over between the two date calls must not skip the poll)
-    got=$(curl -sf -m 3 "$url$probe" | jq -r '.sha // empty' 2>/dev/null)
-    [ "$got" = "$1" ] && return 0
+    [ "$(serves "$1")" = "$1" ] && return 0
     [ "$(date +%s)" -lt "$until_t" ] || return 1
     sleep 2
   done
 }
+if [ -n "$shipped" ] && [ -z "$changes" ] && [ "$prev_dir" = "$slug-$sha12" ] && [ "$(serves "$sha12")" = "$sha12" ]; then
+  say "$sha12 already runs and is healthy: nothing restarted"
+  exit 0
+fi
+gate "$staging"
+if ! sv_ready "$label"; then
+  ln -sfn "$slug-$sha12" "$deploys/$link"
+  say "$deploys/$link -> $slug-$sha12; $label is not installed: hwc ops install $svc"
+  exit 0
+fi
+ran= extra=  # (systemd) the units that run now, and the optional ones among them (the operator's switches: started again only then)
+if [ "$supervisor" = systemd ]; then
+  for u in $units $optional; do sv_active "$u" && ran="$ran $u"; done
+  for u in $optional; do sv_active "$u" && extra="$extra $u"; done
+  if ! sv_hold $units $optional; then
+    sv_start $ran
+    log refused gate '{"code": "did_not_stop"}'
+    say "refused: nothing was changed"
+    exit 2
+  fi
+  (gate "$staging") || { sv_start $ran; exit 2; }  # again: until it stopped, the old release could still act
+fi
+backup=$state/backup/$svc
+ok=1
+{ [ -z "$changes" ] || files_apply "$ftree" "$backup" "$changes"; } && ln -sfn "$slug-$sha12" "$deploys/$link" || ok=
+[ -z "$ok" ] || sv_start $units $extra || say "$label did not start (its supervisor retries)"
+
+# 8
 restart_after() {  # restart_after <service> <sha12>: a service whose supervisor (launchd or a terminal loop) restarts it only when it exits
   # runs a deploy's code: end the process listening on its port and wait for the supervisor's new one to answer the sha
   rport=$(ops_svc "$1" port); rprobe=$(ops_probe "$1"); rurl=$(ops_url "$1")
-  rpid=$(lsof -tnP -iTCP:"$rport" -sTCP:LISTEN 2>/dev/null | head -1)
+  rpid=$(sv_port_pid "$rport")
   if [ -z "$rpid" ]; then say "$1: nothing listens on $rport (is its supervisor running?)"; log "$1" restarted false; return 0; fi
   kill "$rpid"
   until_t=$(( $(date +%s) + poll ))
@@ -140,14 +182,27 @@ restart_after() {  # restart_after <service> <sha12>: a service whose supervisor
   done
   say "$1: not answering $2 within $poll s after its restart (see $state/logs/$1.out.log and $1.err.log)"; log "$1" restarted false
 }
-if answers "$sha12"; then
-  tag="deploy/$(date -u +%Y%m%dT%H%M%SZ)-$sha12"  # the name a rollback takes
+tag_live() {  # the name a rollback takes (a shipped release is tagged by the machine that has the repository: deploy-ship.sh)
+  if [ -n "$shipped" ]; then log live; say "live: $url answers $sha12"; return; fi
+  tag="deploy/$(date -u +%Y%m%dT%H%M%SZ)-$sha12"
   if git -C "$repo" tag -a "$tag" -m "$svc: $sha12 (replaces ${prev:-nothing})" "$sha" && git -C "$repo" push -q origin "$tag"; then
     log live tag "\"$tag\""
     say "live: $url answers $sha12; tagged $tag"
   else
     log live tag '"none"'
     say "live: $url answers $sha12; the tag $tag was not made or pushed (git -C $repo push origin $tag)"
+  fi
+}
+if [ -n "$ok" ] && answers "$sha12"; then
+  tag_live
+  if [ -n "$fcmd" ]; then
+    files_list "$ftree" > "$state/$svc.files"
+    at_boot=$(files_list "$ftree" | while IFS= read -r f; do
+      case $f in (etc/systemd/system/*) ! grep -q '^\[Install\]' "$ftree/$f" || echo "${f##*/}" ;; esac; done)
+    sv_enable $at_boot || { say "every unit runs $sha12, but not all are enabled: they will not all start at boot"; exit 1; }
+    boot=$(printf '%s\n' "$changes" | while read -r _ f; do
+      for p in $(tget '(.deploy.reboot // []) | join(" ")'); do case $f in ("$p"*) echo "$f" ;; esac; done; done)
+    [ -z "$boot" ] || say "REBOOT NEEDED for" $boot
   fi
   lcmd=$(tget .deploy.live_cmd)
   if [ -n "$lcmd" ]; then  # the project's step once live (its launcher files, say): a failure is said and logged, the deploy stays live
@@ -159,10 +214,14 @@ if answers "$sha12"; then
   [ -z "$after" ] || restart_after "$after" "$sha12"
   exit 0
 fi
+[ -z "$pcmd" ] || (cd "$staging" && eval "$pcmd \"\$sha12\"") >/dev/null  # what is wrong, said on stderr
 say "$url did not answer $sha12 within $poll s: rolling back to ${prev_dir:-nothing}"
+[ "$supervisor" = launchd ] || sv_hold $units $optional || say "rollback: not every unit stopped"
+[ -z "$changes" ] || files_restore "$backup"
+back=$units; [ "$supervisor" = launchd ] || back=$ran
 if [ -n "$prev_dir" ]; then
-  ln -sfn "$prev_dir" "$deploys/$svc"
-  launchctl kickstart -k "gui/$(id -u)/$label" || say "rollback: kickstart failed (launchd will retry)"
+  ln -sfn "$prev_dir" "$deploys/$link"
+  sv_start $back || say "rollback: $label did not start (its supervisor retries)"
   if answers "$prev"; then  # the restored version is checked like the new one: a rollback is live only when it answers
     log rolled_back to "\"$prev_dir\"" live true
     say "rolled back: $url answers $prev (the previous version)"
@@ -172,7 +231,13 @@ if [ -n "$prev_dir" ]; then
   say "rolled back to $prev_dir, but $url does not answer $prev either: nothing is serving"
   exit 8
 fi
-launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || say "rollback: $label was not loaded"
-say "no previous version: stopped $label (nothing to restore)"
+if [ "$supervisor" = launchd ]; then
+  sv_stop "$label" || say "rollback: $label was not loaded"
+  say "no previous version: stopped $label (nothing to restore)"
+else  # no release before this one: the host's files are back, so what ran is started as it was
+  rm -f -- "${deploys:?}/${link:?}"
+  [ -z "$back" ] || sv_start $back
+  say "no previous release: the host's files are back and what ran is started again"
+fi
 log rolled_back to '"none"' live false
 exit 6
