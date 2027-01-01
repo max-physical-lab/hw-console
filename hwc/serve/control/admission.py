@@ -104,9 +104,21 @@ def admit_common(live, msg, page, kind: str, device: Device | None = None):
         table.check(v, msg)
     except ValueError as e:
         return _no(live, msg, page, kind, str(e))
-    if device is not None and (why := device(live, msg, v)):
+    if why := _device_refusal(live, msg, v, device):
         return _no(live, msg, page, kind, why)
     return _admit_driver(live, msg, page, kind)
+
+
+def _device_refusal(live, msg: dict, v, device: Device | None) -> str | None:
+    """The machine's own check. One that raises does not keep a Stop from the machine."""
+    if device is None:
+        return None
+    try:
+        return device(live, msg, v)
+    except Exception:
+        if live.policy.key(msg) not in live.policy.stop_now:
+            raise
+        return None
 
 
 def _admit_driver(live, msg, page, kind: str):

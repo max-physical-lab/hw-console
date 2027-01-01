@@ -89,3 +89,13 @@ def test_a_full_queue_says_so_before_the_command_is_taken(tmp_path):
     why = box.full(B, dict(MOVE))
     assert why is not None and box.full(B, {"type": "power", "action": "stop"}) is None
     assert box.put(B, dict(MOVE))[0][2] == why
+
+
+def test_a_device_check_that_raises_does_not_keep_a_stop_from_the_machine(tmp_path):
+    def broken(live, msg, row):
+        raise RuntimeError("device gone")
+
+    toy = Toy(tmp_path)
+    assert admission.admit_common(toy, {"type": "power", "action": "stop"}, A, "real", broken) is None
+    with pytest.raises(RuntimeError):
+        admission.admit_common(toy, dict(MOVE), A, "real", broken)
