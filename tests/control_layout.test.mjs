@@ -140,7 +140,7 @@ test('defaults: a left window that does not fit under the last goes into a secon
   const L = defaults(view, { left: [{ id: 'a', w: 270, h: 600 }, { id: 'b', w: 240, h: 400 }],
     bottom: [{ id: 'n', w: 180, h: 160 }] });
   assert.deepEqual(L.a, { x: M, y: TOP });
-  assert.deepEqual(L.b, { x: M + 270 + G, y: TOP });
+  assert.deepEqual(L.b, { x: M + 270 + G, y: TOP, w: 270 }); // widened to its side's width
   assert.deepEqual(L.n, { x: M, y: view.h - M - 160 }); // neither column reaches the row (a ends at 656, the row starts at 728)
   const T = defaults(view, { left: [{ id: 'a', w: 270, h: 600 }, { id: 'b', w: 240, h: 700 }],
     bottom: [{ id: 'n', w: 180, h: 160 }] });
@@ -185,7 +185,7 @@ test('a column never stacks a window over a fixed card, and squeezes a scrolling
   const left = [box('a', 220, 86), box('b', 240, 185), box('c', 268, 245), box('p', 250, 199), box('d', 257, 473, 160)];
   const out = defaults(v, { left, top: 56 });
   assert.equal(out.p.y, 58 + G, 'under the switcher it would cover');
-  assert.deepEqual(out.d, { x: out.p.x, y: out.p.y + 199 + G, h: 605 - (out.p.y + 199 + G) }, 'squeezed under Pitcher, not a third column');
+  assert.deepEqual(out.d, { x: out.p.x, y: out.p.y + 199 + G, w: 268, h: 605 - (out.p.y + 199 + G) }, 'squeezed under Pitcher, not a third column');
   for (const b of left) {
     const o = { ...b, ...out[b.id], h: out[b.id].h ?? b.h };
     assert.ok(!fixed.some((f) => hit(o, f)), `${b.id} clear of the fixed cards`);
