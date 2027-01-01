@@ -51,3 +51,6 @@ def check(live: object) -> None:
         missing.append("work")
     if missing:
         raise TypeError(f"{type(live).__name__} is not a Machine of hwc.serve.control: no {', '.join(missing)}")
+    lease: Any = getattr(live, "lease")  # noqa: B009 (typed object: the members were just looked at)
+    if lease.table is None or lease.holds is None:
+        raise TypeError("the control layer needs a Lease with a command table and a hold: this one is Lease.without_table")

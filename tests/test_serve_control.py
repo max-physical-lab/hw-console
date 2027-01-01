@@ -8,7 +8,7 @@ import pytest
 
 from hwc.serve.control import admission, bench, machine, reads
 from hwc.serve.control.holdrecord import FILE
-from hwc.serve.control.lease import LEASE
+from hwc.serve.control.lease import LEASE, Lease
 from hwc.serve.control.stops import StopAdmission
 from hwc.serve.inbox import CAP, Inbox
 from hwc.serve.refused import Refused
@@ -21,6 +21,7 @@ def test_one_page_drives_and_a_lapsed_lease_is_taken_by_a_claim_only(tmp_path):
     toy = Toy(tmp_path)
     assert toy.send(dict(MOVE)) is None
     assert toy.send(dict(MOVE), B) is False
+    assert LEASE == 5.0  # the silence after which the machine may be taken: a number people rely on, not only a name
     toy.clock.t += LEASE + 0.1
     assert toy.send(dict(MOVE), B) is False and toy.send({"type": "claim"}, B) == "claimed"
 
@@ -42,7 +43,7 @@ def test_a_drive_is_refused_while_a_stop_is_pending_and_one_admitted_before_it_i
     toy.send(queued)
     work = queued[admission.WORK]
     assert toy.stops.admit(1, ("power", "stop"), True, stop, toy.policy.drives) is None
-    assert toy.stops.admit(2, ("move", None), False, MOVE, toy.policy.drives) is not None
+    assert toy.stops.tokens == 1 and toy.stops.admit(2, ("move", None), False, MOVE, toy.policy.drives) is not None
     assert work.over is not None
 
 
@@ -73,6 +74,13 @@ def test_a_machine_that_lacks_a_member_does_not_start():
 
     with pytest.raises(TypeError, match="end_motion"):
         machine.check(Half())
+
+
+def test_a_machine_whose_lease_has_no_table_does_not_start(tmp_path):
+    toy = Toy(tmp_path)
+    toy.lease = Lease.without_table()
+    with pytest.raises(TypeError, match="command table"):
+        machine.check(toy)
 
 
 def test_an_end_of_motion_that_fails_holds_at_once(tmp_path, monkeypatch):
