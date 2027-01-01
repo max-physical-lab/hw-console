@@ -38,7 +38,8 @@
   --fold-time: 220ms;   /* a fold opening or closing (components.css .fold) */
   --fold-ease: cubic-bezier(0.4, 0, 0.2, 1);
   --disabled-opacity: 0.45;
-  --hit: 20px;          /* the smallest pointer target of a thin control */
+  --hit: 24px;          /* the smallest pointer target (WCAG 2.2, 2.5.8) */
+  --text-input: 16px;   /* a phone's field: under 16 px iOS zooms the whole page on focus */
   --mark-size: 7px;     /* a title's mark (kinds.css) */
   --dock-w: 300px;      /* the right dock */
   --dock-w-wide: 324px; /* the bottom dock's right edge, clear of the right dock */

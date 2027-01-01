@@ -35,6 +35,8 @@ body.phone .topbar.open > .sec.mode { padding-right: 42px; }
 body.phone .topbar .sec > b { width: 64px; flex: none; }
 body.phone .topbar .muted { display: inline; flex: none; }
 body.phone .topbar.open { box-shadow: var(--shadow-raised); }
+/* a field's text is at least --text-input: iOS zooms a page on focus of a smaller one, and this page does not scroll back */
+body.phone :is(input[type=number], input[type=text], input[type=search], select, textarea) { font-size: var(--text-input); }
 /* the sliders: a thumb a thumb can hold */
 body.phone input[type=range] { height: var(--tap); flex: 1; min-width: 0; }
 body.phone .topbar input[type=range] { --thumb-size: 24px; }

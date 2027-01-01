@@ -72,6 +72,8 @@ body.phone .topbar .opt.endloads[data-off] { display: none; }
   border-left: 3px solid currentColor; border-right: 3px solid currentColor; box-sizing: border-box; }
 .paused-badge .when { color: var(--ink-muted); font-variant-numeric: tabular-nums; }
 .paused-badge .btn { min-height: 34px; padding: 0 var(--space-5); }
+/* every bar button is a target of at least --hit */
+.topbar .opt { min-height: var(--hit); }
 /* its icon, drawn: two bars (pause), a triangle (resume) */
 .topbar .pause { display: inline-flex; align-items: center; gap: var(--space-2); }
 .topbar .pause .ico { width: 8px; height: 9px; box-sizing: border-box; border: solid currentColor; border-width: 0 3px; }
