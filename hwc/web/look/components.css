@@ -80,7 +80,7 @@
 .panel ul { margin: var(--space-1) 0 0; padding-left: 14px; }
 /* a collapse / expand button in a panel title (the camera window's, replay/eyecam.js) */
 .panel > h2:has(> .btn) { align-items: center; }
-.panel > h2 .btn, .eyecam .btn { color: var(--panel-ink); border-color: var(--panel-line); }
+.eyecam .btn { color: var(--panel-ink); border-color: var(--panel-line); }
 /* a button in a title row is small: its padding, not a size (the row's height is the text's) */
 .title .btn, .panel > h2 .btn, .eyecam .btn { --btn-pad: 0 var(--space-3) 1px; }
 /* a button on a window's title row (Disturb's End loads): the row's 20 px, not the window's 28 px button */
@@ -133,7 +133,7 @@
 .btn[aria-checked="true"], .btn[aria-expanded="true"] {
   background: var(--pill-on); border-color: var(--pill-on); color: var(--pill-on-ink); }
 /* long or translated words wrap or shorten inside their box: nothing is ever wider than what holds it */
-.card, .panel, .win, .field, .row, .check { min-width: 0; overflow-wrap: anywhere; }
+.card, .panel, .win, .field, .row, .check { min-width: 0; overflow-wrap: break-word; }
 select, .field > select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
 .seg button, .seg-b { min-width: 0; max-width: 100%; }
 .seg-b { overflow: hidden; text-overflow: ellipsis; }
@@ -234,7 +234,6 @@ progress { height: 7px; accent-color: var(--accent); }
   border-bottom: 1px solid var(--card-line); overflow-wrap: anywhere; }
 .ui-table thead th, .ui-table th[scope="row"] { color: var(--ink-muted); font-size: var(--text-label); }
 /* on a dark panel the same table takes the panel's inks */
-.panel .ui-table { color: var(--panel-ink); }
 .panel .ui-table thead th, .panel .ui-table th[scope="row"] { color: var(--panel-muted); }
 .panel .ui-table th, .panel .ui-table td { border-bottom-color: var(--panel-line); }
 /* visually hidden, still read by assistive tech (the table's corner label, .vh; a locked button's reason, .sr-only) */

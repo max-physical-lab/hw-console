@@ -54,7 +54,7 @@ const FRAMES = {
 };
 
 function desk() {
-  const WINDOWS = { power: ['left', 'Control'], targets: ['left', 'Control'], now: ['right', 'Monitor'], readings: ['right', 'Monitor'] };
+  const WINDOWS = { power: ['left', 'Control'], targets: ['left', 'Control'], now: ['right', 'Monitor'], choices: ['left', 'Control'], readings: ['right', 'Monitor'] };
   const registry = makeRegistry(Object.fromEntries(Object.entries(WINDOWS).map(([id, [column, group]], rank) =>
     [id, { library: { group, rank, default: true }, layout: { column, size: 'm', safety: id === 'power' } }])));
   const plan = makePlan(registry, null);
@@ -66,6 +66,7 @@ function desk() {
   const targets = add('targets', 'card', 'Target');
   targets.append(...['pan', 'tilt'].map((n) => ui.slider({ label: word(n), min: -90, max: 90, value: 12, unit: '°' }).root));
   add('now', 'panel', 'Now').append(el('div', { class: 'big sky' }, q.has('long') ? '-123456.789012 rad/s' : '12.4°'));
+  add('choices', 'panel', 'Choices').append(ui.button('Run', () => {}), ui.seg({ options: [{ id: 'a', label: 'One' }, { id: 'b', label: 'Two' }], value: 'a', label: 'rate' }).root, ui.select('Mode', [['a', 'First']], 'a', () => {}).root);
   add('readings', 'panel', 'Readings').append(ui.table({ columns: [{ key: 'a', label: 'Actual', numeric: true }], rows: ['pan', 'tilt'], label: 'readings' }).root);
   const pause = pauseControl(() => {});
   const machine = machinePill({ name: word('Toy gimbal'), short: 'Toy' });

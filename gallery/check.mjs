@@ -50,6 +50,7 @@ for (const [width, height, colorScheme] of SIZES) {
       }
       return out;
     });
+    await page.addStyleTag({ content: '.panel { background: rgb(28, 29, 32) }' }); // axe cannot judge text over a see-through panel
     await page.addScriptTag({ content: axe });
     const bad = await page.evaluate(async () => (await globalThis.axe.run(document, { resultTypes: ['violations'] })).violations
       .filter((v) => v.impact === 'serious' || v.impact === 'critical')

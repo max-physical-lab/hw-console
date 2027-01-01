@@ -250,6 +250,17 @@
   --axis-z: #5b9cf0;
 }
 
+/* A panel is a dark instrument in both themes: the names its controls, fields and status words read are the dark ones inside it,
+   so no component needs a panel variant of its own */
+.panel {
+  color-scheme: dark;
+  color: var(--ink);
+  --ink: var(--panel-ink); --ink-muted: var(--panel-muted); --card-line: var(--panel-line); --hover: rgba(255, 255, 255, 0.08);
+  --card: rgba(38, 39, 43, 0.92); --field: #303135; --field-line: #45474c; --control-line: #8d8f95;
+  --accent: #dc9650; --accent-ink: #1d1e21; --ok-ink: #6cc995; --bad-ink: #ff7a70; --warn-ink: #f1b35b;
+  --danger: #ef5b52; --danger-ink: #1d1e21; --soft: #23384b; --soft-ink: #a9d1f3; --pill-on: #f0f0ec; --pill-on-ink: #1d1e21;
+}
+
 html, body {
   margin: 0;
   height: 100%;
