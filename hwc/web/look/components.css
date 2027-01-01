@@ -131,6 +131,11 @@
 .seg button.on, .seg-b.on, .btn[aria-pressed="true"], .seg button[aria-pressed="true"], .seg-b[aria-pressed="true"],
 .btn[aria-checked="true"], .btn[aria-expanded="true"] {
   background: var(--pill-on); border-color: var(--pill-on); color: var(--pill-on-ink); }
+/* long or translated words wrap or shorten inside their box: nothing is ever wider than what holds it */
+.card, .panel, .win, .field, .row, .check { min-width: 0; overflow-wrap: anywhere; }
+select, .field > select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+.seg button, .seg-b { min-width: 0; max-width: 100%; }
+.seg-b { overflow: hidden; text-overflow: ellipsis; }
 .buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0 2px; }
 
 /* the pill (.opt): a choice in a bar (the topbar's, or shape 'pill' of ui/controls.js button), its states in one place.
@@ -225,8 +230,12 @@ progress { height: 7px; accent-color: var(--accent); }
 .ui-table .n { text-align: right; font-variant-numeric: tabular-nums; }
 .ui-table { width: 100%; border-collapse: collapse; font: var(--text-ui-s) var(--font-mono); color: var(--ink); }
 .ui-table th, .ui-table td { padding: var(--space-1) var(--space-2); text-align: left; font-weight: var(--weight-regular);
-  border-bottom: 1px solid var(--card-line); }
+  border-bottom: 1px solid var(--card-line); overflow-wrap: anywhere; }
 .ui-table thead th, .ui-table th[scope="row"] { color: var(--ink-muted); font-size: var(--text-label); }
+/* on a dark panel the same table takes the panel's inks */
+.panel .ui-table { color: var(--panel-ink); }
+.panel .ui-table thead th, .panel .ui-table th[scope="row"] { color: var(--panel-muted); }
+.panel .ui-table th, .panel .ui-table td { border-bottom-color: var(--panel-line); }
 /* visually hidden, still read by assistive tech (the table's corner label, .vh; a locked button's reason, .sr-only) */
 .vh, .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; border: 0; white-space: nowrap;
   clip: rect(0 0 0 0); clip-path: inset(50%); }
