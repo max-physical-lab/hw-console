@@ -54,3 +54,10 @@ test('Escape shuts the menu and aria-expanded follows', () => {
   assert.equal(expanded(more), 'false');
   assert.ok(!bar.classList.contains('open'));
 });
+
+test('cover: what lies over the view is left out, from the top or from the foot, whichever half it is in', async () => {
+  const { cover } = await import('../hwc/web/control/win/sheet.js');
+  const screen = { W: 400, H: 800, barBottom: 50, sheet: 300, column: 0 };
+  assert.deepEqual(cover({ ...screen, over: [{ y: 60, h: 80 }, { y: 0, h: 0 }] }), { top: 148, bottom: 300, left: 0, right: 0 });
+  assert.deepEqual(cover({ W: 800, H: 400, barBottom: 50, sheet: 0, column: 300, over: [{ y: 300, h: 90 }] }), { top: 58, bottom: 108, left: 0, right: 312 });
+});

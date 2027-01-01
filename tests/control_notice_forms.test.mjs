@@ -1,6 +1,5 @@
-// The notice forms after the split (hwc/web/control/notice/: one file per form, role.js the one role writer): the reason line bound to a
-// gate skips an absent reason (the words of a control this rig lacks are not a reason to show), and the bound line repaints on each
-// gate change. The role writer is the one place a live region's role is set (role.js); the forms reach it through hwc/web/control/notice.js only.
+// The notice forms (hwc/web/control/notice.js): the reason line bound to a gate skips an absent reason (the words of a control this rig
+// lacks are not a reason to show), and the bound line repaints on each gate change. setRole is the one place a live region's role is set.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { WHY } from '../hwc/web/control/gate/gate.js';
