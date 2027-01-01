@@ -97,14 +97,12 @@ test('a window with one open size has nothing to pick, but once the desk folded 
   } finally { done(); }
 });
 
-test('a squeezed window (poke, squeeze 160) gets a max height and a scrolling body in a fitted column; the others do not', () => {
+test('a squeezed window (poke, squeeze 160) gets a max height in a fitted column; the others do not', () => {
   // power (m) then poke (m) in a column of 800 px: poke gets the 378 px left, above its 160 px squeeze
   const { wins, done } = deskWith(['power', 'poke']);
   try {
     assert.ok(wins.poke.root.style.getPropertyValue('--win-max-h').endsWith('px'), `poke max height: "${wins.poke.root.style.getPropertyValue('--win-max-h')}"`);
-    assert.equal(wins.poke.body.style.getPropertyValue('--body-oy'), 'auto', 'its body scrolls');
     assert.equal(wins.power.root.style.getPropertyValue('--win-max-h'), '', 'power has no squeeze');
-    assert.equal(wins.power.body.style.getPropertyValue('--body-oy'), '', 'power\'s body does not scroll');
   } finally { done(); }
 });
 

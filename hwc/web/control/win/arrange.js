@@ -21,11 +21,8 @@ export const box = (/** @type {Element} */ e) => {
   const r = e.getBoundingClientRect();
   return { x: r.left, y: r.top, w: r.width, h: r.height };
 };
-// a window's own height: a squeezed one's too (its body scrolls: what it would be given room)
-const tall = (/** @type {Win} */ w) => {
-  const h = box(w.root).h;
-  return w.root.style.maxHeight ? h - w.body.clientHeight + w.body.scrollHeight : h;
-};
+// a window's own height, whatever it is given now (its body scrolls what does not fit: look/geometry.css)
+const tall = (/** @type {Win} */ w) => box(w.root).h + Math.max(0, w.body.scrollHeight - w.body.clientHeight);
 // a window's smallest size the desk fits it to: its plan min, else 'c' for the shrink list, else its summary 's' (never folded to 'c')
 export const floor = (/** @type {Ctx} */ ctx, /** @type {Win} */ w) => {
   const m = ctx.cur().min(w.id);
@@ -166,17 +163,13 @@ function fitBottomRowLast(ctx, c, top, at, resize) {
   ctx.setSize(f, s);
   return lay(ctx, top);
 }
-// a window whose body scrolls, given less than its height by its column (geometry.js stack)
+// a window given less than its height by its column (geometry.js stack): its body scrolls the rest (look/geometry.css)
 /** @param {Ctx} ctx @param {Record<string, Placed>} at */
 function squeezeScroll(ctx, at) {
   const saved = ctx.saved();
-  for (const id of ctx.registry.squeezeIds()) {
-    const w = ctx.wins.get(id), h = at[id]?.h, sq = !!h && !saved?.[id];
-    if (!w)
-      continue;
-    setVar(w.root, '--win-max-h', sq ? `${h}px` : '');
-    setVar(w.body, '--body-min-h', sq ? '0' : '');
-    setVar(w.body, '--body-oy', sq ? 'auto' : '');
+  for (const w of ctx.shown()) {
+    const h = at[w.id]?.h;
+    setVar(w.root, '--win-max-h', h && !saved?.[w.id] ? `${h}px` : '');
   }
 }
 // a user's anchored window keeps its corner; the others go where the plan put them

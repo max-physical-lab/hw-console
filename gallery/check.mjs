@@ -51,6 +51,14 @@ for (const [width, height, colorScheme, text] of SIZES) {
       for (const e of document.querySelectorAll('input[type=number], input[type=text], output, .big, td, .val')) {
         if (e.checkVisibility() && e.clientWidth && e.scrollWidth > e.clientWidth + 1) out.push(`cut off: "${e.value || e.textContent}"`);
       }
+      for (const w of wins) { // what a window holds is on the screen, or its body scrolls to it
+        const body = w.querySelector(':scope > .body'), r = body.getBoundingClientRect();
+        if (!body.checkVisibility()) continue;
+        const scrolls = ['auto', 'scroll'].includes(getComputedStyle(body).overflowY);
+        if ((!scrolls && body.scrollHeight > body.clientHeight + 1) || (!document.body.classList.contains('phone') && r.bottom > innerHeight + 1) || r.bottom > w.getBoundingClientRect().bottom + 1) {
+          out.push(`window ${w.id} holds content that cannot be reached`);
+        }
+      }
       const words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       const range = document.createRange();
       for (let node; (node = words.nextNode());) {

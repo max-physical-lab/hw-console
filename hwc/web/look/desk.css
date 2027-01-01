@@ -46,13 +46,6 @@
 .win > .grip:hover, .win.dragging > .grip { opacity: 0.85; }
 .win.dragging > .grip { cursor: grabbing; }
 
-/* a window stays in the view: on a desktop (not the phone's sheet, phone.css) a window taller than it scrolls its body
-   (disturb's card at its largest) */
-@media (min-width: 641px) and (min-height: 521px) {
-  .win { max-height: calc(100% - 24px); }
-  #win-disturb > .body { overflow: auto; }
-}
-
 /* sizes */
 .win[data-size="c"] { padding-bottom: var(--space-3); width: max-content !important; }
 .win[data-size="c"] > .head { margin-bottom: 0; }

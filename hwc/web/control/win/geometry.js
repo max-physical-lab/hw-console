@@ -24,6 +24,7 @@ export const G = 10; // px: the gap between two windows side by side
 export const SNAP = 14; // px: how near an edge has to be to take the window
 const NEAR = 48; // px: how near on the other axis another window has to be to count
 export const KEEP = 80; // px of a window always in the view
+const LEAST = 160; // px: the least a column gives a window longer than itself
 export const TOP = 56; // px: the top boundary of a view that does not say (the desk measures it: view.top, under the top bar)
 // the top boundary of a view: its measured top (what hangs under the top bar, and G below it), else TOP
 export const topOf = (/** @type {{ top?: number }} */ view) => view.top ?? TOP;
@@ -120,7 +121,7 @@ function stack(view, list, top, side, out) {
     return at;
   };
   for (const b of list) {
-    const need = Math.min(b.h, b.min ?? b.h), lo = { ...b, h: need }; // b.min: a window whose body scrolls fits where its least does
+    const need = Math.min(b.h, b.min ?? (b.h > bottomOf(view) - topOf(view) ? LEAST : b.h)), lo = { ...b, h: need }; // b.min, or LEAST for one longer than any column: it fits where that does
     let at = under(lo, y);
     if (y > top && at + need > bottomOf(view)) {
       edge = side === 'l' ? edge + cw + G : edge - cw - G;

@@ -57,7 +57,7 @@ const deepFreeze = /** @type {<T extends object>(o: T) => T} */ ((o) => {
 
 /**
  * The registry of one machine's windows table (frozen; the table's own objects are frozen).
- * -> {WINDOWS, WINDOW_IDS, layoutOf(id), columnOf(column), stripIds(), shrinkIds(narrow), squeezeIds(), groupsOf(), defaultOf()}
+ * -> {WINDOWS, WINDOW_IDS, layoutOf(id), columnOf(column), stripIds(), shrinkIds(narrow), groupsOf(), defaultOf()}
  * @param {Windows} windows
  */
 export function makeRegistry(windows) {
@@ -78,8 +78,6 @@ export function makeRegistry(windows) {
     stripIds: () => desk().filter((id) => /** @type {Layout} */ (WINDOWS[id].layout).strip != null).sort((a, b) => /** @type {number} */ (/** @type {Layout} */ (WINDOWS[a].layout).strip) - /** @type {number} */ (/** @type {Layout} */ (WINDOWS[b].layout).strip)),
     /** the shrink list, in rank order: the desk's, or the narrow view's (narrow: a window is in it by its narrow rank) */
     shrinkIds: (narrow = false) => desk().filter((id) => rank(id, narrow) != null).sort((a, b) => /** @type {number} */ (rank(a, narrow)) - /** @type {number} */ (rank(b, narrow))),
-    /** the windows with a squeeze (px) */
-    squeezeIds: () => desk().filter((id) => /** @type {Layout} */ (WINDOWS[id].layout).squeeze != null),
     groupsOf: () => groupsOf(WINDOWS),
     defaultOf: () => defaultOf(WINDOWS),
   });

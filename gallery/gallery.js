@@ -57,7 +57,7 @@ const FRAMES = {
 };
 
 function desk() {
-  const WINDOWS = { power: ['left', 'Control'], targets: ['left', 'Control'], now: ['right', 'Monitor'], choices: ['left', 'Control'], readings: ['right', 'Monitor'] };
+  const WINDOWS = { power: ['left', 'Control'], targets: ['left', 'Control'], now: ['right', 'Monitor'], choices: ['left', 'Control'], long: ['right', 'Monitor'], readings: ['right', 'Monitor'] };
   const registry = makeRegistry(Object.fromEntries(Object.entries(WINDOWS).map(([id, [column, group]], rank) =>
     [id, { library: { group, rank, default: true }, layout: { column, size: 'm', safety: id === 'power' } }])));
   const plan = makePlan(registry, null);
@@ -73,6 +73,7 @@ function desk() {
   const readings = ui.table({ columns: [{ key: 'a', label: 'Actual', num: true }], rows: ['pan', 'tilt'], label: 'readings' });
   readings.set('pan', 'a', '12.4°');
   add('readings', 'panel', 'Readings').append(readings.root);
+  if (q.has('long')) add('long', 'panel', 'Long').append(...Array.from({ length: 60 }, (_, i) => el('div', {}, `line ${i}`))); // taller than any view
   const pause = pauseControl(() => {});
   const machine = machinePill({ name: word('Toy gimbal'), short: 'Toy' });
   con = makeConsole({ onRate: () => {}, feed: { span: () => 30, setSpan() {}, onSpan() {} }, onReset: () => d.reset(), show: [], pause: pause.button,
