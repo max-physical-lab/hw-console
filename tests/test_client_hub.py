@@ -100,17 +100,17 @@ def test_a_command_still_queued_is_not_run_once_a_stop_came_or_its_page_left(ser
         a.send({"type": "move", "pan": 30, "tilt": 10})
         until(lambda: served.toy.inbox.qsize() == 1)
         a.power("stop")
-        assert any("came after it" in why for why in served.toy.refused)
+        assert any("came after it" in why for why in served.toy.refusals)
         served.toy.stuck.clear()
         until(served.toy.inbox.empty)
-        served.toy.refused.clear()
+        served.toy.refusals.clear()
         a.power("enable")
         served.toy.stuck.set()
         a.send({"type": "move", "pan": 30, "tilt": 10})
         until(lambda: served.toy.inbox.qsize() == 1)
     until(lambda: served.toy.lease.holder is None)
     served.toy.stuck.clear()
-    until(lambda: any("no longer leads" in why for why in served.toy.refused))
+    until(lambda: any("no longer leads" in why for why in served.toy.refusals))
     assert served.toy.target == [0.0, 0.0]
 
 
