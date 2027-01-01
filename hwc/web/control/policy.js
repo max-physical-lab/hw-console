@@ -4,17 +4,20 @@
 // wait the page starts is a policy call: policy.after(fn, ms) runs fn once; policy.every(fn, ms) runs it at a period; both return a handle, and
 // policy.clear(handle) cancels either. The length is a policy entry (or a value computed from one, such as a remaining wait).
 // unref: in Node (the tests) a timer never holds the process open; in a browser it is absent, so this is a no-op there.
+/** @typedef {any} TimerHandle opaque: a number in a browser, an object in Node */
+/** @param {() => void} fn @param {number} ms @returns {TimerHandle} */
 function after(fn, ms) {
   const id = setTimeout(fn, ms); /** @type {any} */
   (id)?.unref?.();
   return id;
 }
+/** @param {() => void} fn @param {number} ms @returns {TimerHandle} */
 function every(fn, ms) {
   const id = setInterval(fn, ms); /** @type {any} */
   (id)?.unref?.();
   return id;
 }
-function clear(id) {
+function clear(/** @type {TimerHandle} */ id) {
   if (id == null || id === 0)
   return;
   clearTimeout(id);

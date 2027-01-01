@@ -12,22 +12,23 @@ import { token } from '../shared/tokens.js';
 import { holdDraws } from './eyeproj.js'; // the pinhole and the shot throttle (pure)
 
 // -> {canvas, show(on) (drawn only while shown), fit() (after its box changed), spec (rig JSON camera)}
+/** @param {{ v: import('./ray.js').Viewer, parts: ReturnType<typeof import('../shared/parts.js').organize>, rig: { camera: import('./eyeproj.js').Cam } }} app */
 export function eyeView(app) {
   const { v, rig, parts } = app, { THREE, renderer, scene } = v;
   const cam = rig.camera;
   const [rw, rh] = cam.resolution;
   const eye = new THREE.PerspectiveCamera(cam.fov_v_deg, rw / rh, 0.5, 5000);
-  eye.position.set(...cam.position);
-  eye.up.set(...cam.up);
-  eye.lookAt(...cam.position.map((p, i) => p + cam.dir[i]));
+  eye.position.set(...(/** @type {[number, number, number]} */ (cam.position)));
+  eye.up.set(...(/** @type {[number, number, number]} */ (cam.up)));
+  eye.lookAt(...(/** @type {[number, number, number]} */ (cam.position.map((p, i) => p + cam.dir[i]))));
   eye.updateMatrixWorld();
 
   const canvas = setVar(el('canvas', { class: 'eyeview' }), '--aspect', `${rw} / ${rh}`);
-  const ctx = canvas.getContext('2d', { alpha: false });
+  const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d', { alpha: false }));
 
   // dirty: draw at the next main draw (shown, resized, theme); stale: the
   // last shot was over a shadow map not yet redrawn
-  let dirty = true, stale = false, on = true, sky;
+  let dirty = true, stale = false, on = true, /** @type {string} */ sky;
   const theme = () => {
     sky = token('--stage-sky');
   };
@@ -68,7 +69,7 @@ export function eyeView(app) {
   // later draw, so the last pose is always shown, with its shadow.
   const vp = new THREE.Vector4(), sc = new THREE.Vector4(), px = new THREE.Vector4();
   const clear = new THREE.Color(), black = new THREE.Color(0);
-  const glowing = []; // a picked part's emissive (pick.js): a UI highlight, not in the shot
+  const glowing = /** @type {[import('three').MeshStandardMaterial, number][]} */ ([]); // a picked part's emissive (pick.js): a UI highlight, not in the shot
   let shot = -1, last = -Infinity; // the model's version in the last shot, and when
   v.addPass(() => {
     const buf = renderer.domElement, dpr = renderer.getPixelRatio();
@@ -90,10 +91,10 @@ export function eyeView(app) {
     shot = version;
     last = now;
     const w = Math.min(canvas.width, buf.width), h = Math.min(canvas.height, buf.height);
-    const hidden = scene.children.filter((o) => o.visible && o !== parts.root && !o.isLight && !o.userData.inShot);
+    const hidden = scene.children.filter((o) => o.visible && o !== parts.root && !(/** @type {import('three').Light} */ (o)).isLight && !o.userData.inShot);
     for (const o of hidden)
       o.visible = false;
-    parts.root.traverse((m) => {
+    parts.root.traverse((/** @type {any} */ m) => {
       if (m.isMesh && m.material.emissive && !m.material.emissive.equals(black)) {
         glowing.push([m.material, m.material.emissiveIntensity]);
         m.material.emissiveIntensity = 0;
@@ -126,6 +127,7 @@ export function eyeView(app) {
 
   return {
     canvas, fit, spec: cam,
+    /** @param {boolean} o */
     show(o) {
       on = o;
       if (o)

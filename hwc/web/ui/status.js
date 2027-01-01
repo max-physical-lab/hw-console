@@ -69,7 +69,7 @@ export function progressRow({ live = false } = {}) {
 export const ARM_MS = 3000;
 /** @param {() => number} [clock] */
 export function arming(clock = () => performance.now()) {
-  let at = -Infinity, what = null;
+  let at = -Infinity, /** @type {string | null} */ what = null;
   return {
     /** true: this press completes the two (and disarms); false: it arms `what` @param {string} w */
     press(w) {

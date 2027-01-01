@@ -3,7 +3,7 @@
 export const LEVEL_ROLE = Object.freeze({ polite: 'status', assertive: 'alert' });
 
 // the one writer of a node's role (null: none). An unchanged role is not written.
-export function setRole(node, role) {
+export function setRole(/** @type {Element} */ node, /** @type {string | null | undefined} */ role) {
   if (role == null) {
     if (node.hasAttribute('role'))
     node.removeAttribute('role');
@@ -13,8 +13,8 @@ export function setRole(node, role) {
     node.setAttribute('role', role);
 }
 
-export function levelRole(level) {
+export function levelRole(/** @type {string} */ level) {
   if (!(level in LEVEL_ROLE))
     throw new TypeError(`notice: level must be 'polite' or 'assertive', got ${String(level)}; fix: notice({ level: 'polite' })`);
-  return LEVEL_ROLE[level];
+  return LEVEL_ROLE[/** @type {keyof typeof LEVEL_ROLE} */ (level)];
 }

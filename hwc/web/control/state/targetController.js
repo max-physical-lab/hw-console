@@ -34,6 +34,7 @@ export function createTargetController(fx, { sliderModes = [], streamMode = 'str
   return {
     lead, adopt, dropped, wanted, built,
     /** the target streamed in Stream (or the drag's): false while paused (the host would refuse it; the page keeps leading) */
+    /** @param {number[]} p */
     stream(p) {
       if (fx.paused())
         return false;
@@ -53,6 +54,7 @@ export function createTargetController(fx, { sliderModes = [], streamMode = 'str
      * {adopt: the pose the sliders take from the host (or null), settle: the settled drop's pose (or null), ghost: [target, joints] when the
      * ghost draws the host's target (not a slider mode) or null}. mode, on (the machine is on), current: the sliders' pose now.
      */
+    /** @param {import('../sync.js').Host} host @param {{ mode: string | null, on: boolean, current: number[] }} o */
     frame(host, { mode, on, current }) {
       const slider = isSlider(mode, sliderModes);
       const mine = slider && (lead.leads(host.targetBy) || (mode === moveMode && host.targetBy == null));
@@ -63,6 +65,7 @@ export function createTargetController(fx, { sliderModes = [], streamMode = 'str
       return { adopt: took ?? null, settle, ghost: slider ? null : [host.target, host.targetJoints] };
     },
     /** a slider mode entered (ModeController): it takes the host's target from its first frame in it */
+    /** @param {string} mode */
     enter(mode) {
       if (isSlider(mode, sliderModes))
       adopt.enter(mode); else
@@ -73,6 +76,7 @@ export function createTargetController(fx, { sliderModes = [], streamMode = 'str
       adopt.drop();
     },
     /** the simulation resumed: in Stream a page that leads tells its target again; a held ask is made once */
+    /** @param {string} mode */
     resumed(mode) {
       if (mode === streamMode)
         fx.retell();
@@ -80,6 +84,7 @@ export function createTargetController(fx, { sliderModes = [], streamMode = 'str
         fx.ask();
     },
     /** a new session's hello: the leader's id, the adoption's and the drop's pending state start again */
+    /** @param {number | null} you */
     hello(you) {
       lead.hello(you);
     },

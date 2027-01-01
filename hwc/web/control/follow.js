@@ -8,7 +8,9 @@ import { el } from './ui.js';
 import { rowBounds, rowDefault, rowOf } from './verbmsg.js';
 
 // changed(): the knob was let go at a new value (the page tells the host the target again, with it)
+/** @param {{ changed: () => void }} o */
 export function followPanel({ changed }) {
+  /** @type {ReturnType<typeof slider> | null} */
   let knob = null;
   const box = el('label', { class: 'follow', hidden: true });
   return {
@@ -25,12 +27,12 @@ export function followPanel({ changed }) {
       knob = slider({ label: { text: 'follow', hidden: true }, unit: 'rad/s', min: b[0], max: b[1], value: d ?? b[0], scale: logScale, precision: 0,
         readout: 'output', format: (v) => `ω ${v}`, onInput: null, onChange: () => changed() });
       knob.retitle('How tightly the machine follows. Higher: less lag, less smooth');
-      box.append(knob.range, knob.num);
+      box.append(knob.range, /** @type {HTMLOutputElement} */ (knob.num));
     },
     // the stream message's omega (none before the hello: the row's default fills it)
     arg: () => (knob ? { omega: knob.get() } : {}),
     // Stream mode shown or not (main.js setMode)
-    show: (on) => {
+    show: (/** @type {boolean} */ on) => {
       box.hidden = !on;
     },
   };

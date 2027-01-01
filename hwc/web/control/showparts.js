@@ -3,6 +3,7 @@
 import { checkbox, el, select } from './ui.js';
 
 /** options: the machine's subsystems as [pattern, label]; ghost: the opacity of the rest when it is ghosted; onShow() follows a change of what is shown. */
+/** @param {{ parts: ReturnType<typeof import('../shared/parts.js').organize> }} app @param {{ options: [string, string][], ghost: number, onShow?: () => void }} o */
 export function showParts({ parts }, { options, ghost: opacity, onShow = () => {} }) {
   let pattern = '**', ghost = false;
   function applyView() {
@@ -12,16 +13,16 @@ export function showParts({ parts }, { options, ghost: opacity, onShow = () => {
     onShow();
   }
   const show = select('show', [['**', 'everything'], ...options], pattern,
-  (p) => {
+  (/** @type {unknown} */ p) => {
     pattern = String(p ?? '');
     dropPicked();
     applyView();
   }); // select's value: the option's own (a string here)
-  const ghosted = checkbox('ghost the rest instead of hiding', false, (g) => {
+  const ghosted = checkbox('ghost the rest instead of hiding', false, (/** @type {boolean} */ g) => {
     ghost = g;
     applyView();
   });
-  const menu = show.root.querySelector('select');
+  const menu = /** @type {HTMLSelectElement} */ (show.root.querySelector('select'));
   const dropPicked = () => {
     const o = /** @type {HTMLOptionElement | null} */ (menu.querySelector('option[data-picked]'));
     if (o && o.value !== pattern)
@@ -30,6 +31,7 @@ export function showParts({ parts }, { options, ghost: opacity, onShow = () => {
   return {
     controls: [show.root, ghosted.root],
     /** Show any pattern (a picked part): listed under `label` while it is shown. */
+    /** @param {string} p @param {string} [label] */
     show(p, label = p) {
       menu.querySelector('option[data-picked]')?.remove();
       if (![...menu.options].some((o) => o.value === p)) {

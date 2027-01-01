@@ -4,23 +4,27 @@
 import { setVar } from '../style.js';
 import { snap } from './geometry.js';
 
-const box = (e) => {
+const box = (/** @type {Element} */ e) => {
   const r = e.getBoundingClientRect();
   return { x: r.left, y: r.top, w: r.width, h: r.height };
 };
 
+/** @typedef {import('./addopts.js').Win} Win */
+/** @typedef {{ w: Win, id: number, dx: number, dy: number, cx: number, cy: number, shift: boolean }} Drag */
+/** @param {{ gv: HTMLElement, gh: HTMLElement, shown: () => Win[], obstacles: () => Element[], view: () => import('./geometry.js').View,
+ *  place: (w: Win, x: number, y: number) => void, save: (id: string) => void, rearrange: () => void, can: (w: Win) => boolean, hint: () => void }} o */
 export function dragging({ gv, gh, shown, obstacles, view, place, save, rearrange, can, hint }) {
-  let drag = null;
-  const guide = (g, at, side) => {
+  let drag = /** @type {Drag | null} */ (null);
+  const guide = /** @type {(g: HTMLElement, at: number | null, side?: 'left' | 'top') => void} */ ((g, at, side) => {
     g.classList.toggle('shown', at != null);
     if (at != null) {
     if (side === 'left')
     setVar(g, '--guide-x', `${at}px`); else
     setVar(g, '--guide-y', `${at}px`);
   }
-  };
+  });
   function move() {
-    const { w, dx, dy, cx, cy, shift } = drag;
+    const { w, dx, dy, cx, cy, shift } = /** @type {Drag} */ (drag);
     let x = cx - dx, y = cy - dy;
     if (shift) {
       const b = box(w.root), others = [...shown().filter((o) => o !== w).map((o) => o.root), ...obstacles()].map(box);
@@ -34,6 +38,7 @@ export function dragging({ gv, gh, shown, obstacles, view, place, save, rearrang
     }
     place(w, x, y);
   }
+  /** @param {Win} w @param {Element} grip @param {PointerEvent} e */
   function grab(w, grip, e) {
     if (e.button !== 0 || drag || !can(w))
       return;
@@ -45,12 +50,14 @@ export function dragging({ gv, gh, shown, obstacles, view, place, save, rearrang
     w.root.classList.add('dragging');
     hint();
   }
+  /** @param {PointerEvent} e */
   function track(e) {
     if (drag?.id !== e.pointerId)
       return;
     Object.assign(drag, { cx: e.clientX, cy: e.clientY, shift: e.shiftKey });
     move();
   }
+  /** @param {PointerEvent} e */
   function drop(e) {
     if (drag?.id !== e.pointerId)
       return;
@@ -62,7 +69,7 @@ export function dragging({ gv, gh, shown, obstacles, view, place, save, rearrang
     save(id); // the moved window is the user's before anything is placed
     rearrange();
   }
-  const shift = (on) => (e) => {
+  const shift = (/** @type {boolean} */ on) => (/** @type {KeyboardEvent} */ e) => {
     if (drag && e.key === 'Shift' && drag.shift !== on) {
     drag.shift = on;
     move();

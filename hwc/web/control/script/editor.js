@@ -11,7 +11,7 @@ const NAME = /^[A-Za-z0-9_.-]{1,40}$/; // the host's rule (core/paths.py RECORD_
 
 // what is on the form, kept by the browser: a page that loads itself again (web/shared/fresh.js, a deploy) gives it back
 
-/** @param {{generators: any[], plan: any, send: Function, gate: any, say: any, draft?: string}} o draft: the browser's key the form is kept under */
+/** @param {{generators: any[], plan: any, send: (msg: any, opts?: any) => unknown, gate: any, say: any, draft?: string}} o draft: the browser's key the form is kept under */
 export function makeEditor({ generators, plan, send, gate, say, draft: DRAFT = 'hwc.routine.draft' }) {
   const gens = new Map(generators.map((g) => /** @type {[string, any]} */ ([g.name, g])));
   const changed = () => {
@@ -36,13 +36,14 @@ export function makeEditor({ generators, plan, send, gate, say, draft: DRAFT = '
     const shown = plan.state.shown;
     if (!shown)
       return;
-    cmd.run(send, 'routines', 'save', { name: name.get(), compiled: shown.data.id }, (r) => say.set(r.message, 'bad'));
+    cmd.run(send, 'routines', 'save', { name: name.get(), compiled: shown.data.id }, (/** @type {import('../plain.js').Refusal} */ r) => say.set(r.message, 'bad'));
   }, { variant: 'primary' }), gate, 'routines.save', () => why());
 
+  /** @param {string | number | null} g */
   function show(g) {
     for (const [n, f] of forms)
       f.root.hidden = n !== g;
-    put(doc, gens.get(g)?.doc ?? '');
+    put(doc, gens.get(/** @type {string} */ (g))?.doc ?? '');
   }
 
   function paint() {
@@ -60,7 +61,7 @@ export function makeEditor({ generators, plan, send, gate, say, draft: DRAFT = '
       name.set(kept.name ?? '');
     } catch (e) { // another build's form took other values: this one starts at its defaults
       console.warn('the kept form does not fit', e);
-      forms.get(kept.gen).set(Object.fromEntries(gens.get(kept.gen).params.map((p) => [p.key, p.default])));
+      forms.get(kept.gen).set(Object.fromEntries(gens.get(kept.gen).params.map((/** @type {import('./form.js').Param} */ p) => [p.key, p.default])));
     }
   }
   show(pick.get());

@@ -5,7 +5,7 @@ import { FAULT, STOPPED_STATE, stateOf } from '../gate/powerstate.js';
 const MOTORS_ON = Object.freeze([STOPPED_STATE, FAULT]);
 const UNKNOWN_VIEW = Object.freeze({ text: 'unknown', tone: 'alarm' });
 /** Stopped, by a press or by a guard, with the motors still holding the machine: not off, and nothing to turn on. */
-export const stillOn = (p) => !!p && p.motor !== 'off' && MOTORS_ON.includes(p.state) && p.drives.includes('on');
+export const stillOn = (/** @type {{ state: string, drives: string[], motor?: string } | null | undefined} */ p) => !!p && p.motor !== 'off' && MOTORS_ON.includes(p.state) && p.drives.includes('on');
 
 /**
  * The machine's view of its power and board states.
@@ -26,14 +26,15 @@ export function makeView(rowOf, noMachine = []) {
   }
 
   /** The frame's word: the connection's while there is no machine to speak of, else what the motors do. */
+  /** @param {{ board?: { state: string }, host: { power?: object } }} f */
   function machineView(f) {
-    const state = f.board?.state, row = rowOf(state);
+    const state = /** @type {string} */ (f.board?.state), row = rowOf(state);
     if (noMachine.includes(state))
-      return { text: row.word, tone: row.tone };
+      return { text: /** @type {{ word: string | null, tone: string | null }} */ (row).word, tone: /** @type {{ word: string | null, tone: string | null }} */ (row).tone };
     const p = { drives: [], ...f.host.power, state: stateOf(f) };
     return powerView(p, state === 'tripped' ? row : rowOf(p.state));
   }
   /** Whether the frame's machine is one the host cannot reach: what its power says is the last word heard. */
-  const outOfReach = (f) => noMachine.includes(f.board?.state);
+  const outOfReach = (/** @type {{ board?: { state: string } }} */ f) => noMachine.includes(/** @type {string} */ (f.board?.state));
   return { powerView, machineView, outOfReach };
 }

@@ -35,7 +35,7 @@ export function bindReason(line, gate, keys) {
  */
 export function reasonSlot() {
   const line = reasonLine();
-  const lanes = new Map(); // rank -> { why, visible }
+  const lanes = /** @type {Map<number, { why: string | null, visible: () => boolean }>} */ (new Map()); // rank -> { why, visible }
   const paint = () => {
     // the top-most lane that is on show AND holds a reason (a lane on show with no reason does not hide a lower one)
     const top = [...lanes].filter(([, l]) => l.why && l.visible()).sort(([a], [b]) => a - b)[0];
@@ -50,9 +50,9 @@ export function reasonSlot() {
         throw new TypeError(`reasonSlot: lane ${rank} needs visible(): the card is on the window or not`);
       if (lanes.has(rank))
         throw new TypeError(`reasonSlot: lane ${rank} is taken`);
-      const l = { why: null, visible };
+      const l = { why: /** @type {string | null} */ (null), visible };
       lanes.set(rank, l);
-      return (why) => {
+      return (/** @type {string | null} */ why) => {
         l.why = why && !isAbsent(why) ? why : null;
         paint();
       }; // a reason not on this rig is no lock (cb214cc3)
@@ -70,7 +70,7 @@ export function reasonLine() {
   let text = '';
   return {
     root: n.root,
-    set(why) {
+    set(/** @type {string | null} */ why) {
       const t = why ?? '';
       if (t === text)
         return;

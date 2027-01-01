@@ -17,15 +17,15 @@ export const UNKNOWN = 'unknown';
 // means the machine stopped.
 export const STOPPED = Object.freeze([OFF, STOPPED_STATE, FAULT]);
 // the states a verb row's `power` need admits (host/contract/verbs.py: any | on | off | off-or-stopped | on-or-stopped); `any` has no set
-const NEEDS = Object.freeze({ on: Object.freeze([ON]), off: Object.freeze([OFF]), 'off-or-stopped': Object.freeze([OFF, STOPPED_STATE]),
-  'on-or-stopped': Object.freeze([ON, STOPPED_STATE]) });
+const NEEDS = /** @type {Readonly<Record<string, readonly string[]>>} */ (Object.freeze({ on: Object.freeze([ON]), off: Object.freeze([OFF]), 'off-or-stopped': Object.freeze([OFF, STOPPED_STATE]),
+  'on-or-stopped': Object.freeze([ON, STOPPED_STATE]) }));
 
 // a state value as the host sent it: one of STATES, or 'unknown' (garbage, a missing value)
-export const stateValue = (v) => (STATES.includes(v) ? v : UNKNOWN);
+export const stateValue = (/** @type {any} */ v) => (STATES.includes(v) ? v : UNKNOWN);
 // the state a frame reports: frame.host.power.state (host/session/hostframe.py), or 'unknown' when the frame has none
-export const stateOf = (frame) => stateValue(frame?.host?.power?.state);
+export const stateOf = (/** @type {any} */ frame) => stateValue(frame?.host?.power?.state);
 // whether the machine is on (its drives driven): only a frame that says 'on'. A frame with no state is not on: nothing to drive, no target (fail closed)
-export const machineOn = (frame) => stateOf(frame) === ON;
+export const machineOn = (/** @type {any} */ frame) => stateOf(frame) === ON;
 // whether a row's need admits a state: any admits every state (unknown included); a need the page does not know admits nothing (fail closed)
-export const needKnown = (need) => need === 'any' || Object.hasOwn(NEEDS, need);
-export const needMet = (need, state) => (need === 'any' ? true : Object.hasOwn(NEEDS, need) && NEEDS[need].includes(state));
+export const needKnown = (/** @type {string} */ need) => need === 'any' || Object.hasOwn(NEEDS, need);
+export const needMet = (/** @type {string} */ need, /** @type {string} */ state) => (need === 'any' ? true : Object.hasOwn(NEEDS, need) && NEEDS[need].includes(state));

@@ -5,10 +5,11 @@
 const TAU_XY = 350, TAU_Z = 1500; // ms
 
 export function makeSmoother({ tauXY = TAU_XY, tauZ = TAU_Z } = {}) {
-  let p = null, t = 0;
-  const gain = (dt, tau) => 1 - Math.exp(-Math.max(0, dt) / tau);
+  let /** @type {number[] | null} */ p = null, t = 0;
+  const gain = (/** @type {number} */ dt, /** @type {number} */ tau) => 1 - Math.exp(-Math.max(0, dt) / tau);
   return {
     /** the smoothed point for the raw point `raw` ([x, y, z]) at time `now` ms; the first call returns the point itself */
+    /** @param {number[]} raw @param {number} now */
     step(raw, now) {
       if (!p) { p = [...raw]; t = now; return [...p]; }
       const dt = now - t;

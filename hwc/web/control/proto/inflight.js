@@ -44,29 +44,34 @@ export function endWord(...keys) {
   return last.state === 'refused' ? 'refused' : last.state === 'timeout' ? 'timed out' : 'done';
 }
 
-const realClock = {
+/** @typedef {{ now: () => number, after: (ms: number, fn: () => void) => (() => void) }} Clock */
+/** @typedef {'asking' | 'shown' | 'refused' | 'timeout' | 'dropped'} State */
+/** @typedef {{ state: State, values: any, ask: number, t0: number, stop: (() => void) | null, seen: number, ran: boolean, pre: Run | null, why?: string | null, answered?: string }} Entry */
+/** @typedef {{ name: string, elapsed: number, T: number }} Run */
+/** @typedef {import('./confirm.js').Confirm} Confirm */
+const realClock = /** @type {Clock} */ ({
   now: () => performance.now(),
   after: (ms, fn) => {
     const id = policy.after(fn, ms);
     return () => policy.clear(id);
   }, // unref: a lapse never holds a test process open
-};
+});
 
 /** A store of in-flight commands on `clock` ({now(), after(ms, fn) → cancel}). */
 export function makeInflight(clock = realClock) {
   let clk = clock;
-  const map = new Map(); // key -> {state, values, ask, t0, stop, seen, pre}
+  const map = /** @type {Map<string, Entry>} */ (new Map()); // key -> {state, values, ask, t0, stop, seen, pre}
   let arrived = 0; // the stamp of the last frame received (arrive)
   let ownAsk = 0; // the sequence of an ask the store makes itself (a begin with no ask: a test, or a caller that sends nothing)
-  let lastScript = null; // the last frame's run ({name, elapsed, T}) or null: a press records it as its pre (a run already live)
-  const stamps = new WeakMap(); // frame -> its stamp: kept off the frame, so a recorded or copied frame carries nothing of the page's
-  const subs = new Set();
-  const changed = (key) => {
+  let lastScript = /** @type {Run | null} */ (null); // the last frame's run ({name, elapsed, T}) or null: a press records it as its pre (a run already live)
+  const stamps = /** @type {WeakMap<object, number>} */ (new WeakMap()); // frame -> its stamp: kept off the frame, so a recorded or copied frame carries nothing of the page's
+  const subs = /** @type {Set<(key: string, entry: any) => void>} */ (new Set());
+  const changed = (/** @type {string} */ key) => {
     for (const fn of [...subs])
     fn(key, get(key));
   };
   // the command's end: only while it asks (a late timer or reply finds nothing to end)
-  const end = (key, state, why = null) => {
+  const end = (/** @type {string} */ key, /** @type {State} */ state, /** @type {string | null} */ why = null) => {
     const e = map.get(key);
     if (!e || e.state !== 'asking')
       return false;
@@ -78,22 +83,22 @@ export function makeInflight(clock = realClock) {
     return true;
   };
   // a Stop whose certification is winding down (the frame shows it): its wait runs to the planning wait from its press, not the ask wait
-  const windTo = (key, e) => {
+  const windTo = (/** @type {string} */ key, /** @type {Entry} */ e) => {
     e.stop?.();
     e.stop = clk.after(Math.max(0, policy.inflight.planning - (clk.now() - e.t0)), () => {
       if (map.get(key) === e)
       end(key, 'timeout');
     });
   };
-  const get = (key) => {
+  const get = (/** @type {string} */ key) => {
     const e = map.get(key);
     return e ? { key, state: e.state, values: e.values, t0: e.t0, ask: e.ask, ...(e.why != null ? { why: e.why } : {}), ...(e.answered != null ? { answered: e.answered } : {}) } : null;
   };
-  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const same = (/** @type {unknown} */ a, /** @type {unknown} */ b) => JSON.stringify(a) === JSON.stringify(b);
 
   const api = {
     /** Marks the command asking (cmd.run, before its send). false: it already asks with these values and does not rearm: not sent again. */
-    begin(key, values = {}, ask = ++ownAsk) { // a caller that sends the command passes its ask's sequence (cmd.run); else the store's own
+    begin(/** @type {string} */ key, values = {}, ask = ++ownAsk) { // a caller that sends the command passes its ask's sequence (cmd.run); else the store's own
       const cur = map.get(key);
       if (cur?.state === 'asking' && !confirmOf(key).rearm && same(cur.values, values))
         return false;
@@ -101,7 +106,7 @@ export function makeInflight(clock = realClock) {
       if (cur?.state === 'asking' && confirmOf(key).stop && clk.now() - cur.t0 < policy.inflight.stopRepeat)
         return false;
       cur?.stop?.();
-      const e = { state: 'asking', values, ask, t0: clk.now(), stop: null, seen: arrived, ran: false, pre: lastScript };
+      const e = /** @type {Entry} */ ({ state: 'asking', values, ask, t0: clk.now(), stop: null, seen: arrived, ran: false, pre: lastScript });
       const ms = policy.inflight[confirmOf(key).timeout];
       e.stop = clk.after(ms, () => {
         if (map.get(key) === e)
@@ -113,7 +118,7 @@ export function makeInflight(clock = realClock) {
     },
     /** A word of work under way for an asking command (a compile's progress): its wait counts again from now, so the wait is the host's
      * silence, not the work's length (a 120 s routine's walk takes 150–220 s: #416). A command not asking is left as it is. */
-    stir(key) {
+    stir(/** @type {string} */ key) {
       const e = map.get(key);
       if (!e || e.state !== 'asking')
         return;
@@ -124,17 +129,17 @@ export function makeInflight(clock = realClock) {
       });
     },
     /** A frame is received (hwc/web/control/link.js, before playout holds it): stamped with the receipt order, so a frame older than a press confirms nothing. */
-    arrive(f) {
+    arrive(/** @type {any} */ f) {
       if (f && typeof f === 'object')
       stamps.set(f, ++arrived);
       return f;
     },
     /** The stamp arrive gave the frame, or null (a frame that did not arrive through the link: a test's). */
-    stampOf(f) {
+    stampOf(/** @type {object} */ f) {
       return stamps.get(f) ?? null;
     },
     /** The frame's confirmations: every asking command the frame shows is shown (a frame received before the command was sent is not). */
-    frame(f) {
+    frame(/** @type {any} */ f) {
       const sc = f?.host?.script;
       const rx = stamps.get(f);
       for (const [key, e] of [...map]) {
@@ -147,14 +152,14 @@ export function makeInflight(clock = realClock) {
       lastScript = sc ? { name: sc.name, elapsed: sc.elapsed, T: sc.T } : null; // after the asks: a press's pre is the run before its frame
     },
     /** The host's reply to a `by: 'reply'` command; power Stop must name the ask. */
-    reply(key, ask = null) {
+    reply(/** @type {string} */ key, /** @type {number | null} */ ask = null) {
       if (confirmOf(key).by !== 'reply')
         return false;
       const e = map.get(key);
-      if (key === 'power.stop' && (!Number.isInteger(ask) || ask < 1 || e?.ask !== ask))
+      if (key === 'power.stop' && (!Number.isInteger(ask) || /** @type {number} */ (ask) < 1 || e?.ask !== ask))
         return false;
-      if (key === 'power.stop' && e.state === 'timeout') {
-        e.state = 'shown';
+      if (key === 'power.stop' && /** @type {Entry} */ (e).state === 'timeout') {
+        /** @type {Entry} */ (e).state = 'shown';
         changed(key);
         return true;
       }
@@ -163,10 +168,10 @@ export function makeInflight(clock = realClock) {
     /** The host refused the command: refused. Its refusal names the ask (the action, and `ask`, the
      *  sequence cmd.run stamped, echoed by host/contract/verbs.py refusal), so it ends exactly that ask. A refusal with no ask, or with
      *  the seq of an older ask of the same key, ends nothing (the wait lapses). */
-    refuse(type, action = null, ask = null, why = null) {
+    refuse(/** @type {string} */ type, /** @type {string | null} */ action = null, /** @type {number | null} */ ask = null, /** @type {string | null} */ why = null) {
       const key = keyOf(type, action);
       const e = map.get(key);
-      if (!Number.isInteger(ask) || ask < 1 || e?.ask !== ask)
+      if (!Number.isInteger(ask) || /** @type {number} */ (ask) < 1 || e?.ask !== ask)
         return false; // an older ask's refusal (or one with no ask) ends nothing
       if (key === 'power.stop' && e.state === 'timeout') {
         e.state = 'refused';
@@ -177,13 +182,13 @@ export function makeInflight(clock = realClock) {
       return end(key, 'refused', why);
     },
     /** Ends the wait with an outcome (tests, and the page's own ends): shown | refused | timeout. */
-    resolve(key, outcome) {
+    resolve(/** @type {string} */ key, /** @type {State} */ outcome) {
       return end(key, outcome);
     },
     /** The page stops waiting for the command with no outcome (a mode change, a new session, a send that threw). */
     /** The page did not send the command (the link down, or the send threw): nothing asks. A Stop keeps its entry as `dropped` with the
      *  reason (its cue says "E-stop not sent"); any other ask is removed. A Stop that already ended keeps its outcome. */
-    drop(key, why = null) {
+    drop(/** @type {string} */ key, /** @type {string | null} */ why = null) {
       const e = map.get(key);
       if (!e)
         return;
@@ -210,7 +215,7 @@ export function makeInflight(clock = realClock) {
           end(key, 'timeout');
           continue;
         }
-        const e = map.get(key);
+        const e = /** @type {Entry} */ (map.get(key));
         e.stop?.();
         e.stop = null;
         e.state = 'dropped';
@@ -233,26 +238,26 @@ export function makeInflight(clock = realClock) {
     /** The command's entry ({key, state, values, t0}), or null. */
     get,
     /** Whether the command asks now. */
-    asking(key) {
+    asking(/** @type {string} */ key) {
       return map.get(key)?.state === 'asking';
     },
     /** The values a command asks with while it asks (what the page shows until the host shows it), else null. */
-    askedValues(key) {
+    askedValues(/** @type {string} */ key) {
       const e = map.get(key);
       return e?.state === 'asking' ? e.values : null;
     },
     /** Milliseconds since the command was sent while it asks, else null. */
-    elapsed(key) {
+    elapsed(/** @type {string} */ key) {
       const e = map.get(key);
       return e?.state === 'asking' ? clk.now() - e.t0 : null;
     },
     /** fn(key, entry) on each change of any command; returns the unsubscribe. */
-    on(fn) {
+    on(/** @type {(key: string, entry: any) => void} */ fn) {
       subs.add(fn);
       return () => subs.delete(fn);
     },
     /** Tests: the clock the store times its waits on. Returns the restore. */
-    useClock(c) {
+    useClock(/** @type {Clock} */ c) {
       const prev = clk;
       clk = c;
       return () => {
@@ -261,20 +266,20 @@ export function makeInflight(clock = realClock) {
     },
   };
   // a frame's confirmation of one asking command (or a late one): a frame that shows it ends its wait as shown
-  function confirmFrame(f, key, e, c) {
+  function confirmFrame(/** @type {any} */ f, /** @type {string} */ key, /** @type {Entry} */ e, /** @type {Confirm} */ c) {
     if (e.state === 'asking') {
       // a Stop that the frame shows winding down a certification: its wait runs to the planning wait from its press (windTo)
       if (c.stop && f?.host?.certifying != null)
         windTo(key, e);
-      if (c.shown(f, e.values, e, clk.now()))
+      if (/** @type {NonNullable<Confirm['shown']>} */ (c.shown)(f, e.values, e, clk.now()))
         end(key, 'shown');
-    } else if (e.state !== 'shown' && c.stop && c.shown(f, e.values, e, clk.now())) {
+    } else if (e.state !== 'shown' && c.stop && /** @type {NonNullable<Confirm['shown']>} */ (c.shown)(f, e.values, e, clk.now())) {
       e.state = 'shown'; // a stop the host shows after its wait lapsed or was refused: the page says so (its cue clears), it was not lost
       changed(key);
     }
   }
   // a post-press frame that shows the machine not stopped yet (a transitional state): the Stop is answered, not confirmed. Its cue says so
-  function answerStop(f, key, e, c) {
+  function answerStop(/** @type {any} */ f, /** @type {string} */ key, /** @type {Entry} */ e, /** @type {Confirm} */ c) {
     const ps = f?.host?.power?.state;
     if (c.stop && e.state !== 'shown' && ps != null && !STOPPED.includes(stateValue(ps)) && e.answered !== ps) {
       e.answered = ps;

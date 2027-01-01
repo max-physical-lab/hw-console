@@ -35,6 +35,7 @@ const HOME_TARGET = [0, 0, 60];
 // is most of a draw: MSAA target, occlusion, resolve); ?pr=1.5 sets the ratio, the agent page draws at min(2, DPR) always
 const PIXEL_BUDGET = 3.2e6;
 
+/** @param {HTMLElement} container @param {{ coalesce?: boolean }} [options] */
 export function createViewer(container, { coalesce = false } = {}) {
   // alpha: the page's CSS background (light/dark theme) shows through. The
   // agent page keeps its last frame readable (canvas read-backs after an API call).
@@ -50,9 +51,9 @@ export function createViewer(container, { coalesce = false } = {}) {
   const HOME = [...HOME_VIEW];
   const stage = createStage(renderer, scene, look.tier); // lights, reflections, shadows, pedestal (look/)
   let frame = 0, timer = /** @type {any} */ (0), due = Infinity;
-  const passes = [];
+  const passes = /** @type {(() => void)[]} */ ([]);
   // a draw within ms from now (a view that held back part of this one)
-  const later = (ms) => {
+  const later = (/** @type {number} */ ms) => {
     const at = performance.now() + ms;
     if (timer && at >= due) return;
     clearTimeout(timer);
@@ -75,15 +76,15 @@ export function createViewer(container, { coalesce = false } = {}) {
   // a restored context: the stage rebuilt its reflections and shadows (look/stage.js)
   renderer.domElement.addEventListener('webglcontextrestored', render);
 
-  let lens = null; // { aspect } while looking through the rig camera
+  let lens = /** @type {{ aspect: number } | null} */ (null); // { aspect } while looking through the rig camera
 
   // Following a moving robot (a walker leaves any fixed view): track(p) says where the followed point is now (the
   // robot's centre, mm). The stage's light, shadow and ground go with it always; the camera and its target only
   // while follow(true): they move by what the point moved, so the view keeps its angle and distance.
   // The camera follows a smoothed copy of the point (follow.js: the robot's sway and bob are not the camera's); the stage keeps the raw one.
-  let following = false, at = null, seen = null;
+  let following = false, /** @type {THREE.Vector3 | null} */ at = null, /** @type {THREE.Vector3 | null} */ seen = null;
   const smoother = makeSmoother();
-  const track = (p) => {
+  const track = (/** @type {number[]} */ p) => {
     const now = new THREE.Vector3(p[0], p[1], p[2]);
     const [sx, sy, sz] = smoother.step(p, performance.now());
     seen = new THREE.Vector3(sx, sy, sz);
@@ -100,7 +101,7 @@ export function createViewer(container, { coalesce = false } = {}) {
 
   // Full window, or the sensor's aspect letterboxed (tinted, so the image
   // edge is visible) while looking through the rig camera.
-  function pixelRatio(W, H) {
+  function pixelRatio(/** @type {number} */ W, /** @type {number} */ H) {
     const dpr = Math.min(2, window.devicePixelRatio), flag = new URLSearchParams(location.search).get('pr');
     if (flag) return +flag;
     return coalesce ? Math.min(dpr, Math.max(1, Math.sqrt(PIXEL_BUDGET / (W * H)))) : dpr;
@@ -124,6 +125,7 @@ export function createViewer(container, { coalesce = false } = {}) {
   resize();
 
   // az/el in degrees, az measured from +X toward +Y; dist in mm.
+  /** @param {number} [az] @param {number} [el] @param {number} [dist] @param {number[] | null} [at] */
   function view(az = HOME[0], el = HOME[1], dist = HOME[2], at = null) {
     if (lens) {
       lens = null;
@@ -142,6 +144,7 @@ export function createViewer(container, { coalesce = false } = {}) {
   }
 
   // The robot's own home view (robot.json views.home: [az, el, dist, [x, y, z]]), shown now.
+  /** @param {[number, number, number, number[]?]} home */
   function setHome(home) {
     HOME.splice(0, 3, home[0], home[1], home[2]);
     view(home[0], home[1], home[2], home[3]);
@@ -150,6 +153,7 @@ export function createViewer(container, { coalesce = false } = {}) {
   // Look through a pinhole camera (the robot file's `camera`: position, dir, up,
   // fov_v_deg, resolution). Pure pinhole: the refraction of anything in front of
   // the lens is not rendered. view() leaves it.
+  /** @param {{ position: number[], dir: number[], up: number[], fov_v_deg: number, resolution: number[] }} rig */
   function eye({ position, dir, up, fov_v_deg: fov, resolution: [w, h] }) {
     lens = { aspect: w / h };
     Object.assign(camera, { fov, near: 0.5 });
@@ -164,12 +168,13 @@ export function createViewer(container, { coalesce = false } = {}) {
   // simplify: a bound relative to each part's extent (simplify.js, e.g. 0.003): the parts keep their names and
   // looks, their geometry has fewer triangles; `simplified` says what it saved, and `simplifier` is the library
   // (null: not asked for, or it could not load) for a consumer's own coarser copies.
-  let simplified = null, simplifier = null;
+  let /** @type {Awaited<ReturnType<typeof simplifyMeshes>> | null} */ simplified = null, /** @type {Awaited<ReturnType<typeof loadSimplifier>>} */ simplifier = null;
+  /** @param {string | ArrayBuffer} src @param {{ simplify?: number }} [options] */
   async function load(src, { simplify = 0 } = {}) {
     const loader = new GLTFLoader();
     const gltf = await (typeof src === 'string' ? loader.loadAsync(src) : loader.parseAsync(src, ''));
-    const meshes = new Map();
-    gltf.scene.traverse((o) => { if (/** @type {any} */ (o).isMesh) meshes.set(o.name, o); });
+    const meshes = /** @type {Map<string, import('./batch.js').Part>} */ (new Map());
+    gltf.scene.traverse((o) => { if (/** @type {any} */ (o).isMesh) meshes.set(o.name, /** @type {import('./batch.js').Part} */ (o)); });
     if (simplify > 0 && (simplifier = await loadSimplifier())) simplified = await simplifyMeshes(simplifier, THREE, meshes, { error: simplify });
     return meshes;
   }
@@ -181,5 +186,5 @@ export function createViewer(container, { coalesce = false } = {}) {
 
   view();
   return { get simplified() { return simplified; }, get simplifier() { return simplifier; }, warm, track, follow, setHome, THREE, scene, camera, target, renderer, stage, look, load, view, eye, render, flush, moved: stage.moved,
-    later, homeView: HOME, addPass: (fn, first = false) => (first ? passes.unshift(fn) : passes.push(fn)) };
+    later, homeView: HOME, addPass: (/** @type {() => void} */ fn, first = false) => (first ? passes.unshift(fn) : passes.push(fn)) };
 }

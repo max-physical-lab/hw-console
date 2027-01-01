@@ -14,7 +14,7 @@ const TONES = Object.freeze(['', 'ok', 'warn', 'bad']);
 export function inlineNote(lines = 1) {
   const n = note(lines);
   let shown = ''; // the text the line shows (text(): a caller clears only its own words)
-  const paint = (text, tone, role) => {
+  const paint = (/** @type {string} */ text, /** @type {'' | 'ok' | 'warn' | 'bad'} */ tone, /** @type {string | null} */ role) => {
     setRole(n.root, role);
     shown = text;
     n.set(text, tone);
@@ -22,7 +22,7 @@ export function inlineNote(lines = 1) {
   return {
     root: n.root,
     /** a line: bad is a refusal (role=alert); other tones take no role. */
-    set(text, tone = '') {
+    set(/** @type {string} */ text, /** @type {'' | 'ok' | 'warn' | 'bad'} */ tone = '') {
       if (!TONES.includes(tone))
         throw new TypeError(`inlineNote.set: tone must be '', 'ok', 'warn' or 'bad', got ${String(tone)}; fix: set('saved', 'ok')`);
       paint(text, tone, tone === 'bad' ? 'alert' : null);

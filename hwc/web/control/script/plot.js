@@ -8,11 +8,13 @@ import { AXIS_NAMES as AXES, AXIS_UNITS as UNITS } from '../axes.js';
 
 const STRIP = 44, GUTTER = 64, FOOT = 18, PAD = 4;
 
-/** @returns {{root: HTMLElement, draw: (plot: any | null) => void}} */
+/** One row a sample time: the six axes' lowest and highest; `line`: one value a sample.
+ * @typedef {{ t: number[], end: number, lo: number[][], hi: number[][], line?: boolean }} Plot */
+/** @returns {{root: HTMLElement, draw: (plot: Plot | null) => void}} */
 export function makePlot(what = 'the routine', none = 'no routine compiled') {
   const canvas = el('canvas', { class: 'rplot', role: 'img', 'aria-label': `${what}: each axis against time` });
-  let last = null;
-  const css = (name) => getComputedStyle(canvas).getPropertyValue(name).trim();
+  let last = /** @type {Plot | null} */ (null);
+  const css = (/** @type {string} */ name) => getComputedStyle(canvas).getPropertyValue(name).trim();
 
   function paint() {
     const w = canvas.clientWidth, h = STRIP * AXES.length + FOOT;
@@ -32,7 +34,7 @@ export function makePlot(what = 'the routine', none = 'no routine compiled') {
       g.fillText(none, GUTTER, STRIP / 2);
       return;
     }
-    const { t, end, lo, hi, line: asLine = false } = last, x0 = GUTTER, x1 = w - PAD, X = (s) => x0 + (x1 - x0) * (s / end);
+    const { t, end, lo, hi, line: asLine = false } = last, x0 = GUTTER, x1 = w - PAD, X = (/** @type {number} */ s) => x0 + (x1 - x0) * (s / end);
     for (let a = 0; a < AXES.length; a++) {
       const top = a * STRIP + PAD, mid = top + (STRIP - 2 * PAD) / 2, half = (STRIP - 2 * PAD) / 2;
       const peak = Math.max(1e-9, ...lo.map((r) => Math.abs(r[a])), ...hi.map((r) => Math.abs(r[a])));

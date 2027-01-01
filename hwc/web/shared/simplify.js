@@ -19,6 +19,11 @@ const NORMAL_WEIGHT = 3;
 const FLAGS = ['Regularize'];
 const MIN_TRIANGLES = 64; // below this a part is left alone: nothing to save
 
+/** @typedef {{ ready: Promise<void>, supported: boolean, simplifyWithAttributes: (indices: Uint32Array, positions: Float32Array,
+ *   positionStride: number, attributes: Float32Array, attributeStride: number, weights: number[], lock: Uint8Array | null,
+ *   targetIndexCount: number, targetError: number, flags: string[]) => [Uint32Array, number] }} Simplifier */
+/** @typedef {import('three').BufferAttribute | import('three').InterleavedBufferAttribute} Attr */
+/** @type {Promise<Simplifier | null> | null} */
 let loading = null;
 export function loadSimplifier(url = SIMPLIFIER) {
   loading ??= import(/* @vite-ignore */ url).then(async ({ MeshoptSimplifier: S }) => {
@@ -31,13 +36,16 @@ export function loadSimplifier(url = SIMPLIFIER) {
 // an attribute as the float array the simplifier takes: a plain Float32 one as it is; an interleaved one, or a quantized one (normalized
 // int8 or int16: a GLB with KHR_mesh_quantization; three's GLTFLoader builds an InterleavedBufferAttribute for its normals, byteStride
 // 4) as the float each one stands for (getX/getY/getZ denormalize and de-interleave; hw-console issue #11)
+/** @param {Attr} attr */
 function floatAttr(attr) {
-  if (!attr.isInterleavedBufferAttribute && attr.array instanceof Float32Array) return attr.array;
+  if (!(/** @type {import('three').InterleavedBufferAttribute} */ (attr)).isInterleavedBufferAttribute && attr.array instanceof Float32Array) return attr.array;
   const out = new Float32Array(3 * attr.count);
   for (let k = 0; k < attr.count; k++) out.set([attr.getX(k), attr.getY(k), attr.getZ(k)], 3 * k);
   return out;
 }
 
+/** @param {Simplifier} S @param {typeof import('three')} THREE @param {import('three').BufferGeometry} geometry
+ * @param {{ error?: number, keep?: number }} [options] */
 export function simplifyGeometry(S, THREE, geometry, { error = 0.003, keep = 0 } = {}) {
   const a = geometry.attributes, pos = a.position, nor = a.normal, index = geometry.index;
   const plain = Object.keys(a).every((k) => k === 'position' || k === 'normal');
@@ -48,7 +56,7 @@ export function simplifyGeometry(S, THREE, geometry, { error = 0.003, keep = 0 }
     return geometry;
   }
   const normals = floatAttr(nor), positions = floatAttr(pos);
-  const indices = index.array instanceof Uint32Array ? index.array : Uint32Array.from(index.array);
+  const indices = (/** @type {import('three').BufferAttribute} */ (index)).array instanceof Uint32Array ? /** @type {Uint32Array} */ ((/** @type {import('three').BufferAttribute} */ (index)).array) : Uint32Array.from((/** @type {import('three').BufferAttribute} */ (index)).array);
   const [kept] = S.simplifyWithAttributes(indices, positions, 3, normals, 3, [NORMAL_WEIGHT, NORMAL_WEIGHT, NORMAL_WEIGHT],
     null, Math.max(0, Math.floor(keep * indices.length / 3) * 3), error, FLAGS);
   if (kept.length >= indices.length * 0.95) return geometry; // not worth the swap
@@ -75,6 +83,8 @@ export function simplifyGeometry(S, THREE, geometry, { error = 0.003, keep = 0 }
 
 // every mesh of a Map(name -> Mesh) (or array); between meshes it yields the thread after `yieldMs`, so a loading
 // bar keeps moving. Returns the triangle counts before and after, and the time.
+/** @param {Simplifier} S @param {typeof import('three')} THREE
+ * @param {Map<string, import('three').Mesh> | import('three').Mesh[]} meshes @param {{ error?: number, yieldMs?: number }} [options] */
 export async function simplifyMeshes(S, THREE, meshes, { error = 0.003, yieldMs = 40 } = {}) {
   const t0 = performance.now();
   let before = 0, after = 0, tick = t0;

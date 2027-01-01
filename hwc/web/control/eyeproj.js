@@ -3,17 +3,23 @@
 // throttle of a moving model's shots. Pure: no DOM, no three; the camera is rig JSON's `camera` (twin/camera.py).
 // Its numbers are three's: tests/control_eyeview.test.mjs checks them against three's own project().
 
+/** @typedef {{ position: number[], dir: number[], right: number[], up: number[], resolution: number[], fov_v_deg: number }} Cam rig JSON `camera` */
+/** @param {number[]} a @param {number[]} b */
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+/** @param {number[]} a @param {number[]} b */
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+/** @param {number[]} a */
 const unit = (a) => {
   const r = Math.hypot(...a);
   return a.map((x) => x / r);
 };
 
 // the focal length of the lens, in sensor pixels: half the sensor's height over the half-angle of the vertical FOV (degrees)
+/** @param {number} rh @param {number} fovVDeg */
 export const lensPx = (rh, fovVDeg) => rh / 2 / Math.tan((fovVDeg * Math.PI) / 360);
 
 // the world direction (unit-length in the camera's frame, not normalized) of the ray through sensor pixel [u, v] (x right, y down)
+/** @param {Cam} cam @param {number[]} px [u, v] */
 export function pixelDir(cam, [u, v]) {
   const [rw, rh] = cam.resolution, f = lensPx(rh, cam.fov_v_deg);
   return cam.dir.map((d, i) => d + cam.right[i] * ((u - rw / 2) / f) - cam.up[i] * ((v - rh / 2) / f));
@@ -21,6 +27,7 @@ export function pixelDir(cam, [u, v]) {
 
 // the NDC [x, y] (-1..1, y up) at which a world point lands on the view: three's lookAt basis (z = -dir, x = up × z, y = z × x)
 // and its perspective (x scaled by 1/aspect, both by 1/tan(fov/2), divided by the depth -z)
+/** @param {number[]} point @param {Cam} cam */
 export function ndcOf(point, cam) {
   const [rw, rh] = cam.resolution, z = unit(cam.dir.map((d) => -d)), x = unit(cross(cam.up, z)), y = cross(z, x);
   const p = point.map((c, i) => c - cam.position[i]);
@@ -30,6 +37,7 @@ export function ndcOf(point, cam) {
 
 // how many draws to hold back a moving model's next shot: the shots are at least `shotMs` apart; a shot held back with the
 // shadow map pending waits one draw (the draw that redraws the shadow map is not shared with a shot); 0 shoots now
+/** @param {number} sinceMs @param {number} shotMs @param {boolean} shadowPending */
 export function holdDraws(sinceMs, shotMs, shadowPending) {
   return sinceMs < shotMs ? shotMs - sinceMs : shadowPending && sinceMs < 2 * shotMs ? 1 : 0;
 }

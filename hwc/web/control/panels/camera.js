@@ -8,15 +8,18 @@ import { el } from '../ui.js';
 
 // model: the camera's name; size: [w, h] of its frames. kind: hello.kind (sim | emu | real); hello(kind): a line moved to another machine (hubswitch.js) shows that machine's picture. Each
 // picture is made once, on the first machine of its kind (a model view adds a render pass; the stream a slot only while shown)
+/** @param {ReturnType<typeof import('../win/desk.js').makeDesk>} desk @param {Parameters<typeof eyeView>[0]} app @param {string} kind
+ *  @param {{ model: string, size: [number, number] }} camera */
 export function cameraPanel(desk, app, kind, { model, size }) {
-  const made = new Map(); // real? -> {view, node}
-  const pictureOf = (k) => {
+  /** @typedef {{ show: (on: boolean) => void, overlay?: (est: import('./livecam.js').Estimate | null | undefined) => void }} View */
+  const made = /** @type {Map<boolean, { view: View, node: HTMLElement }>} */ (new Map()); // real? -> {view, node}
+  const pictureOf = (/** @type {string} */ k) => {
     const real = k === 'real';
     if (!made.has(real)) {
       const view = real ? liveCam({ size }) : eyeView(app);
-      made.set(real, { view, node: real ? view.node : view.canvas });
+      made.set(real, { view, node: real ? /** @type {ReturnType<typeof liveCam>} */ (view).node : /** @type {ReturnType<typeof eyeView>} */ (view).canvas });
     }
-    return made.get(real);
+    return /** @type {{ view: View, node: HTMLElement }} */ (made.get(real));
   };
   let cur = pictureOf(kind);
   // drawn (or the stream held) only while it can be seen: open, and on screen (a phone's sheet scrolled past it, another
@@ -26,7 +29,7 @@ export function cameraPanel(desk, app, kind, { model, size }) {
   const draw = () => cur.view.show(open && seen && !document.hidden); // a hidden browser tab holds no stream slot
   desk.add({ id: 'camera', kind: 'panel', title: 'Camera', sizes: ['s', 'm', 'l'], widths: { s: 220, m: 300, l: 440 },
     end: [el('span', { class: 'muted', 'data-min': 'm' }, `${model} `)],
-    body: [cur.node], sized: (s) => {
+    body: [cur.node], sized: (/** @type {string} */ s) => {
       open = s !== 'c';
       draw();
     } }).root.classList.add('cam');
@@ -37,7 +40,7 @@ export function cameraPanel(desk, app, kind, { model, size }) {
   watch.observe(cur.node);
   document.addEventListener('visibilitychange', draw);
   return {
-    hello(k) {
+    hello(/** @type {string} */ k) {
       const next = pictureOf(k);
       if (next === cur)
         return;
@@ -48,7 +51,7 @@ export function cameraPanel(desk, app, kind, { model, size }) {
       seen = false; // until the observer says the new picture is on screen
       watch.observe(cur.node);
     },
-    overlay(est) {
+    overlay(/** @type {import('./livecam.js').Estimate | null | undefined} */ est) {
       cur.view.overlay?.(est);
     },
   };

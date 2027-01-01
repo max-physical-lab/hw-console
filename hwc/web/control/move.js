@@ -17,9 +17,11 @@ import { busy, busyAnnounce, button, el, lockNode, tag } from './ui.js';
 import { inlineNote, progress } from './notice/index.js';
 import { endWord, inflight } from './proto/inflight.js';
 
+/** @typedef {{ job?: number | string, status: string, outcome?: string, stopped?: unknown, target: number[], evidence: { why?: string | null, pose?: number[] | null }[] }} JobRecord */
 /** Why the record says the machine is not at its target. */
+/** @param {JobRecord} r */
 function shortWords({ stopped, target, evidence }) {
-  const { why, pose } = evidence.at(-1);
+  const { why, pose } = /** @type {JobRecord['evidence'][number]} */ (evidence.at(-1));
   if (why)
     return why;
   if (stopped)
@@ -30,19 +32,19 @@ function shortWords({ stopped, target, evidence }) {
 }
 
 /** The distance to the target per run of axes in one unit: "3.0 mm, 1.5° ". */
-function offBy(pose, target) {
-  const groups = [];
+function offBy(/** @type {number[]} */ pose, /** @type {number[]} */ target) {
+  const groups = /** @type {{ unit: string, d: number[] }[]} */ ([]);
   AXIS_UNITS.forEach((unit, i) => {
     if (groups.at(-1)?.unit !== unit)
       groups.push({ unit, d: [] });
-    groups.at(-1).d.push(pose[i] - target[i]);
+    (/** @type {{ d: number[] }} */ (groups.at(-1))).d.push(pose[i] - target[i]);
   });
   return groups.map(({ unit, d }) => `${num(Math.hypot(...d), 1)}${unit === '°' ? '' : ' '}${unit}`).join(', ');
 }
 
 const NOT_KNOWN = 'Last move: not known how it ended';
 
-/** The words and the tone for this page's Go's record. */
+/** The words and the tone for this page's Go's record. @param {JobRecord} r @returns {[string, '' | 'ok' | 'warn' | 'bad']} */
 function recordWords(r) {
   if (r.status === 'ended')
     return r.outcome === 'done' ? ['Last move arrived', 'ok'] : [`Last move did not arrive: ${shortWords(r)}`, 'bad'];
@@ -54,15 +56,18 @@ function recordWords(r) {
 // running() -> the host is connected; go(target, speed) sends the move; decided() -> the sliders' latest pose is decided
 // (pose.js), and decision() is called by the caller each time one is; look(job) asks for the job's record (record() takes it), tell(text, tone)
 // is the window's status line.
+/** @param {{ running: () => unknown, go: (target: number[], speed: number) => void, getTarget: () => number[], decided?: () => boolean, reason: (why: string | null) => void,
+ *   look?: (job: any) => void, tell?: (text: string, tone: '' | 'ok' | 'warn' | 'bad') => void }} o */
 export function movePanel({ running, go: send, getTarget, decided = () => true, reason, look = (_job) => {}, tell = (_text, _tone) => {} }) {
   if (typeof reason !== 'function')
     throw new TypeError('movePanel: reason is the window reason-slot lane (notice/index.js reasonSlot().lane(rank, { visible }))');
   let awaiting = false; // Go was pressed before the sliders' latest pose was decided: it goes once it is
+  /** @type {number | string | null | undefined} */
   let mine; // this page's Go whose end is not said yet: its job id; null: cut off before the host answered it; undefined: none
-  let line = null; // what progress() last showed: 'moving' | 'planning' (cleared when the move it showed ends)
+  let line = /** @type {'moving' | 'planning' | null} */ (null); // what progress() last showed: 'moving' | 'planning' (cleared when the move it showed ends)
   const status = inlineNote(1), info = inlineNote(1), job = progress(); // how Go ended (or why not), its plan, its progress (visual: its words change per frame)
-  const planning = (c) => job.show({ value: c?.percent ?? null, max: 100, text: c?.percent == null ? 'Planning' : `Planning ${c.percent} %` });
-  const moving = (m) => job.show({ value: m.progress, max: 1, text: `Moving ${num(100 * m.progress, 0)} %` });
+  const planning = (/** @type {{ percent?: number | null } | null} */ c) => job.show({ value: c?.percent ?? null, max: 100, text: c?.percent == null ? 'Planning' : `Planning ${c.percent} %` });
+  const moving = (/** @type {{ progress: number }} */ m) => job.show({ value: m.progress, max: 1, text: `Moving ${num(100 * m.progress, 0)} %` });
   // the speed: the kit's slider on the 5 % grid (its grid is the range's step, so a drag and the keys land where the native range did)
   const speed = slider({ label: { text: 'speed', hidden: true }, min: 5, max: 100, step: 5, value: 60, readout: 'output',
     format: (v) => `${v} %`, onInput: null });
@@ -81,13 +86,13 @@ export function movePanel({ running, go: send, getTarget, decided = () => true, 
     goBusy = false;
     busyAnnounce(goBtn, null, 'Go', outcome);
   };
-  let blocked = null; // why Go waits (paused, power off, no link: gate()), null: it does not
+  let blocked = /** @type {string | null} */ (null); // why Go waits (paused, power off, no link: gate()), null: it does not
   const ask = () => {
     if (!inflight.asking('job'))
       look(mine);
   };
   // a refused ask (the journal does not hold the job) is the answer: not asked again
-  inflight.on((key, e) => {
+  inflight.on((/** @type {string} */ key, /** @type {{ state?: string } | null | undefined} */ e) => {
     if (key === 'job' && e?.state === 'refused' && mine) {
       tell(NOT_KNOWN, 'bad');
       mine = undefined;
@@ -125,14 +130,14 @@ export function movePanel({ running, go: send, getTarget, decided = () => true, 
     tail,
     notes: [job.root, status.root, info.root], // the order the tests read it by (job, status, info)
     // Move mode shown or not (main.js setMode): the job's row shows only while a job runs (progressRow), so it is not shown here
-    show: (on) => {
+    show: (/** @type {boolean} */ on) => {
       for (const n of [...tail, status.root, info.root])
       n.hidden = !on;
       if (!on)
       job.show(null);
     },
     // why Go waits (null: it does not): disabled with the reason as its title, and said on the line
-    gate: (why) => {
+    gate: (/** @type {string | null} */ why) => {
       blocked = why;
       lockNode(goBtn, why || null); // locked: its title is the reason; unlocked: goTitle again
       reason(why || null); // the window's reason slot (the Target window's one line)
@@ -150,7 +155,7 @@ export function movePanel({ running, go: send, getTarget, decided = () => true, 
       go();
     },
     // this page's Go answered (main.js hands it on in the frames' order: after the frames sent before it)
-    planned: (p) => {
+    planned: (/** @type {{ job?: number | string, binding?: unknown, T: number }} */ p) => {
       mine = p.job;
       inflight.reply('move');
       if (mine === undefined)
@@ -161,7 +166,7 @@ export function movePanel({ running, go: send, getTarget, decided = () => true, 
     },
     // every frame: m, the move's progress (any page's); certifying, a move being certified and planned (its stage, percent). This page's
     // Go not answered yet is shown planning (its time) between them
-    progress: (m, certifying) => {
+    progress: (/** @type {{ progress: number } | null | undefined} */ m, /** @type {{ percent?: number | null } | null | undefined} */ certifying) => {
       if (certifying) {
         planning(certifying);
         line = 'planning';
@@ -183,7 +188,7 @@ export function movePanel({ running, go: send, getTarget, decided = () => true, 
           ask();
       }
     },
-    failed: (msg) => {
+    failed: (/** @type {string} */ msg) => {
       awaiting = false;
       line = null;
       if (mine === null)
@@ -219,7 +224,7 @@ export function movePanel({ running, go: send, getTarget, decided = () => true, 
         mine = undefined; // (cut off before the host answered: no id to ask for)
     },
     // the record of a job this page asked for: how its Go ended, or that it goes on (asked again once no move is shown)
-    record: (r) => {
+    record: (/** @type {JobRecord} */ r) => {
       if (r.job !== mine)
         return; // (an earlier Go's, answered late)
       if (r.status === 'running') {

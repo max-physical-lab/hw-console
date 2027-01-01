@@ -32,7 +32,7 @@ import { button, el, lockNode, put, retitle, slider } from './ui.js';
 import { inlineNote, stateWord } from './notice/index.js';
 
 const NO_REACH = 'Waiting for the machine';
-const dot = (k) => setVar(el('i', { class: 'dot' }), '--dot-ink', `var(--pose-${AXES[k][0]}-ink)`);
+const dot = (/** @type {number} */ k) => setVar(el('i', { class: 'dot' }), '--dot-ink', `var(--pose-${AXES[k][0]}-ink)`);
 
 // home: the host's rest pose (hello.home), where the target starts; extent: [lo, hi] (hello.space),
 // the tracks' ends (absolute; shown from home, rounded inward to 0.01);
@@ -43,6 +43,13 @@ const dot = (k) => setVar(el('i', { class: 'dot' }), '--dot-ink', `var(--pose-${
 // onDecided() whenever the sliders' latest pose is decided (target.js: decided()); onSettle(pose) once a slider settles; onAsk(pose, box): the host's ranges are wanted there, within
 // box [lo, hi] (the tracks: no walk past them; answered by ranges(reply));
 // tail: nodes after Home on the last row (Move's speed and Go), after: under it (its lines).
+/** @typedef {{ pose: number[], lo: number[], hi: number[], refused?: string, why: { lo: unknown[], hi: unknown[] } }} Ranges the host's ranges reply */
+/**
+ * @param {{ home: number[], extent?: number[][] | null, host: import('./verdict.js').Place, show?: (v: { pose: number[], joints: any }) => void,
+ *   timing?: { now?: () => number, later?: (fn: () => void, ms: number) => unknown }, onPose?: (pose: number[], o: { adopted: boolean }) => void,
+ *   stream?: (pose: number[]) => boolean, onDecided?: () => void, onSettle?: (pose: number[]) => void, onAsk?: (pose: number[], box: number[][]) => void,
+ *   tail?: Node[], after?: Node[], reason: (why: string | null) => void }} o
+ */
 export function posePanel({ home: start, extent: reach0, host, show = (..._a) => {}, timing = {}, onPose = (..._a) => {},
   stream = () => false, onDecided = () => {},
   onSettle = (..._a) => {}, onAsk = (..._a) => {}, tail = [], after = [],
@@ -53,12 +60,12 @@ export function posePanel({ home: start, extent: reach0, host, show = (..._a) =>
   // the machine's reach per axis [lo, hi], absolute; until a usable reach comes (a first hello without one): a zero-width track at home
   let extent = usableReach(reach0) ? reach0.map((v) => [...v]) : [[...start], [...start]];
   let unset = !usableReach(reach0); // no usable reach yet: the zero-width track is rebuilt from each new home, and boot says so
-  const ends = (k) => [Math.ceil((extent[0][k] - home[k]) * 100) / 100, Math.floor((extent[1][k] - home[k]) * 100) / 100];
+  const ends = /** @returns {[number, number]} */ (/** @type {number} */ k) => [Math.ceil((extent[0][k] - home[k]) * 100) / 100, Math.floor((extent[1][k] - home[k]) * 100) / 100];
   const pose = [...home]; // the sliders' pose (absolute)
   let good = [...pose]; // the target (target.js decides it)
   let hosts = false; // the target is the host's (adopted: where it holds, maybe a rest Enable kept), not the user's
   let owed = { settle: false, ask: false }; // what waits for the latest pose's verdict (the target it settles on)
-  let walls = null; // the last ranges reply taken: {pose (the target asked), lo, hi} (wall.js)
+  let walls = /** @type {{ pose: number[], lo: number[], hi: number[] } | null} */ (null); // the last ranges reply taken: {pose (the target asked), lo, hi} (wall.js)
   const reachNote = inlineNote(1);
   if (unset)
     reachNote.set(NO_REACH, 'bad');
@@ -70,7 +77,7 @@ export function posePanel({ home: start, extent: reach0, host, show = (..._a) =>
     return v;
   });
   const target = makeTarget({ start: pose, place: host, onShow: show, onStream: stream, ...timing,
-    onTarget: (g, { adopted, back }) => {
+    onTarget: (/** @type {number[]} */ g, /** @type {{ adopted: boolean, back: boolean }} */ { adopted, back }) => {
       good = g;
       hosts = adopted; // whose the target is (a revert: whose the pose it went back to was)
       onPose([...good], { adopted });
@@ -78,7 +85,7 @@ export function posePanel({ home: start, extent: reach0, host, show = (..._a) =>
       if (back)
         owe('settle');
     },
-    onNote: (text) => reachNote.set(text, text ? 'bad' : undefined), onDecided: () => {
+    onNote: (/** @type {string} */ text) => reachNote.set(text, text ? 'bad' : undefined), onDecided: () => {
       pay();
       onDecided();
     } });
@@ -90,6 +97,7 @@ export function posePanel({ home: start, extent: reach0, host, show = (..._a) =>
     return target.input(p, { sure: !adopted && inWall(walls, p), adopted, sent });
   }
   // onSettle and the walls (ask) at the target once it is decided: now, or when the latest pose's answer comes
+  /** @param {'settle' | 'ask'} what */
   function owe(what) {
     owed[what] = true;
     if (target.decided())
@@ -109,10 +117,10 @@ export function posePanel({ home: start, extent: reach0, host, show = (..._a) =>
     put(mini, off ? `${off} ax${off > 1 ? 'es' : 'is'} off home` : 'home');
   }
 
-  let asked = null, askedHosts = false, adopting = 0; // the target the bands were last asked for (and whose); an adopted one's pending ask
+  let asked = /** @type {number[] | null} */ (null), askedHosts = false, adopting = /** @type {unknown} */ (0); // the target the bands were last asked for (and whose); an adopted one's pending ask
   // each slider's band, stale unless the other five axes are where it was computed (walls.pose)
-  const mark = () => sliders.forEach((s, j) => s.stale(!walls || pose.some((x, i) => i !== j && Math.abs(x - walls.pose[i]) > 1e-9)));
-  const track = (i) => AXES.map((a, k) => home[k] + ends(k)[i]);
+  const mark = () => sliders.forEach((s, j) => s.stale(!walls || pose.some((x, i) => i !== j && Math.abs(x - (/** @type {{ pose: number[] }} */ (walls)).pose[i]) > 1e-9)));
+  const track = (/** @type {number} */ i) => AXES.map((a, k) => home[k] + ends(k)[i]);
   const ask = () => {
     policy.clear(adopting);
     asked = [...good];
@@ -127,18 +135,19 @@ export function posePanel({ home: start, extent: reach0, host, show = (..._a) =>
         mark();
       },
       onChange: () => owe('settle') });
-    s.root.querySelector('label').prepend(dot(k));
+    (/** @type {HTMLLabelElement} */ (s.root.querySelector('label'))).prepend(dot(k));
     return s;
   });
 
   // the sliders show the target from home to 0.01 (an adopted pose carries float noise); pose keeps it exact
-  const place = (p) => {
+  const place = (/** @type {number[]} */ p) => {
     p.forEach((x, k) => {
     pose[k] = x;
     sliders[k].set(Math.round((x - home[k]) * 100) / 100 || 0);
   });
     mark();
   };
+  /** @param {number[]} p */
   function set(p) {
     place(p);
     const r = apply();
@@ -148,7 +157,7 @@ export function posePanel({ home: start, extent: reach0, host, show = (..._a) =>
   // a target dragged in the view (drag.js): the target as the pointer moves, no walls asked until set(); sent: the
   // drag streamed it itself (the host has it; the page leads again from the user's next input) — false while
   // paused: the page leads, so a resume tells it (retell)
-  const follow = (p, sent = true) => {
+  const follow = (/** @type {number[]} */ p, sent = true) => {
     place(p);
     return apply(false, sent);
   };
@@ -161,6 +170,7 @@ export function posePanel({ home: start, extent: reach0, host, show = (..._a) =>
     ask();
   }
   // the host's target (sync.js adopter): shown, drawn, not the user's to send
+  /** @param {number[]} p */
   function adopt(p) {
     if (p.every((x, k) => Math.abs(x - pose[k]) < 1e-9))
       return;
@@ -173,6 +183,7 @@ export function posePanel({ home: start, extent: reach0, host, show = (..._a) =>
   readout();
 
   // the host's ranges reply: the bands, if it is for the target asked last (an older one is dropped)
+  /** @param {Ranges} r */
   function ranges(r) {
     if (!asked || !current(r, asked))
       return;
@@ -184,9 +195,9 @@ export function posePanel({ home: start, extent: reach0, host, show = (..._a) =>
         reachNote.set(OUT_OF_REACH, 'bad');
       return;
     }
-    const end = (x, why, k, past) => (why[k] ? x[k] - home[k] : past); // from home, as the slider; no stop: no wall
+    const end = (/** @type {number[]} */ x, /** @type {unknown[]} */ why, /** @type {number} */ k, /** @type {number} */ past) => (why[k] ? x[k] - home[k] : past); // from home, as the slider; no stop: no wall
     sliders.forEach((s, k) => s.band({ lo: end(r.lo, r.why.lo, k, -Infinity), hi: end(r.hi, r.why.hi, k, Infinity) },
-      SOFT[AXES[k][1]]));
+      SOFT[/** @type {keyof typeof SOFT} */ (AXES[k][1])]));
     mark(); // a slider moved since it was asked: the others' bands are already old
   }
 
@@ -196,18 +207,19 @@ export function posePanel({ home: start, extent: reach0, host, show = (..._a) =>
     el('div', { class: 'axes', 'data-min': 'm', 'data-verb': 'stream', 'data-widget': 'target.sliders' }, ...sliders.map((s) => s.root)), reachNote.root,
     el('div', { class: 'cells lastrow' }, rest, ...tail), ...after);
   // the sliders and Rest are locked while a command would be refused (main.js: why); unlocked: null
-  const lock = (why) => {
+  const lock = (/** @type {string | null | undefined} */ why) => {
     for (const s of sliders)
       s.lock(why || null);
     lockNode(rest, why || null);
     reason(why || null); // the window's reason line says the top-most lock's words (notice/index.js reasonSlot)
   };
-  return { root, end: [mini, hint], set, follow, adopt, lock, failed: (msg) => reachNote.set(msg, 'bad'), ask, ranges, redraw, idle: () => target.idle(), pose: () => [...good], decided: () => target.decided(), hint: (text) => stateWord(hint, text),
-    streaming: (on) => {
+  return { root, end: [mini, hint], set, follow, adopt, lock, failed: (/** @type {string} */ msg) => reachNote.set(msg, 'bad'), ask, ranges, redraw, idle: () => target.idle(), pose: () => [...good], decided: () => target.decided(), hint: (/** @type {string} */ text) => stateWord(hint, text),
+    streaming: (/** @type {boolean} */ on) => {
       target.streaming(on);
       retitle(rest, on ? 'Go home' : 'Set the target to home');
     },
     retell: () => target.retell(), leads: () => target.leads(),
+    /** @param {number[]} h @param {number[][] | null | undefined} reach */
     home(h, reach) { // the same target, read from the new home (and the machine's reach; none: the last one)
       walls = null; // every (re)connect: the session, or its motion space, may be new: sure again once its walls come
       target.forget(); // and its answers (asked anew when main.js sets the mode again: redraw)

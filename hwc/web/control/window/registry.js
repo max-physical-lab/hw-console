@@ -15,13 +15,19 @@
 //   recorded true: it shows the frames a recording plays (the bus's view steps), so it stays while one does; every other window is the machine's now, and
 //            steps aside (look/playback.css)
 //   narrow   the narrow view's overrides (win/strip.js): min (its smallest size there), shrink (its rank there); absent: not listed there
+/** @typedef {{ column?: string, size?: string, min?: string, shrink?: number, strip?: number, safety?: boolean, squeeze?: number,
+ *  narrow?: { min?: string, shrink?: number } }} Layout */
+/** @typedef {{ owns?: readonly string[], layout?: Layout, library?: { group: string, rank: number, default?: boolean }, recorded?: boolean }} Entry */
+/** @typedef {Record<string, Entry>} Windows */
+/** @typedef {ReturnType<typeof makeRegistry>} Registry */
 const GROUP_ORDER = Object.freeze(['Control', 'Monitor']);
 
 /** the component menu's groups of a windows table, in their order: each a list of the ids its windows (library: { group, rank }) hold, by rank */
+/** @param {Windows} windows @returns {Record<string, string[]>} */
 export function groupsOf(windows) {
   if (!windows || typeof windows !== 'object')
     throw new TypeError('registry: groupsOf(windows) needs the machine\'s windows table; fix: makeRegistry(windows).groupsOf()');
-  const out = Object.fromEntries(GROUP_ORDER.map((g) => [g, []]));
+  const out = /** @type {Record<string, { id: string, rank: number }[]>} */ (Object.fromEntries(GROUP_ORDER.map((g) => [g, []])));
   for (const id of Object.keys(windows)) {
     const lib = windows[id].library;
     if (!lib)
@@ -34,6 +40,7 @@ export function groupsOf(windows) {
 }
 
 /** the windows of a table a first visit's desk shows (library.default), in the table's order */
+/** @param {Windows} windows */
 export function defaultOf(windows) {
   if (!windows || typeof windows !== 'object')
     throw new TypeError('registry: defaultOf(windows) needs the machine\'s windows table; fix: makeRegistry(windows).defaultOf()');
@@ -41,16 +48,17 @@ export function defaultOf(windows) {
 }
 
 // frozen all the way down: an owns list or a layout is the registry's, never a window's to change
-const deepFreeze = (o) => {
+const deepFreeze = /** @type {<T extends object>(o: T) => T} */ ((o) => {
   for (const v of Object.values(o))
   if (v && typeof v === 'object')
   deepFreeze(v);
   return Object.freeze(o);
-};
+});
 
 /**
  * The registry of one machine's windows table (frozen; the table's own objects are frozen).
  * -> {WINDOWS, WINDOW_IDS, layoutOf(id), columnOf(column), stripIds(), shrinkIds(narrow), squeezeIds(), groupsOf(), defaultOf()}
+ * @param {Windows} windows
  */
 export function makeRegistry(windows) {
   if (!windows || typeof windows !== 'object' || Array.isArray(windows))
@@ -58,20 +66,20 @@ export function makeRegistry(windows) {
   const WINDOWS = deepFreeze(windows);
   const WINDOW_IDS = Object.freeze(Object.keys(WINDOWS));
   const desk = () => WINDOW_IDS.filter((id) => WINDOWS[id].layout);
-  const layoutOf = (id) => WINDOWS[id]?.layout;
-  const rank = (id, narrow) => (narrow ? WINDOWS[id].layout.narrow?.shrink : WINDOWS[id].layout.shrink);
+  const layoutOf = (/** @type {string} */ id) => WINDOWS[id]?.layout;
+  const rank = (/** @type {string} */ id, /** @type {boolean} */ narrow) => (narrow ? /** @type {Layout} */ (WINDOWS[id].layout).narrow?.shrink : /** @type {Layout} */ (WINDOWS[id].layout).shrink);
   return Object.freeze({
     WINDOWS, WINDOW_IDS,
     /** the desk window's layout (undefined: none, the window is not on the desk) */
     layoutOf,
     /** the ids in a column, in the table's order */
-    columnOf: (column) => desk().filter((id) => WINDOWS[id].layout.column === column),
+    columnOf: (/** @type {string} */ column) => desk().filter((id) => /** @type {Layout} */ (WINDOWS[id].layout).column === column),
     /** the instrument strip's ids, in their rank order (the narrow view) */
-    stripIds: () => desk().filter((id) => WINDOWS[id].layout.strip != null).sort((a, b) => WINDOWS[a].layout.strip - WINDOWS[b].layout.strip),
+    stripIds: () => desk().filter((id) => /** @type {Layout} */ (WINDOWS[id].layout).strip != null).sort((a, b) => /** @type {number} */ (/** @type {Layout} */ (WINDOWS[a].layout).strip) - /** @type {number} */ (/** @type {Layout} */ (WINDOWS[b].layout).strip)),
     /** the shrink list, in rank order: the desk's, or the narrow view's (narrow: a window is in it by its narrow rank) */
-    shrinkIds: (narrow = false) => desk().filter((id) => rank(id, narrow) != null).sort((a, b) => rank(a, narrow) - rank(b, narrow)),
+    shrinkIds: (narrow = false) => desk().filter((id) => rank(id, narrow) != null).sort((a, b) => /** @type {number} */ (rank(a, narrow)) - /** @type {number} */ (rank(b, narrow))),
     /** the windows with a squeeze (px) */
-    squeezeIds: () => desk().filter((id) => WINDOWS[id].layout.squeeze != null),
+    squeezeIds: () => desk().filter((id) => /** @type {Layout} */ (WINDOWS[id].layout).squeeze != null),
     groupsOf: () => groupsOf(WINDOWS),
     defaultOf: () => defaultOf(WINDOWS),
   });

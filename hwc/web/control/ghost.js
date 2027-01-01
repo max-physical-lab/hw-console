@@ -8,12 +8,18 @@ const OPACITY = 0.28;
 
 // v: the viewer; parts: {byId} of the model; bodies: [{ids, group?}], the parts of one rigid body each, `group` naming a
 // sub-group (`<name>-<group>`) that can be shown or hidden alone; tok: the color's token; order: the draw order.
+/** @typedef {ReturnType<typeof import('../shared/parts.js').organize>} Parts */
+/** @typedef {{ R: number[], t: number[] }} Placement R row-major 9 */
+/**
+ * @param {import('./ray.js').Viewer} v @param {Parts} parts @param {{ ids: any[], group?: string }[]} bodies
+ * @param {{ token?: string, name?: string, order?: number }} [o]
+ */
 export function ghostBodies(v, parts, bodies, { token: tok = '--stage-ghost', name = 'ghost', order = 2 } = {}) {
   const { THREE } = v;
   // the parts' geometry (CAD coordinates) merged: position, normal, index
-  const merged = (ids) => {
-    const g = mergeGeometries(ids.map((id) => {
-      const src = parts.byId.get(id).geometry, out = new THREE.BufferGeometry();
+  const merged = (/** @type {any[]} */ ids) => {
+    const g = mergeGeometries(ids.map((/** @type {any} */ id) => {
+      const src = (/** @type {import('three').Mesh} */ (parts.byId.get(id))).geometry, out = new THREE.BufferGeometry();
       if (!src.index || !src.attributes.normal)
         throw new Error(`ghost: part ${id} has no index or normals`);
       out.setAttribute('position', src.attributes.position);
@@ -26,9 +32,9 @@ export function ghostBodies(v, parts, bodies, { token: tok = '--stage-ghost', na
   };
   const material = new THREE.MeshStandardMaterial({ color: token(tok), roughness: 0.4, metalness: 0,
     transparent: true, opacity: OPACITY, depthWrite: false });
-  const root = new THREE.Group(), groups = {};
+  const root = new THREE.Group(), groups = /** @type {Record<string, import('three').Group>} */ ({});
   root.name = name;
-  const groupOf = (key) => {
+  const groupOf = (/** @type {string | undefined} */ key) => {
     if (!key)
       return root;
     if (!groups[key]) {
@@ -52,16 +58,16 @@ export function ghostBodies(v, parts, bodies, { token: tok = '--stage-ghost', na
   });
 
   /** body i at {R (row-major 9), t} */
-  const put = (i, { R, t }) => {
+  const put = (/** @type {number} */ i, /** @type {Placement} */ { R, t }) => {
     meshes[i].matrix.set(R[0], R[1], R[2], t[0], R[3], R[4], R[5], t[1], R[6], R[7], R[8], t[2], 0, 0, 0, 1);
     meshes[i].matrixWorldNeedsUpdate = true;
   };
   /** every body where a placement map (part id -> {R, t}) has its first part, then drawn */
-  const place = (at) => {
-    bodies.forEach(({ ids }, i) => put(i, at.get(ids[0])));
+  const place = (/** @type {Map<any, Placement>} */ at) => {
+    bodies.forEach(({ ids }, i) => put(i, /** @type {Placement} */ (at.get(ids[0]))));
     v.render();
   };
-  const visible = (on) => {
+  const visible = (/** @type {boolean} */ on) => {
     root.visible = on;
     v.render();
   };

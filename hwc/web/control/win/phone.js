@@ -22,6 +22,7 @@ export const PHONE = '(max-width: 640px), (max-height: 520px)'; // portrait, or 
 // desk: the desk's root (.desk); bar: the top bar's root; onCover(): the
 // part of the screen the view has changed (it refits); groups: which windows (win-<id>) each half of the sheet
 // holds, in the order shown (plan.js phoneGroups of the machine's plan); key: where the sheet's place is remembered.
+/** @param {{ desk: HTMLElement, bar: HTMLElement, onCover: () => void, groups: Record<string, string[]>, key?: string }} o */
 export function phoneShell({ desk, bar, onCover, groups: GROUPS, key: KEY = 'hwc.phone' }) {
   if (!GROUPS || typeof GROUPS !== 'object')
     throw new TypeError('phoneShell: groups is required (phoneGroups(plan) from plan.js); fix: phoneShell({ ..., groups: phoneGroups(PLAN) })');
@@ -38,12 +39,12 @@ export function phoneShell({ desk, bar, onCover, groups: GROUPS, key: KEY = 'hwc
   // a disclosure (aria-expanded): its look is the kit's; the bar's own open class is what the CSS keys on
   const more = toggle({ label: '⋯', state: 'expanded', shape: 'pill', title: 'more', attrs: { class: 'more', 'aria-label': 'more' },
     onChange: (on) => open(on) });
-  const open = (on) => {
+  const open = (/** @type {boolean} */ on) => {
     bar.classList.toggle('open', on);
     more.set(on);
   };
   document.addEventListener('pointerdown', (e) => {
-    if (!bar.contains(e.target) && !(/** @type {Element} */ (e.target)).closest?.('.showpop'))
+    if (!bar.contains(/** @type {Node} */ (e.target)) && !(/** @type {Element} */ (e.target)).closest?.('.showpop'))
     open(false);
   });
   onEscape(() => {
@@ -60,10 +61,10 @@ export function phoneShell({ desk, bar, onCover, groups: GROUPS, key: KEY = 'hwc
   // the tabs look (the kit's segbar); a re-press of the chosen half scrolls the sheet to its top (pick)
   const halves = seg({ options: Object.keys(GROUPS).map((k) => ({ id: k, label: k, refire: true })), value: tab, look: 'tabs',
     onChange: (name) => pick(name), label: 'Sheet' });
-  function pick(name) {
+  function pick(/** @type {string} */ name) {
     tab = name;
     halves.set(name);
-    for (const w of desk.querySelectorAll(':scope > .win')) {
+    for (const w of /** @type {NodeListOf<HTMLElement>} */ (desk.querySelectorAll(':scope > .win'))) {
       const i = GROUPS[name].indexOf(w.id.slice(4));
       w.classList.toggle('away', i < 0);
       setVar(w, '--win-order', i);
@@ -76,8 +77,8 @@ export function phoneShell({ desk, bar, onCover, groups: GROUPS, key: KEY = 'hwc
 
   // ---- the sheet's height: a detent, or where a drag of its head has it ----
   const ds = () => detents(window.innerHeight);
-  let h = ds()[at], drag = null;
-  const put = (x) => {
+  let h = ds()[at], drag = /** @type {{ y: number, from: number, dy: number, t: number, v: number, tap: boolean } | null} */ (null);
+  const put = (/** @type {number} */ x) => {
     h = x;
     setVar(desk, '--sheet', `${x}px`);
     onCover();
@@ -118,7 +119,7 @@ export function phoneShell({ desk, bar, onCover, groups: GROUPS, key: KEY = 'hwc
       head.remove();
       open(false);
       more.root.remove();
-      for (const w of desk.querySelectorAll(':scope > .win')) {
+      for (const w of /** @type {NodeListOf<HTMLElement>} */ (desk.querySelectorAll(':scope > .win'))) {
         w.classList.remove('away');
         setVar(w, '--win-order', '');
       }

@@ -23,6 +23,7 @@ const MAX_HEAD = 1024; // bytes: a part's header is ~70; none found within this 
 const MAX_PART = 4 * 1024 * 1024; // bytes: a camera's JPEG is tens of kB; a length beyond this is a broken stream, not a frame to wait for
 
 // the index of the first CRLFCRLF in bytes, or -1
+/** @param {Uint8Array} bytes */
 function headerEnd(bytes) {
   for (let i = 0; i + 3 < bytes.length; i++)
     if (CRLF2.every((c, k) => bytes[i + k] === c))
@@ -31,9 +32,10 @@ function headerEnd(bytes) {
 }
 
 // body (a ReadableStream of multipart parts) -> each part's payload (a Uint8Array); returns when the stream ends
+/** @param {ReadableStream<Uint8Array>} body */
 async function* parts(body) {
   const reader = body.getReader(), head = new TextDecoder();
-  let buf = new Uint8Array(0);
+  let buf = /** @type {Uint8Array} */ (new Uint8Array(0));
   for (;;) {
     for (;;) { // every whole part in the buffer
       const end = headerEnd(buf);
@@ -63,18 +65,21 @@ async function* parts(body) {
 // the words for a stream that did not run, from the hub's status (asked once per failure, never polled; the console gets the status as it is):
 // `refused` is the hub's answer to the request itself, otherwise a stream that began and then ended or stalled. The status is read whatever its HTTP status:
 // camd down/dead answer 503 with the diagnosis in the body (camproxy.py, camd_http.py), so a throwing read would lose it.
+/** @param {boolean} refused */
 async function why(refused) {
   try {
     const s = await getJsonAny(hubTarget.origin() + STATUS, { cache: 'no-store', signal: AbortSignal.timeout(policy.camera.stall) });
     log('camera', s?.camera ?? 'no status');
     return s?.camera === 'ok' && refused ? BUSY : OFFLINE;
   } catch (e) {
-    log('camera', e.message);
+    log('camera', /** @type {Error} */ (e).message);
     return OFFLINE;
   }
 }
 
 // size: [w, h] of the camera's frames. -> {node, show(on), overlay(est)}: the stream is open only while on. decode(jpeg Blob) -> a drawable with close(): the browser's createImageBitmap
+/** @typedef {{ px?: number[], cam_size?: number[], d_px?: number, pos?: number[] }} Estimate  the host's ball detection */
+/** @param {{ size: [number, number], decode?: (jpeg: Blob) => Promise<CanvasImageSource & { close?: () => void }> }} o */
 export function liveCam({ size, decode = (blob) => createImageBitmap(blob) }) {
   const canvas = el('canvas', { class: 'livecam' });
   [canvas.width, canvas.height] = size;
@@ -87,7 +92,7 @@ export function liveCam({ size, decode = (blob) => createImageBitmap(blob) }) {
   const clearOverlay = () => {
     ovCtx?.clearRect(0, 0, ov.width, ov.height);
   };
-  const drawOverlay = (est) => {
+  const drawOverlay = (/** @type {Estimate | null | undefined} */ est) => {
     if (!ovCtx)
       return;
     clearOverlay();
@@ -119,12 +124,12 @@ export function liveCam({ size, decode = (blob) => createImageBitmap(blob) }) {
     }
     ovCtx.restore();
   };
-  const say = (words) => {
+  const say = (/** @type {string} */ words) => {
     node.classList.add('off');
     clearOverlay();
     stateWord(note, words);
   };
-  let run = null, retry = null; // the stream being read (its AbortController), the timer of the next ask
+  let run = /** @type {AbortController | null} */ (null), retry = /** @type {ReturnType<typeof setTimeout> | null} */ (null); // the stream being read (its AbortController), the timer of the next ask
   const stop = () => {
     policy.clear(retry);
     retry = null;
@@ -135,7 +140,7 @@ export function liveCam({ size, decode = (blob) => createImageBitmap(blob) }) {
     const ctl = new AbortController();
     run = ctl;
     say('Connecting…');
-    let stall = null, refused = false;
+    let stall = /** @type {ReturnType<typeof setTimeout> | null} */ (null), refused = false;
     const watch = () => {
       policy.clear(stall);
       stall = policy.after(() => ctl.abort(), policy.camera.stall);
@@ -152,7 +157,7 @@ export function liveCam({ size, decode = (blob) => createImageBitmap(blob) }) {
         try {
           if (run !== ctl)
             return; // shut (or shut and opened again) while the frame was decoded
-          ctx.drawImage(pic, 0, 0, canvas.width, canvas.height);
+          /** @type {CanvasRenderingContext2D} */ (ctx).drawImage(pic, 0, 0, canvas.width, canvas.height);
         } finally {
           pic.close?.();
         }
@@ -183,7 +188,7 @@ export function liveCam({ size, decode = (blob) => createImageBitmap(blob) }) {
   return {
     node,
     overlay: drawOverlay,
-    show(on) {
+    show(/** @type {boolean} */ on) {
       if (on === (run !== null))
         return;
       stop();

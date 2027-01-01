@@ -29,6 +29,9 @@ const NO_RECOVERY = {
 };
 
 export { ARM_MS };
+/** @typedef {{ state: string, drives: string[], fault?: unknown, motor?: string }} Power frame.host.power */
+/** @typedef {{ host: { power?: Power | null, recalibrate?: { result?: { ok?: boolean } } }, power_can?: Record<string, string | null> | null }} Frame */
+/** @typedef {{ status: { text: string, tone: string }, progress: { f: number, label: string } | null, dist: number | null, deg: number | null }} Seen */
 const NOT_NOW = 'Not possible now';
 const NO_FRAME = 'Waiting for the machine';
 const CONFIRM = 'Sure?';
@@ -39,7 +42,7 @@ const DRIVE = Object.freeze({ on: 'on', off: 'off', tripped: 'safety stop', clea
 const SAID = Object.freeze(['no_report', 'state_not_allowed', 'link_down', 'host_dead', 'tripped']);
 const PASSING = Object.freeze([BOOTING, ENABLING, CLEARING]); // the state's word is the whole story: it ends by itself
 
-const driveWord = (drive, i, lost) => (lost.includes(i) ? 'position lost' : DRIVE[drive] ?? 'not responding');
+const driveWord = (/** @type {string} */ drive, /** @type {number} */ i, /** @type {number[]} */ lost) => (lost.includes(i) ? 'position lost' : DRIVE[/** @type {keyof typeof DRIVE} */ (drive)] ?? 'not responding');
 
 /** `actuators`: their names in the host's order (`drives`); `offTarget(seen)`: the line saying how far the machine is from its target, ''
  *  when it is there (seen: what update() got).
@@ -48,7 +51,7 @@ const driveWord = (drive, i, lost) => (lost.includes(i) ? 'position lost' : DRIV
  *  actuators?: string[], offTarget?: (seen: any) => string }} [o] */
 export function powerCard(desk, send, { clock = () => performance.now(), later = policy.after, gate = openGate(), recovery = NO_RECOVERY,
   checking = 'Checking…', titles = {}, actuators = [], offTarget = () => '' } = {}) {
-  const name = (i) => actuators[i] ?? String(i);
+  const name = (/** @type {number} */ i) => actuators[i] ?? String(i);
   const { calibrateButton, calibrating, dismissButton, failureOf, offered, restartButton, slidOf, stepOf, trouble, lost } = recovery;
   const word = el('span', { class: 'pword', 'data-c': 'also' }, '–');
   const dots = el('span', { class: 'actdots', 'data-only': 's', 'data-c': 'also' });
@@ -62,7 +65,7 @@ export function powerCard(desk, send, { clock = () => performance.now(), later =
   const said = notice({ level: 'assertive', className: 'note bad' });
   let stuck = false;
 
-  const say = (text, { sticky = false, tone = 'bad' } = {}) => {
+  const say = (/** @type {string} */ text, { sticky = false, tone = 'bad' } = {}) => {
     stuck = sticky && text !== '';
     said.root.className = `note ${tone}`;
     if (text === '')
@@ -72,7 +75,7 @@ export function powerCard(desk, send, { clock = () => performance.now(), later =
         stuck = false;
       } });
   };
-  const showCues = (texts) => {
+  const showCues = (/** @type {string[]} */ texts) => {
     if (texts.length)
       stopCue.show(texts.join(' · '), { sticky: true });
     else
@@ -81,14 +84,14 @@ export function powerCard(desk, send, { clock = () => performance.now(), later =
   stopCues.on(showCues);
   showCues(stopCues.list());
 
-  const refuse = (r) => say(r.message);
-  const act = (action, extra = {}) => {
+  const refuse = (/** @type {{ message: string }} */ r) => say(r.message);
+  const act = (/** @type {string} */ action, extra = {}) => {
     say('');
     cmd.run(send, 'power', action, extra, refuse);
   };
   const arm = arming(clock);
-  const live = (what) => arm.live(what);
-  const twice = (what, go) => {
+  const live = (/** @type {string} */ what) => arm.live(what);
+  const twice = (/** @type {string} */ what, /** @type {() => void} */ go) => {
     const done = arm.press(what);
     if (done)
       go();
@@ -96,7 +99,7 @@ export function powerCard(desk, send, { clock = () => performance.now(), later =
     if (!done)
       later(paint, policy.notice.arm);
   };
-  const busyOr = (node, key, busyText, label, name) => {
+  const busyOr = (/** @type {HTMLElement} */ node, /** @type {string} */ key, /** @type {string} */ busyText, /** @type {string} */ label, /** @type {string} */ name) => {
     if (inflight.asking(key))
       busyAnnounce(node, busyText, name);
     else {
@@ -127,15 +130,15 @@ export function powerCard(desk, send, { clock = () => performance.now(), later =
       lockLine.root, stopCue.root, said.root] });
   w.root.classList.add('machine');
 
-  let last = '', why = null, held = null, p0 = null, can = null, switches = false;
-  let seen = { status: { text: '–', tone: '' }, progress: null, dist: null, deg: null };
+  let last = '', why = /** @type {string | null} */ (null), held = /** @type {string | null} */ (null), p0 = /** @type {Power | null} */ (null), can = /** @type {Record<string, string | null> | null} */ (null), switches = false;
+  let seen = /** @type {Seen} */ ({ status: { text: '–', tone: '' }, progress: null, dist: null, deg: null });
   let movedAt = -Infinity; // the last frame that refused a release because an actuator moved
-  let step = null, wasRunning = false, fix = false, warned = false; // warned: the × is the next press, not Enable
+  let step = /** @type {string | null} */ (null), wasRunning = false, fix = false, warned = false; // warned: the × is the next press, not Enable
   let alarmText = '';
 
-  const no = (action) => (can ? can[action] : 'no_report'); // null: may
+  const no = (/** @type {string} */ action) => (can ? can[action] : 'no_report'); // null: may
   const noRelease = () => no('release') ?? (clock() - movedAt < policy.release.rest ? 'moving' : null);
-  const sayNo = (code) => (code == null ? null : code === 'no_report' ? NO_FRAME : words.power[code] ?? NOT_NOW);
+  const sayNo = (/** @type {string | null} */ code) => (code == null ? null : code === 'no_report' ? NO_FRAME : words.power[code] ?? NOT_NOW);
 
   function paintLine() {
     const p = seen.progress;
@@ -145,14 +148,14 @@ export function powerCard(desk, send, { clock = () => performance.now(), later =
       bar.show(p ? { value: Math.min(1, Math.max(0, p.f)), text: p.label } : null);
     put(off, step || p ? '' : offTarget(seen));
   }
-  function show(s) {
+  function show(/** @type {Seen} */ s) {
     seen = s;
     stateWord(word, s.status.text);
     word.className = `pword ${s.status.tone}`;
     paintLine();
   }
-  function showDrives(drives, lost) {
-    const cls = (d, i) => (lost.includes(i) ? `${d} lost` : d);
+  function showDrives(/** @type {string[]} */ drives, /** @type {number[]} */ lost) {
+    const cls = (/** @type {string} */ d, /** @type {number} */ i) => (lost.includes(i) ? `${d} lost` : d);
     setVar(cells, '--acts', drives.length);
     cells.replaceChildren(...drives.map((d, i) => el('span', { class: `actcell ${cls(d, i)}`, title: driveWord(d, i, lost) }, name(i))));
     dots.replaceChildren(...drives.map((d, i) => el('i', { class: cls(d, i), title: `${name(i)} ${driveWord(d, i, lost)}` })));
@@ -165,7 +168,7 @@ export function powerCard(desk, send, { clock = () => performance.now(), later =
     const code = no('enable');
     if (!held && !fix && !why && p0?.state === ENABLING)
       return checking;
-    if (held || fix || why || code === null || SAID.includes(code) || PASSING.includes(p0?.state))
+    if (held || fix || why || code === null || SAID.includes(code) || PASSING.includes(/** @type {string} */ (p0?.state)))
       return held;
     const text = sayNo(code);
     return text === alarmText ? null : text;
@@ -188,12 +191,12 @@ export function powerCard(desk, send, { clock = () => performance.now(), later =
     motor.paint(p0, switches, held);
   }
   // a standing line: written only when its words change, so it is announced once
-  const stand = (line_, text) => {
+  const stand = (/** @type {ReturnType<typeof notice>} */ line_, /** @type {string} */ text) => {
     if (line_.root.textContent !== text)
       line_.show(text, { sticky: true });
   };
   // what is wrong and how the calibration goes, from the live frame
-  function showTrouble(f) {
+  function showTrouble(/** @type {Frame} */ f) {
     const running = calibrating(f), wrong = running ? null : trouble(f), failed = running ? null : failureOf(f);
     step = stepOf(f);
     fix = wrong !== null && wrong.fix;
@@ -208,7 +211,7 @@ export function powerCard(desk, send, { clock = () => performance.now(), later =
     calibrate.show({ running, failed: fix && failed !== null, primary: fix, here: offered(f) });
     restart.show(fix && !offered(f));
   }
-  function sayEnd(f, failed) {
+  function sayEnd(/** @type {Frame} */ f, /** @type {string | null | undefined} */ failed) {
     if (failed)
       say(failed);
     else if (f.host.recalibrate?.result?.ok)
@@ -226,7 +229,7 @@ export function powerCard(desk, send, { clock = () => performance.now(), later =
   return {
     root: w.root,
     /** w_: what holds Enable and Clear; held_: what holds Release and the motor switch (a calibration does not: they end it) */
-    gate(w_, held_ = null) {
+    gate(/** @type {string | null | undefined} */ w_, /** @type {string | null} */ held_ = null) {
       why = w_ ?? null;
       held = held_;
       paint();
@@ -253,7 +256,7 @@ export function powerCard(desk, send, { clock = () => performance.now(), later =
       paint();
     },
     /** a live frame: the drives, what may run, the trouble */
-    frame(f) {
+    frame(/** @type {Frame} */ f) {
       const p = f.host.power ?? null;
       p0 = p;
       can = f.power_can ?? null;
@@ -273,9 +276,9 @@ export function powerCard(desk, send, { clock = () => performance.now(), later =
     reset(text = '–') {
       show({ status: { text, tone: '' }, progress: null, dist: null, deg: null });
     },
-    alert: (text, sticky = false) => say(text, { sticky }),
+    alert: (/** @type {string} */ text, sticky = false) => say(text, { sticky }),
     sticky: () => stuck,
-    status: { set: (t) => say(t ?? ''), clear: () => say('') },
-    failed: (msg) => say(msg),
+    status: { set: (/** @type {string | null | undefined} */ t) => say(t ?? ''), clear: () => say('') },
+    failed: (/** @type {string} */ msg) => say(msg),
   };
 }

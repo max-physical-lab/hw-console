@@ -16,7 +16,7 @@ import { describe, fail } from './errors.js';
 export const UNKNOWN = '–';
 const MINUS = '−';
 // a magnitude of 1e21 or more is unknown too: toFixed would write it with an exponent, which no readout width holds
-const unknown = (v) => v == null || !Number.isFinite(v) || Math.abs(v) >= 1e21;
+const unknown = (/** @type {number | null | undefined} */ v) => v == null || !Number.isFinite(v) || Math.abs(v) >= 1e21;
 
 // v.toFixed(d) with a sign only when the rounded value is not zero (the ASCII minus, as toFixed writes it)
 /** @param {number} v @param {number} d @returns {string} */

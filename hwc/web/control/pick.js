@@ -16,10 +16,15 @@ const PICKABLE = 0.5; // opacity below which a part is clicked through, unless i
 const GLOW = 0.35; // emissive intensity of the picked part
 
 // show(pattern, label): what Show displays (showparts.js); shown(): its pattern.
+/** @typedef {import('three').Mesh<any, import('three').MeshStandardMaterial>} PartMesh */
+/**
+ * @param {{ v: import('./ray.js').Viewer, parts: ReturnType<typeof import('../shared/parts.js').organize> }} app
+ * @param {ReturnType<typeof import('./pointer.js').makeRouter>} router @param {{ show: (pattern: string, label?: string) => void, shown: () => string }} o
+ */
 export function attachPick(app, router, { show, shown }) {
   const { v, parts } = app;
   const picker = pointRay(v); // batched parts are hit too (batch.js)
-  let picked = null; // {mesh, emissive, intensity}
+  let picked = /** @type {{ mesh: PartMesh, emissive: import('three').Color, intensity: number } | null | undefined} */ (null); // {mesh, emissive, intensity}
 
   const name = el('div', { class: 'name' }), meta = el('div', { class: 'muted' });
   const isolate = button('Isolate', () => toggle(), { variant: 'primary' });
@@ -27,6 +32,7 @@ export function attachPick(app, router, { show, shown }) {
     el('div', { class: 'buttons' }, isolate, button('Close', () => close())));
   document.body.append(card);
 
+  /** @param {PartMesh | null | undefined} mesh */
   function glow(mesh) {
     if (picked)
       Object.assign(picked.mesh.material, { emissiveIntensity: picked.intensity }).emissive.copy(picked.emissive);
@@ -43,16 +49,18 @@ export function attachPick(app, router, { show, shown }) {
     glow(null);
   }
 
-  const pickable = (m) => m.material.opacity >= Math.min(PICKABLE, m.userData.opacity ?? 1);
+  const pickable = (/** @type {PartMesh} */ m) => m.material.opacity >= Math.min(PICKABLE, m.userData.opacity ?? 1);
+  /** @param {number} x @param {number} y @returns {PartMesh | undefined} */
   function hitAt(x, y) {
-    return picker.aim(x, y).intersectObject(parts.root, true)
-      .find((h) => h.object.isMesh && visible(h.object) && pickable(h.object))?.object;
+    return /** @type {PartMesh | undefined} */ (picker.aim(x, y).intersectObject(parts.root, true)
+      .find((/** @type {any} */ h) => h.object.isMesh && visible(h.object) && pickable(h.object))?.object);
   }
 
+  /** @param {PartMesh} mesh @param {number} x @param {number} y */
   function open(mesh, x, y) {
-    const { name: full, id } = mesh.userData, entry = parts.parts.get(full).entry;
+    const { name: full, id } = mesh.userData, entry = (/** @type {NonNullable<ReturnType<typeof parts.parts.get>>} */ (parts.parts.get(full))).entry;
     name.textContent = full;
-    meta.textContent = `id ${id} · ${num(entry.volume / 1000, 2)} cm³`;
+    meta.textContent = `id ${id} · ${num(/** @type {number} */ (entry.volume) / 1000, 2)} cm³`;
     glow(mesh); // picked = this part: the button below is for it
     sync();
     card.hidden = false;
@@ -76,7 +84,7 @@ export function attachPick(app, router, { show, shown }) {
       isolate.textContent = shown() === picked.mesh.userData.name ? 'Show all' : 'Isolate';
   }
 
-  router.tap((e) => { // a press nobody owned that did not travel (pointer.js)
+  router.tap((/** @type {PointerEvent} */ e) => { // a press nobody owned that did not travel (pointer.js)
     const mesh = hitAt(e.clientX, e.clientY);
     if (mesh)
       open(mesh, e.clientX, e.clientY);

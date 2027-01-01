@@ -14,7 +14,7 @@ function watch() {
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => cache.clear());
 }
 
-export function token(name) {
+export function token(/** @type {string} */ name) {
   watch();
   if (!cache.has(name)) cache.set(name, getComputedStyle(document.documentElement).getPropertyValue(name).trim());
   return cache.get(name);

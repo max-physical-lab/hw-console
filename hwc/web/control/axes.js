@@ -20,4 +20,5 @@ export function setAxes(table, { actuator = 'joint', limb = 'joint' } = {}) {
 }
 
 // a reach the tracks can take: two ends, each one finite number per axis (a missing or null entry is not one)
-export const usableReach = (r) => Array.isArray(r) && r.length === 2 && r.every((v) => Array.isArray(v) && v.length === AXES.length && v.every(Number.isFinite));
+/** @param {unknown} r @returns {r is number[][]} */
+export const usableReach = (r) => Array.isArray(r) && r.length === 2 && r.every((/** @type {unknown} */ v) => Array.isArray(v) && v.length === AXES.length && v.every(Number.isFinite));

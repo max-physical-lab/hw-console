@@ -14,9 +14,11 @@ export const LO = -6; // log2: 1/64×
 const SETTLE = 0.12; // log2 units
 
 // the ceiling, log2: min(kMax, rtMax) (rtMax null: not measured yet, kMax)
+/** @param {number} kMax @param {number | null | undefined} rtMax */
 export const ceiling = (kMax, rtMax) => Math.log2(Math.min(kMax, rtMax ?? kMax));
 
 // a slider value v (log2) -> the value it takes: at most top (log2 kMax), a power of two when near one
+/** @param {number} v @param {number} top */
 export function settle(v, top) {
   const x = Math.min(top, v);
   const n = Math.round(x);
@@ -24,9 +26,11 @@ export function settle(v, top) {
 }
 
 // 0.016×, 0.25×, 1.0×, 12×
+/** @param {number} k */
 export function rateText(k) {
   return `${num(k, k >= 10 ? 0 : k >= 1 ? 1 : k >= 0.1 ? 2 : 3)}×`;
 }
 
 // where on the track the ceiling is, % (the track past it is hatched)
+/** @param {number} top @param {number} hi */
 export const cut = (top, hi) => (100 * (top - LO)) / (hi - LO);

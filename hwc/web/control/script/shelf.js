@@ -6,14 +6,15 @@ import { routineSub } from '../routinefacts.js';
 import { button, el } from '../ui.js';
 import { makeDetail } from './detail.js';
 
-/** @param {{send: Function, gate: any, load: (doc: any) => void, say: any}} o `load(doc)`: put a routine's recipe in the editor; `say`: this card's status line, under the detail */
+/** @typedef {import('../routinefacts.js').Routine} Routine */
+/** @param {{send: (msg: any, opts?: any) => unknown, gate: any, load: (doc: Routine) => void, say: any}} o `load(doc)`: put a routine's recipe in the editor; `say`: this card's status line, under the detail */
 export function makeShelf({ send, gate, load, say }) {
-  const held = { routines: [], name: null }; // the last catalogue, the routine chosen (by name)
+  const held = { routines: /** @type {Routine[]} */ ([]), name: /** @type {string | null} */ (null) }; // the last catalogue, the routine chosen (by name)
   const list = el('ul', { class: 'rlist' });
   const detail = makeDetail({ send, gate, load, say });
   const chosen = () => held.routines.find((r) => r.name === held.name) ?? null; // (a routine another page deleted is no longer chosen)
 
-  const row = (r) => el('li', { class: 'rrow', ...(r.name === held.name ? { 'aria-current': 'true' } : {}) },
+  const row = (/** @type {Routine} */ r) => el('li', { class: 'rrow', ...(r.name === held.name ? { 'aria-current': 'true' } : {}) },
     button(el('span', { class: 'rlabel' }, el('strong', {}, r.name), el('span', { class: 'muted' }, routineSub(r))),
     () => {
       held.name = r.name;
@@ -29,12 +30,12 @@ export function makeShelf({ send, gate, load, say }) {
 
   return {
     root: el('div', { class: 'shelf' }, list, detail.root, say.root),
-    /** a `runs` message: the catalogue (this page's list, or any page's delete, save or routine delete) @param {any} m */
+    /** a `runs` message: the catalogue (this page's list, or any page's delete, save or routine delete) @param {{ routines?: Routine[] }} m */
     runs(m) {
       held.routines = m.routines ?? [];
       draw();
     },
-    choose(name) {
+    choose(/** @type {string} */ name) {
       held.name = name;
       draw();
     },

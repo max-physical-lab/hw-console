@@ -11,16 +11,19 @@ import { el, toggle } from './ui.js';
 import { store } from '../ui/dom.js';
 
 // a node made of several children (an icon, a label): the kit's button takes one node as its label
-const fragment = (...nodes) => {
+const fragment = (/** @type {(Node | string | null)[]} */ ...nodes) => {
   const f = document.createDocumentFragment();
-  f.append(...nodes.filter((n) => n != null));
+  f.append(.../** @type {(Node | string)[]} */ (nodes.filter((n) => n != null)));
   return f;
 };
 
 // the menu's groups and a first visit's desk come from the machine's registry (window/registry.js makeRegistry):
 // registry.groupsOf() / registry.defaultOf() - the registry's order (it was the Control group's, then the rest):
 // the set is the same, and the set is all a visit reads
-/** @param {object} desk the desk (win/desk.js makeDesk); @param {{ registry?: any, key?: string }} opts the machine's registry (window/registry.js) and its storage key; @returns the same desk for panels, add() wrapped, and a `tabs` handle */
+/** @typedef {import('./win/addopts.js').AddOpts} AddOpts */
+/** @typedef {{ root: HTMLElement, body: HTMLElement, size: () => string, show: (on: boolean, why?: string | null) => void, open: () => void }} Handle */
+/** @typedef {{ inner: (on: boolean) => void, open: () => void, want: boolean, why: string | null, title: string, pinned: boolean }} Rec */
+/** @param {{ add: (opts: AddOpts) => Handle }} desk the desk (win/desk.js makeDesk); @param {{ registry?: any, key?: string }} opts the machine's registry (window/registry.js) and its storage key; @returns the same desk for panels, add() wrapped, and a `tabs` handle */
 export function library(desk, { registry, key: KEY = 'hwc.library' } = {}) {
   if (!registry || typeof registry.defaultOf !== 'function')
     throw new TypeError('library: a registry is required (makeRegistry(windows) from window/registry.js); fix: library(desk, { registry })');
@@ -28,14 +31,14 @@ export function library(desk, { registry, key: KEY = 'hwc.library' } = {}) {
     const v = store.get(KEY);
     return Array.isArray(v) ? v : null;
   };
-  const keep = (ids) => store.set(KEY, ids);
+  const keep = (/** @type {string[]} */ ids) => store.set(KEY, ids);
   const on = new Set(load() ?? registry.defaultOf()); // ids on the desk (a window the page never makes is ignored)
-  const wins = new Map(); // id -> {inner, want, title}
-  const offered = new Map(); // id -> false: this machine has no use for it (not in the menu); absent: offered
-  const listeners = [];
+  const wins = /** @type {Map<string, Rec>} */ (new Map()); // id -> {inner, want, title}
+  const offered = /** @type {Map<string, boolean>} */ (new Map()); // id -> false: this machine has no use for it (not in the menu); absent: offered
+  const listeners = /** @type {((id: string | null) => void)[]} */ ([]);
   const td = Object.create(desk);
-  td.add = (opts) => {
-    const rec = { inner: null, open: null, want: true, why: null, title: opts.title ?? opts.id, pinned: !!opts.pinned };
+  td.add = (/** @type {AddOpts} */ opts) => {
+    const rec = /** @type {Rec} */ ({ inner: /** @type {any} */ (null), open: /** @type {any} */ (null), want: true, why: null, title: opts.title ?? opts.id, pinned: !!opts.pinned });
     if (rec.pinned)
       on.add(opts.id); // pinned (Power: the page's one E-stop): always on the desk, no ×, not in the menu
     const w = desk.add({ ...opts, onClose: rec.pinned ? null : () => td.tabs.away(opts.id, true) });
@@ -43,7 +46,7 @@ export function library(desk, { registry, key: KEY = 'hwc.library' } = {}) {
     rec.open = w.open;
     wins.set(opts.id, rec);
     // why: what a window that does not show waits for (the menu says it), e.g. 'Streaming or Move mode'
-    w.show = (v, why = null) => {
+    w.show = (/** @type {boolean} */ v, /** @type {string | null} */ why = null) => {
       rec.want = v;
       rec.why = v ? null : why;
       rec.inner(v && on.has(opts.id));
@@ -55,7 +58,7 @@ export function library(desk, { registry, key: KEY = 'hwc.library' } = {}) {
   };
   td.tabs = {
     /** id off the desk (true) or onto it (false); its panel's own show(on) still decides. A pinned window is never taken off. */
-    away(id, off) {
+    away(/** @type {string} */ id, /** @type {boolean} */ off) {
       if (on.has(id) === !off || wins.get(id)?.pinned)
         return;
       if (off)
@@ -67,30 +70,30 @@ export function library(desk, { registry, key: KEY = 'hwc.library' } = {}) {
         r.inner(r.want && !off);
       listeners.forEach((fn) => fn(id));
     },
-    isAway: (id) => !on.has(id),
+    isAway: (/** @type {string} */ id) => !on.has(id),
     /** id's content in sight: on the desk, unfolded, over the others */
-    open(id) {
+    open(/** @type {string} */ id) {
       td.tabs.away(id, false);
       wins.get(id)?.open();
     },
     /** on the desk and its panel wants it: its refusals are seen where they land (refusals.js). A window the desk does not hold (the top
      *  bar, the console) is always shown */
-    isShown: (id) => {
+    isShown: (/** @type {string} */ id) => {
       const r = wins.get(id);
       return !r || (on.has(id) && r.want);
     },
     /** id -> {title, on (on the desk), want (its panel shows it), why (what it waits for)} | null (no such window on this page) */
-    item: (id) => {
+    item: (/** @type {string} */ id) => {
       const r = wins.get(id);
       return r && !r.pinned && offered.get(id) !== false ? { title: r.title, on: on.has(id), want: r.want, why: r.why } : null;
     },
     /** {id: bool}: which windows this machine can use (main.js, from hello) */
-    offer(o) {
+    offer(/** @type {Record<string, unknown>} */ o) {
       for (const [id, v] of Object.entries(o))
       offered.set(id, !!v);
       listeners.forEach((fn) => fn(null));
     },
-    onChange: (fn) => {
+    onChange: (/** @type {(id: string | null) => void} */ fn) => {
       listeners.push(fn);
     },
   };
@@ -99,21 +102,23 @@ export function library(desk, { registry, key: KEY = 'hwc.library' } = {}) {
 
 /** the menu: a disclosure button at the top left and its popover (the three groups); `phone`: a second disclosure for the console's
  *  foot. Rows are the kit's toggles, kept as nodes: a change updates them in place (the focus stays on the row that was pressed). */
+/** @typedef {{ title: string, on: boolean, want: boolean, why: string | null }} Item */
+/** @param {{ tabs: { item: (id: string) => Item | null, away: (id: string, off: boolean) => void, onChange: (fn: () => void) => void } }} td @param {any} registry */
 export function libraryMenu(td, registry) {
   if (!registry || typeof registry.groupsOf !== 'function')
     throw new TypeError('libraryMenu: a registry is required (makeRegistry(windows) from window/registry.js); fix: libraryMenu(td, registry)');
-  const GROUPS = registry.groupsOf(); // the menu's groups, from the registry's library fields
+  const GROUPS = /** @type {Record<string, string[]>} */ (registry.groupsOf()); // the menu's groups, from the registry's library fields
   const POP = 'lib-pop';
   const pop = el('div', { class: 'sys showpop libpop', id: POP, hidden: '' });
-  let from = null; // the trigger that opened the popover: Escape and an outside press return to it
+  let from = /** @type {ReturnType<typeof toggle> | null} */ (null); // the trigger that opened the popover: Escape and an outside press return to it
   const fab = toggle({ label: fragment(el('span', { class: 'ico', 'aria-hidden': 'true' }, '▦'), 'Components'), state: 'expanded', controls: POP,
     shape: 'pill', title: 'components: put windows on the desk or take them off', attrs: { class: 'lib-fab sys' }, onChange: (v) => open(fab, v) });
   const phone = toggle({ label: 'Components', state: 'expanded', controls: POP, shape: 'pill', title: 'components',
     attrs: { class: 'libbtn' }, onChange: (v) => open(phone, v) });
-  const groups = new Map(); // group -> {h, box}
-  const rows = new Map(); // id -> {t: the toggle, wait: the span that says what a window waits for}
+  const groups = /** @type {Map<string, { h: HTMLHeadingElement, box: HTMLDivElement }>} */ (new Map()); // group -> {h, box}
+  const rows = /** @type {Map<string, { t: ReturnType<typeof toggle>, name: HTMLSpanElement, wait: HTMLSpanElement }>} */ (new Map()); // id -> {t: the toggle, wait: the span that says what a window waits for}
 
-  const makeGroup = (g) => {
+  const makeGroup = (/** @type {string} */ g) => {
     const h = el('h3', { id: `lib-h-${g.toLowerCase()}` }, g);
     const box = el('div', { class: 'libgrid', role: 'group', 'aria-labelledby': h.id });
     pop.append(h, box);
@@ -121,9 +126,9 @@ export function libraryMenu(td, registry) {
     groups.set(g, grp);
     return grp;
   };
-  const makeRow = (id) => {
+  const makeRow = (/** @type {string} */ id) => {
     const wait = el('span', { class: 'wait' }, '');
-    const name = el('span', {}, td.tabs.item(id).title);
+    const name = el('span', {}, /** @type {Item} */ (td.tabs.item(id)).title);
     const label = fragment(el('i', { class: 'box', 'aria-hidden': 'true' }), name, wait);
     const t = toggle({ label, state: 'pressed', attrs: { class: 'libitem' }, title: null,
       onChange: () => {
@@ -135,7 +140,7 @@ export function libraryMenu(td, registry) {
     return r;
   };
   // the row as its window is now: its state, its wait and its title, set in place (no node is made or replaced)
-  const update = (id) => {
+  const update = (/** @type {string} */ id) => {
     const r = rows.get(id);
     const it = td.tabs.item(id);
     if (!r)
@@ -171,7 +176,7 @@ export function libraryMenu(td, registry) {
     }
   };
   // one disclosure open at a time: the trigger that opened it says so (aria-expanded), the other says no
-  const open = (t, v) => {
+  const open = (/** @type {ReturnType<typeof toggle>} */ t, /** @type {boolean} */ v) => {
     pop.hidden = !v;
     if (v)
       from = t;
@@ -186,12 +191,12 @@ export function libraryMenu(td, registry) {
   };
   document.addEventListener('pointerdown', (e) => {
     if (!pop.hidden && !pop.contains(/** @type {Node} */ (e.target)) && !fab.root.contains(/** @type {Node} */ (e.target)) && !phone.root.contains(/** @type {Node} */ (e.target)))
-    open(from, false);
+    open(/** @type {ReturnType<typeof toggle>} */ (from), false);
   });
   onEscape(() => {
     if (!pop.hidden) {
-    open(from, false);
-    from.root.focus();
+    open(/** @type {ReturnType<typeof toggle>} */ (from), false);
+    /** @type {ReturnType<typeof toggle>} */ (from).root.focus();
   }
     return false;
   }, ESC.dismiss);

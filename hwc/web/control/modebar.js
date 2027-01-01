@@ -5,10 +5,12 @@
 import { needWords } from './plain.js';
 
 // hello -> [[name, label, summary, group]] (console.js makeConsole's modes), in the host's order
-export const modeList = (hello) => (hello?.modes ?? []).map((m) => [m.name, m.label, m.summary, m.group]);
+export const modeList = (/** @type {{ modes?: { name: string, label: string, summary: string, group: string }[] } | null | undefined} */ hello) => (hello?.modes ?? []).map((m) => /** @type {[string, string, string, string]} */ ([m.name, m.label, m.summary, m.group]));
 
 // readiness ({rev, kind, rig, modes: {name: {ok, missing: [{code, why, hint}]}}}), name -> {ok, missing, why}
 // (why: the first missing thing in words; null when ok). A mode the document does not name may not run.
+/** @typedef {{ rev?: number, modes?: Record<string, { ok?: boolean, missing?: { code: string, why?: string, hint?: string }[] }> }} Readiness */
+/** @param {Readiness | null | undefined} readiness @param {string} name @param {Parameters<typeof needWords>[1]} [state] */
 export function gate(readiness, name, state) {
   const m = readiness?.modes?.[name];
   if (!m)
@@ -18,12 +20,13 @@ export function gate(readiness, name, state) {
 }
 
 // the bar's pills locked: each mode's reason from the page's one gate (gate/gate.js), which reads its readiness last
+/** @param {{ lock: (why: (name: string) => string | null) => void }} bar @param {(key: string) => string | null} why */
 export function lockModes(bar, why) {
   bar.lock((name) => why(`mode:${name}`)); // gate/gate.js: the mode's row (lease, power, pause, link), then its readiness
 }
 
 // the document a hello carries, adopted as it is (not newer): a new session's revisions start again, so a lower rev replaces the stale one
-export const adoptHello = (hello) => hello?.readiness ?? null;
+export const adoptHello = (/** @type {{ readiness?: Readiness } | null | undefined} */ hello) => hello?.readiness ?? null;
 
 // the newer of two readiness documents (a message may come before or after a hello's)
-export const newer = (a, b) => (!a || (b && (b.rev ?? 0) >= (a.rev ?? 0)) ? b : a);
+export const newer = (/** @type {Readiness | null | undefined} */ a, /** @type {Readiness | null | undefined} */ b) => (!a || (b && (b.rev ?? 0) >= (a.rev ?? 0)) ? b : a);

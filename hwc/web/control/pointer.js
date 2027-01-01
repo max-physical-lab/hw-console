@@ -22,9 +22,13 @@ export const TAP = 5;
 
 // The Escape stack, highest prio first (equal prio: registration order). fn() returns true when it claimed the key
 // (the walk stops there); false lets the next one run. Subscribe with onEscape; the returned function unsubscribes.
+/** @typedef {{ id: string, key: string, icon?: string, label?: string, title?: string, sim?: unknown }} Tool */
+/** @typedef {{ move: (e: PointerEvent) => void, up: (e: PointerEvent) => unknown, cancel: () => void, second?: (e: PointerEvent) => unknown }} Session */
+/** @typedef {{ name: string, tool: string, prio: number, claim: (e: PointerEvent) => Session | null, hover?: (e: PointerEvent) => string | null, leave?: () => void }} Owner */
 export const ESC = { dismiss: 300, ladder: 200, press: 100, cancel: 50 };
 // one owner: this module's Escape stack; no other module reads it (entries come in through onEscape)
-const escapes = [];
+const escapes = /** @type {{ fn: () => unknown, prio: number }[]} */ ([]);
+/** @param {() => unknown} fn */
 export function onEscape(fn, prio = 0) {
   const entry = { fn, prio };
   escapes.push(entry);
@@ -50,12 +54,14 @@ export function pressEscape() {
 /** the tool every machine has: a press drags the target. A machine's list adds its others: {id, key, icon, label, title, sim?} */
 export const DRAG_TOOL = Object.freeze({ id: 'move', key: 'm', icon: 'move', label: 'Drag', title: 'Drag the target (M)' });
 
+/** @param {HTMLCanvasElement} canvas @param {{ tools?: Tool[], controls?: { enabled: boolean } | null, canMove?: () => boolean, why?: () => string | null, say?: (text: string) => void }} [o] */
 export function makeRouter(canvas, { tools = [DRAG_TOOL], controls = null, canMove = /** @type {() => boolean} */ (() => true),
   why = /** @type {() => string | null} */ (() => null), say = /** @type {(text: string) => void} */ (() => {}) } = {}) {
-  const owners = [], taps = new Set(), subs = new Set();
+  const owners = /** @type {Owner[]} */ ([]), taps = /** @type {Set<(e: PointerEvent) => void>} */ (new Set()), subs = /** @type {Set<(tool: string, canMove: boolean) => void>} */ (new Set());
   const other = tools.find((t) => t.id !== 'move')?.id ?? 'move'; // where the target cannot be dragged
-  let user = null, auto = canMove() ? 'move' : other, shown = null, active = null, down = null;
-  let borrowed = null, lastHover = 0, over = null; // borrowed: {key, back, t0}; over: the owner whose hover is on
+  let user = /** @type {string | null} */ (null), auto = canMove() ? 'move' : other, shown = /** @type {string | null} */ (null),
+    active = /** @type {{ owner: Owner, session: Session, id: number } | null} */ (null), down = /** @type {{ x: number, y: number, id: number } | null} */ (null);
+  let borrowed = /** @type {{ key: string, back: string, t0: number, done?: boolean } | null} */ (null), lastHover = 0, over = /** @type {Owner | null} */ (null); // borrowed: {key, back, t0}; over: the owner whose hover is on
   const reason = () => (canMove() ? null : (why() ?? 'Drag is not available here'));
 
   const tool = () => user ?? auto;
@@ -76,6 +82,7 @@ export function makeRouter(canvas, { tools = [DRAG_TOOL], controls = null, canMo
       user = null;
     emit();
   }
+  /** @param {string} t */
   function use(t) { // {ok, reason}: not now (a press is live; Drag where the target cannot be dragged)
     if (active)
       return { ok: false, reason: 'finish the press first' };
@@ -123,10 +130,10 @@ export function makeRouter(canvas, { tools = [DRAG_TOOL], controls = null, canMo
     down = null;
   }
 
-  const host = canvas.parentElement;
+  const host = /** @type {HTMLElement} */ (canvas.parentElement);
   // the press is the owner's: the orbit is off (controls), the rest of the page still hears it (a popover closes on
   // a press elsewhere); without controls to switch off, nothing else may see it
-  const block = (e) => {
+  const block = (/** @type {Event} */ e) => {
     e.preventDefault();
     if (!controls)
     e.stopPropagation();
@@ -230,7 +237,7 @@ export function makeRouter(canvas, { tools = [DRAG_TOOL], controls = null, canMo
     leaveHover();
   });
 
-  const typing = (e) => /^(input|textarea|select)$/i.test(e.target?.tagName ?? '') || e.target?.isContentEditable;
+  const typing = (/** @type {KeyboardEvent} */ e) => /^(input|textarea|select)$/i.test((/** @type {HTMLElement | null} */ (e.target))?.tagName ?? '') || (/** @type {HTMLElement | null} */ (e.target))?.isContentEditable;
   const KEY = Object.fromEntries(tools.map((t) => [t.key, t.id]));
   onEscape(() => {
     cancel();
@@ -265,23 +272,26 @@ export function makeRouter(canvas, { tools = [DRAG_TOOL], controls = null, canMo
 
   emit();
   return {
+    /** @param {Owner} o */
     add(o) {
       owners.push(o);
       owners.sort((a, b) => b.prio - a.prio);
     },
+    /** @param {string} name */
     remove(name) {
       for (let i = owners.length - 1; i >= 0; i--)
       if (owners[i].name === name)
       owners.splice(i, 1);
     }, // the owner gone (dispose)
-    tap: (f) => {
+    tap: (/** @type {(e: PointerEvent) => void} */ f) => {
       taps.add(f);
     },
     tool, use, sync, cancel, busy: () => !!active, reason,
-    onCancel: (f) => onEscape(() => {
+    onCancel: (/** @type {() => void} */ f) => onEscape(() => {
       f();
       return false;
     }, ESC.cancel), // f() on Escape, after the press is cancelled (move.js: the pending Go)
+    /** @param {(tool: string, canMove: boolean) => void} f */
     onTool(f) {
       subs.add(f);
       f(tool(), canMove());

@@ -8,14 +8,17 @@ import { getJson } from '../../shared/fetch.js';
 
 /** @typedef {{name: string, origin: string, self: boolean, kind: string | null, runs: any[], error: string | null}} HubData */
 
-const json = (url) => getJson(url);
+/** @typedef {{ name: string, url: string, view?: boolean, up?: boolean, self?: boolean, kind?: string | null }} HubRow  one of /api/hubs' `hubs` */
+
+const json = (/** @type {string} */ url) => getJson(url);
 
 /** the hubs to read: /api/hubs' plain views that are up (this page's own first), or this hub alone when /api/hubs lists none of them as this page's */
+/** @param {{ hubs?: HubRow[] } | null} [doc] */
 export function hubsToRead(doc) {
-  const rows = (doc?.hubs ?? []).filter((h) => !h.view && h.up);
-  const own = rows.find((h) => h.self);
+  const rows = (doc?.hubs ?? []).filter((/** @type {HubRow} */ h) => !h.view && h.up);
+  const own = rows.find((/** @type {HubRow} */ h) => h.self);
   const list = [own ? { name: own.name, origin: '', self: true, kind: own.kind ?? null } : { name: 'this hub', origin: '', self: true, kind: null },
-    ...rows.filter((h) => !h.self).map((h) => ({ name: h.name, origin: new URL(h.url).origin, self: false, kind: h.kind ?? null }))];
+    ...rows.filter((/** @type {HubRow} */ h) => !h.self).map((/** @type {HubRow} */ h) => ({ name: h.name, origin: new URL(h.url).origin, self: false, kind: h.kind ?? null }))];
   return list;
 }
 
@@ -40,4 +43,4 @@ export async function readHubs({ get = json } = {}) {
 }
 
 /** a run's document (hwc.run/1) from the hub that recorded it */
-export const readRun = (hub, name, { get = json } = {}) => get(`${hub.origin}/runs/${encodeURIComponent(name)}.json`);
+export const readRun = (/** @type {{ origin: string }} */ hub, /** @type {string} */ name, { get = json } = {}) => get(`${hub.origin}/runs/${encodeURIComponent(name)}.json`);

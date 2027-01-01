@@ -13,7 +13,9 @@ import { makePlot } from './plot.js';
 
 const POINTS = 600;
 
-/** a run's document as the plot's input: the measured pose a sample, at most POINTS of them @param {any} doc */
+/** @typedef {import('./hubdata.js').HubData} HubData */
+/** @typedef {import('../routinefacts.js').RunRow} RunRow */
+/** a run's document as the plot's input: the measured pose a sample, at most POINTS of them @param {{ t: number[], base: { pose: number[] }[] }} doc */
 export function poseSeries(doc) {
   const n = doc.t.length, step = Math.max(1, Math.ceil(n / POINTS)), idx = [];
   for (let i = 0; i < n; i += step)
@@ -24,7 +26,7 @@ export function poseSeries(doc) {
   return { t: idx.map((i) => doc.t[i]), end: doc.t[n - 1] || 1, lo: rows, hi: rows, line: true };
 }
 
-/** @param {{send: Function, gate: any, say: any, readHubs?: Function, readRun?: Function}} o */
+/** @param {{send: (msg: any, opts?: any) => unknown, gate: any, say: any, readHubs?: typeof readHubs, readRun?: typeof readRun}} o */
 export function makeRunData({ send, gate, say, readHubs: read = readHubs, readRun: doc = readRun }) {
   const arm = arming();
   const list = el('ul', { class: 'rlist rruns' }), auto = autoGroup('rlist rruns');
@@ -32,10 +34,11 @@ export function makeRunData({ send, gate, say, readHubs: read = readHubs, readRu
   const title = el('div', { class: 'big' }), info = el('div', { class: 'muted rinfo' });
   const detail = el('section', { class: 'rdetail', hidden: '' }, title, info, plot.root);
   const note = el('div', { class: 'muted' });
-  let hubs = [], shown = null, seq = 0;
+  let hubs = /** @type {HubData[]} */ ([]), shown = /** @type {string | null} */ (null), seq = 0;
 
-  const refuse = (r) => say.set(r.message, 'bad');
+  const refuse = (/** @type {import('../plain.js').Refusal} */ r) => say.set(r.message, 'bad');
 
+  /** @param {HubData} hub @param {RunRow} run */
   async function inspect(hub, run) {
     const mine = ++seq;
     shown = mark(hub, run);
@@ -50,15 +53,15 @@ export function makeRunData({ send, gate, say, readHubs: read = readHubs, readRu
     } catch (e) {
       if (mine === seq) {
         plot.draw(null);
-        log(`run ${run.name}`, e.message);
+        log(`run ${run.name}`, /** @type {Error} */ (e).message);
         say.set('Couldn\'t read this run', 'bad');
       }
     }
   }
 
-  const mark = (hub, run) => `${hub.name}/${run.name}`;
+  const mark = (/** @type {HubData} */ hub, /** @type {RunRow} */ run) => `${hub.name}/${run.name}`;
   // Delete: this hub's own run, two presses; another hub's run is that hub's page (its line is the one that may send the verb)
-  const del = (hub, run) => (hub.self
+  const del = (/** @type {HubData} */ hub, /** @type {RunRow} */ run) => (hub.self
     ? bindLock(button('Delete', () => {
       if (!arm.press(mark(hub, run))) {
         say.set('Press Delete again', 'warn');
@@ -68,7 +71,7 @@ export function makeRunData({ send, gate, say, readHubs: read = readHubs, readRu
     }, { size: 'sm', variant: 'quiet' }), gate, 'runs.delete')
     : el('a', { class: 'rdl', href: `${hub.origin}/script.html`, target: '_blank', rel: 'noopener' }, `Delete on ${hub.kind ?? hub.name} ↗`));
 
-  const row = (hub, run) => el('li', { class: 'rrow rrun', ...(mark(hub, run) === shown ? { 'aria-current': 'true' } : {}) },
+  const row = (/** @type {HubData} */ hub, /** @type {RunRow} */ run) => el('li', { class: 'rrow rrun', ...(mark(hub, run) === shown ? { 'aria-current': 'true' } : {}) },
     el('span', { class: 'rkind', 'data-kind': hub.kind ?? 'unknown' }, hub.kind ?? '?'),
     el('span', { class: 'rlabel' }, el('strong', {}, runTitle(run)), el('span', { class: 'muted' }, runFacts(run))),
     el('span', { class: 'ract' },
@@ -80,7 +83,7 @@ export function makeRunData({ send, gate, say, readHubs: read = readHubs, readRu
   function draw() {
     for (const b of [...list.querySelectorAll('button'), ...auto.root.querySelectorAll('button')])
       unbindLock(b); // (the rows about to go: their gate subscriptions go with them)
-    const rows = hubs.flatMap((h) => h.runs.map((r) => ({ h, r }))).sort((a, b) => (b.r.at ?? 0) - (a.r.at ?? 0));
+    const rows = hubs.flatMap((h) => h.runs.map((/** @type {RunRow} */ r) => ({ h, r }))).sort((a, b) => (b.r.at ?? 0) - (a.r.at ?? 0));
     const asked = rows.filter(({ r }) => !r.auto);
     list.replaceChildren(...(asked.length ? asked.map(({ h, r }) => row(h, r)) : [el('li', { class: 'muted' }, 'No recordings yet')]));
     auto.show(rows.filter(({ r }) => r.auto).map(({ h, r }) => row(h, r)));
@@ -95,7 +98,7 @@ export function makeRunData({ send, gate, say, readHubs: read = readHubs, readRu
     try {
       hubs = await read();
     } catch (e) {
-      log('runs', e.message);
+      log('runs', /** @type {Error} */ (e).message);
       say.set('Couldn\'t read the recordings', 'bad');
       return;
     }

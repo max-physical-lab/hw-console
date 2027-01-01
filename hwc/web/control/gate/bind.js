@@ -5,24 +5,26 @@
 // control that also waits for something the gate does not hold (End loads: no load acts); relock(node) asks again when that moves.
 import { lockNode } from '../ui.js';
 import { isAbsent } from './gate.js';
+/** @typedef {import('../../ui/lock.js').Lockable} Lockable */
 
 const unbinds = new WeakMap(); // node -> its gate subscription's remover
 const paints = new WeakMap(); // node -> its paint (relock)
 
+/** @template {HTMLElement} T @param {T} node @param {import('./gate.js').Gate} gate @param {string | { type: string, action?: string | null } | (() => string | { type: string, action?: string | null })} key @param {(() => string | null) | null} [also] @returns {T} */
 export function bindLock(node, gate, key, also = null) {
   const paint = () => { // key(): a verb that depends on the control's state (a toggle's verb)
     const why = gate.why(typeof key === 'function' ? key() : key);
     if (isAbsent(why)) {
       node.dataset.absent = '';
       node.hidden = true;
-      lockNode(node, null, 'bindLock()');
+      lockNode(/** @type {Lockable} */ (/** @type {HTMLElement} */ (node)), null, 'bindLock()');
       return;
     } // not on this rig: hidden, no lock
     if (node.dataset.absent !== undefined) {
       delete node.dataset.absent;
       node.hidden = false;
     } // only what bindLock hid is shown again
-    lockNode(node, why ?? also?.() ?? null, 'bindLock()');
+    lockNode(/** @type {Lockable} */ (/** @type {HTMLElement} */ (node)), why ?? also?.() ?? null, 'bindLock()');
   };
   paint();
   unbindLock(node); // a node bound again keeps one subscription
@@ -31,11 +33,11 @@ export function bindLock(node, gate, key, also = null) {
   return node;
 }
 
-export function relock(node) {
+export function relock(/** @type {HTMLElement} */ node) {
   paints.get(node)?.();
 }
 
-export function unbindLock(node) {
+export function unbindLock(/** @type {HTMLElement} */ node) {
   unbinds.get(node)?.();
   unbinds.delete(node);
 }

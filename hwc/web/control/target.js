@@ -51,19 +51,28 @@ import { SURE, same, question, noteOf } from './verdict.js';
 // refusal sent it back); onStream(pose) -> sent (false: not now, e.g. paused) in Stream; onShow({pose, joints}) when what
 // the ghost shows changes; onNote(text) when the latest input's note changes;
 // onDecided() after any change once the latest input is decided (sure, or answered).
+/** @typedef {import('./verdict.js').Verdict} Verdict */
+/** @typedef {{ pose: number[], n: number, sure?: boolean, adopted?: boolean, sent?: boolean, held?: Verdict | null, target?: boolean, owner?: boolean }} Question */
+/** @typedef {Question & { ctrl: AbortController, target: boolean, owner: boolean }} Flying */
+/** @typedef {{ pose: number[], joints: any, adopted: boolean }} Closed */
+/**
+ * @param {{ start: number[], place: import('./verdict.js').Place, onTarget?: (good: number[], o: { adopted: boolean, back: boolean }) => void,
+ *   onStream?: (pose: number[]) => boolean, onShow?: (v: { pose: number[], joints: any }) => void, onNote?: (text: string) => void, onDecided?: () => void,
+ *   now?: () => number, later?: (fn: () => void, ms: number) => unknown, deadline?: () => AbortSignal }} o
+ */
 export function makeTarget({ start, place, onTarget = (..._a) => {}, onStream = (..._a) => false, onShow = (..._a) => {}, onNote = (..._a) => {},
   onDecided = (..._a) => {}, now = () => performance.now(), later = policy.after,
   deadline = () => AbortSignal.timeout(policy.verdict.timeout) }) {
   let n = 0;
-  let good = [...start], at = 0, vGood = null; // the target, its input's number, its verdict
+  let good = [...start], at = 0, vGood = /** @type {Verdict | null} */ (null); // the target, its input's number, its verdict
   let goodAdopted = false; // whose the target is: the host's own (adopted) or the user's
-  let P = { pose: [...start], n: 0, sure: true, adopted: false, sent: false, held: null }, vP = null; // the latest input
-  let lastOk = null; // {pose, joints, adopted (whose that pose was)}
-  let lastV = null; // {n, v}: the verdict on the most recent input answered (or sure, or back on the closed target)
-  let active = false, flying = null, sentAt = -Infinity, timer = null;
-  let streams = false, hostN = 0, told = null; // Stream mode; the newest input the host had; where it heads
-  let recent = []; // the inputs newer than the target (answered(): an answer is the newest one's on its pose)
-  let shown = null, note = '';
+  let P = /** @type {Question} */ ({ pose: [...start], n: 0, sure: true, adopted: false, sent: false, held: null }), vP = /** @type {Verdict | null} */ (null); // the latest input
+  let lastOk = /** @type {Closed | null} */ (null); // {pose, joints, adopted (whose that pose was)}
+  let lastV = /** @type {{ n: number, v: Verdict } | null} */ (null); // {n, v}: the verdict on the most recent input answered (or sure, or back on the closed target)
+  let active = false, flying = /** @type {Flying | null} */ (null), sentAt = -Infinity, timer = /** @type {unknown} */ (null);
+  let streams = false, hostN = 0, told = /** @type {number[] | null} */ (null); // Stream mode; the newest input the host had; where it heads
+  let recent = /** @type {Question[]} */ ([]); // the inputs newer than the target (answered(): an answer is the newest one's on its pose)
+  let shown = /** @type {{ pose: number[], joints: any } | null} */ (null), note = '';
 
   function view() {
     const back = vP !== null ? !vP.ok : P.held !== null; // P refused or unanswered, or held: the target
@@ -72,6 +81,7 @@ export function makeTarget({ start, place, onTarget = (..._a) => {}, onStream = 
     return { pose, joints: v?.ok ? v.joints : (!v && trails && lastOk ? lastOk.joints : null) };
   }
   // the pose shown with no verdict: P, or the target shown in its place
+  /** @returns {Question | null} */
   function need() {
     if (!vP)
       return P;
@@ -81,6 +91,7 @@ export function makeTarget({ start, place, onTarget = (..._a) => {}, onStream = 
   }
   const decided = () => at === P.n || vP !== null;
 
+  /** @param {number[]} pose @param {number} m @param {Verdict | null} v @param {{ adopted?: boolean, back?: boolean }} how */
   function take(pose, m, v, how) {
     const moved = !same(pose, good), owner = goodAdopted !== !!how.adopted;
     good = [...pose];
@@ -92,6 +103,7 @@ export function makeTarget({ start, place, onTarget = (..._a) => {}, onStream = 
       onTarget([...good], { adopted: !!how.adopted, back: !!how.back });
   }
 
+  /** @param {Flying} q0 @param {Verdict} r */
   function answered(q0, r) {
     // an answer about a pose is the newest input's on it (an older input's question on that pose still in flight
     // when the user came back to it): its verdict, taken as that input — newer than what the host was sent
@@ -116,6 +128,7 @@ export function makeTarget({ start, place, onTarget = (..._a) => {}, onStream = 
     }
   }
 
+  /** @param {Question} q */
   function send(q) {
     // asked while it is the target's pose: the target passed there (whoever's input asks), owned as the target is
     const at0 = same(q.pose, good), owner = at0 ? goodAdopted : !!q.adopted;
@@ -182,7 +195,7 @@ export function makeTarget({ start, place, onTarget = (..._a) => {}, onStream = 
   return {
     // the sliders' pose: sure (wall.js), adopted (the host's own target), sent (the caller sent it to the
     // host itself: a dragged target in Stream). -> {ok: it is the target now, pending: the host's answer decides}
-    input(pose, { sure = false, adopted = false, sent = false } = {}) {
+    input(/** @type {number[]} */ pose, { sure = false, adopted = false, sent = false } = {}) {
       if (same(pose, P.pose) && (!sure || P.sure))
         return standing();
       const known = same(pose, good) && !!vGood?.ok; // back on the target that closed: it is this input
@@ -195,7 +208,7 @@ export function makeTarget({ start, place, onTarget = (..._a) => {}, onStream = 
       } // the host's own target, or the drag's (streamed)
       vP = known ? vGood : null;
       if (sure || known)
-        lastV = { n: P.n, v: known ? vGood : SURE };
+        lastV = { n: P.n, v: known ? /** @type {Verdict} */ (vGood) : SURE };
       if (sure || known)
         take(P.pose, P.n, null, P);
       update();
@@ -214,6 +227,7 @@ export function makeTarget({ start, place, onTarget = (..._a) => {}, onStream = 
       active = false;
       drop();
     }, // the mode left the sliders: no question, nothing shown
+    /** @param {boolean} on */
     streaming(on) {
       streams = on;
       tell();

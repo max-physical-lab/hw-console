@@ -30,22 +30,22 @@ import { BOOTING, CLEARING, ENABLING, FAULT, needKnown, needMet, OFF, stateValue
 export const WHY = { down: 'Not connected', paused: 'Paused', off: 'Motors are off', absent: 'Not available',
   playback: 'Playing a recording', calibrating: 'Calibrating', busy: 'Not possible now' };
 // what the machine's state says when a control needs it on
-const STATE_WHY = Object.freeze({ [OFF]: WHY.off, [BOOTING]: 'Starting', [ENABLING]: 'Turning on', [CLEARING]: 'Clearing', [STOPPED_STATE]: 'Stopped', [FAULT]: 'Safety stop' });
+const STATE_WHY = /** @type {Readonly<Record<string, string>>} */ (Object.freeze({ [OFF]: WHY.off, [BOOTING]: 'Starting', [ENABLING]: 'Turning on', [CLEARING]: 'Clearing', [STOPPED_STATE]: 'Stopped', [FAULT]: 'Safety stop' }));
 // a reason that says the control is not on this machine: it is hidden, not locked (bind.js, console.js, hwc/web/control/notice/index.js)
-export const isAbsent = (w) => w === WHY.absent;
+export const isAbsent = (/** @type {string | null} */ w) => w === WHY.absent;
 export const LEASED = 'Someone else has control';
 // the need a row with no `power` field reads: not a need the page knows, so it locks
 const UNDECLARED = '(undeclared)';
 
 // a stop is the host row's `stop` field (power.stop, calrun.job.stop, stopScript). It is never locked: the operator must always be able to
 // stop the machine, so a press with no link is refused where it is shown, and a silent one is flagged by its cue (inflight)
-export const isStop = (row) => !!row && row.stop === true; // the host's own field (hello.verbs `stop`: a stop, never locked by the page)
+export const isStop = (/** @type {Row | null | undefined} */ row) => !!row && row.stop === true; // the host's own field (hello.verbs `stop`: a stop, never locked by the page)
 
 // the machine's state a row needs (its `power` field, per rig: hello.verbs): the handler's own check, as the probes pin it
 // (tests/test_gate_rows.py): on (a rig's stream: a stopped tick drops the pose), off (calrun.current, restore: the drives off),
 // off-or-stopped (camera calibration), on-or-stopped, any
 // the state a row's need reads (powerstate.js: the one vocabulary; a state the page does not know is 'unknown', which locks every need but any)
-function stateReason(f, row) {
+function stateReason(/** @type {Facts} */ f, /** @type {Row} */ row) {
   // a row with no `power` is undeclared: an unknown need, so it locks (never open by default; the host publishes every row's power)
   const need = row.power ?? UNDECLARED, state = f.state !== undefined ? stateValue(f.state) : UNKNOWN; // no state given: unknown (never 'on' by default)
   if (need === 'any')
@@ -66,12 +66,12 @@ const STOP_ROW = Object.freeze({ lease: 'free', pausedOk: true, stop: true, powe
 const STOP_NAME = /(^|\.)stop$|^stopScript$/; // power.stop, calrun.job.stop, stopScript (the names the host's stop rows carry)
 
 // what a running calibration gives way to (host/served/recalibrate.py LETS_GO): the drives let go
-const endsCalibration = (row) => row.type === 'power' && ['release', 'motor'].includes(row.action);
+const endsCalibration = (/** @type {Row} */ row) => row.type === 'power' && ['release', 'motor'].includes(/** @type {string} */ (row.action));
 
-const movesTarget = (row) => row.drives === true && row.power === 'on' && row.type !== 'mode';
+const movesTarget = (/** @type {Row} */ row) => row.drives === true && row.power === 'on' && row.type !== 'mode';
 
 // who has the machine instead of this press, in the host's order: another page, the calibration, the pause; else null
-function takenReason(f, row) {
+function takenReason(/** @type {Facts} */ f, /** @type {Row} */ row) {
   if (row.lease !== 'free' && f.lead)
     return LEASED; // another page leads (admit_common, before the pause)
   if (f.calibrating && row.drives && !endsCalibration(row))
@@ -80,7 +80,7 @@ function takenReason(f, row) {
 }
 
 // the reason a row waits for, given the facts: the first of the host's refusals that holds, else null
-export function reasonOf(f, row) {
+export function reasonOf(/** @type {Facts} */ f, /** @type {Row | null | undefined} */ row) {
   if (!row)
     return WHY.absent; // no row on this machine: not here (hidden, see isAbsent); fail closed, never open
   if (isStop(row))
@@ -94,22 +94,24 @@ export function reasonOf(f, row) {
 
 // facts: {up, paused, off, state, lead, readiness, playback, calibrating, held, heldModes (the modes the hold also locks: the
 // machine's), row(type, action)}
-/** @typedef {{ why: (key: any) => string | null, facts: () => any, on: (fn: () => void) => () => void, changed: () => void, subscribers: () => number }} Gate */
+/** @typedef {Partial<import('../verbmsg.js').VerbRow>} Row a hello.verbs row */
+/** @typedef {{ up: boolean, paused?: boolean, off?: boolean, state?: string, lead?: unknown, readiness?: any, playback?: unknown, calibrating?: boolean, held?: string | null, heldModes?: string[], row: (type: string, action: string | null) => Row | null | undefined }} Facts */
+/** @typedef {{ why: (key: any) => string | null, facts: () => Facts, on: (fn: () => void) => () => void, changed: () => void, subscribers: () => number }} Gate */
 // a key that names a stop (no row on this machine): 'power.stop', 'stopScript', or {type, action} of one
-const stopKey = (name) => STOP_NAME.test(name);
+const stopKey = (/** @type {string} */ name) => STOP_NAME.test(name);
 // a key in either spelling, as one [type, action]: {type, action} or 'type' / 'type.action' (an action may have dots: calrun.job.stop)
-const keyOf = (key) => {
+const keyOf = /** @returns {[string, string | null]} */ (/** @type {any} */ key) => {
   if (key && typeof key === 'object')
     return [key.type, key.action ?? null];
   const s = String(key), dot = s.indexOf('.');
   return dot < 0 ? [s, null] : [s.slice(0, dot), s.slice(dot + 1)];
 };
-const nameOf = ([type, action]) => (action == null ? type : `${type}.${action}`);
+const nameOf = (/** @type {[string, string | null]} */ [type, action]) => (action == null ? type : `${type}.${action}`);
 // the gate: why(key) with key a verb row, {type, action}, 'type' / 'type.action', or 'mode:NAME' (a mode's readiness, after the rest)
-export function createGate(facts) {
-  const subs = new Set();
+export function createGate(/** @type {() => Facts} */ facts) {
+  const subs = /** @type {Set<() => void>} */ (new Set());
   return {
-    why(key) {
+    why(/** @type {any} */ key) {
       const f = facts();
       if (typeof key === 'string' && key.startsWith('mode:')) {
         const name = key.slice(5);
@@ -123,7 +125,7 @@ export function createGate(facts) {
     },
     facts,
     // on(fn): called by changed(), which the page calls when a fact moves (lock); the returned function removes fn
-    on(fn) {
+    on(/** @type {() => void} */ fn) {
       subs.add(fn);
       return () => subs.delete(fn);
     },
@@ -138,12 +140,12 @@ export function createGate(facts) {
 // The facts the page's gate reads (hwc/web/control/main.js createGate), as the page's shared state holds them (hwc/web/control/state/pageState.js). session: each hello
 // (its verb rows may differ); a change of any field re-applies the locks (hwc/web/control/main.js subscribes with it).
 // mode: lock() reads the mode (the stream and move targets' gates differ by it), so a mode change relocks; sendWhy is a gate.why call, read live.
-export const gateFacts = (s) => ({ link: s.link, paused: s.paused, power: s.power, lease: s.lease, ready: s.ready, mode: s.mode, session: s.session, playback: s.playback, calibrating: s.calibrating, held: s.held });
+export const gateFacts = (/** @type {Record<string, any>} */ s) => ({ link: s.link, paused: s.paused, power: s.power, lease: s.lease, ready: s.ready, mode: s.mode, session: s.session, playback: s.playback, calibrating: s.calibrating, held: s.held });
 
 // the facts nothing holds beyond (linked, unpaused, unleaded, no state, no playback), with `more`'s facts differing: a page
 // whose only facts are the link and the verb rows (the routines page) reads its gate through these, so the rows the host
 // publishes decide every lock it can take, never a hand-written copy of the row's fields on the page
-export const openFacts = (more = () => ({})) => () => ({ up: true, paused: false, off: false, state: UNKNOWN, lead: null, readiness: null, playback: null, calibrating: false, heldModes: [], row: () => ({ lease: 'free', pausedOk: true, power: 'any' }), ...more() });
+export const openFacts = (/** @type {() => Partial<Facts>} */ more = () => ({})) => () => ({ up: true, paused: false, off: false, state: UNKNOWN, lead: null, readiness: null, playback: null, calibrating: false, heldModes: [], row: () => ({ lease: 'free', pausedOk: true, power: 'any' }), ...more() });
 
 // a gate with nothing holding: a card built without the page (a test, a card on its own) is open, its controls go
 export const openGate = () => createGate(openFacts());

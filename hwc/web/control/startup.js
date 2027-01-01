@@ -28,18 +28,21 @@ const STAGES = [
   ['frame', LOADING, policy.startup.stage.frame],
 ];
 
+/** @typedef {{ id: string, label: string, weight: number, state: 'pending' | 'active' | 'done' | 'failed', frac: number, detail: string,
+ *  why: string | null, t0: number | null, t1: number | null }} Stage */
 export function makeStartup({ stages = STAGES, now = () => performance.now(), stallMs = policy.startup.stall } = {}) {
-  const all = stages.map(([id, label, weight]) => ({ id, label, weight, state: 'pending', frac: 0, detail: '', why: null,
+  const all = stages.map(([id, label, weight]) => /** @type {Stage} */ ({ id, label, weight, state: 'pending', frac: 0, detail: '', why: null,
     t0: null, t1: null }));
   const byId = new Map(all.map((s) => [s.id, s]));
-  let shown = 0, error = null, moved = now();
-  const get = (id) => {
+  let shown = 0, error = /** @type {{ id: string, label: string, message: string } | null} */ (null), moved = now();
+  const get = (/** @type {string} */ id) => {
     const s = byId.get(id);
     if (!s)
       throw new Error(`startup stage ${id}: one of ${[...byId.keys()]}`);
     return s;
   };
-  const live = (s) => s.state === 'pending' || s.state === 'active';
+  const live = (/** @type {Stage} */ s) => s.state === 'pending' || s.state === 'active';
+  /** @param {Stage} s @param {string} [detail] @param {number} [at] */
   function touch(s, detail, at = now()) { // progress on s (begun at `at`, if it was not)
     if (!live(s))
       return false;
@@ -53,33 +56,33 @@ export function makeStartup({ stages = STAGES, now = () => performance.now(), st
     moved = now();
     return true;
   }
-  const frac = (x) => Math.max(0, Math.min(1, x));
+  const frac = (/** @type {number} */ x) => Math.max(0, Math.min(1, x));
   return {
-    begin(id, detail = '', at = now()) {
+    begin(/** @type {string} */ id, detail = '', at = now()) {
       touch(get(id), detail, at);
     }, // at: when it began (the page's code: 0)
-    bytes(id, loaded, total, detail = '') {
+    bytes(/** @type {string} */ id, /** @type {number} */ loaded, /** @type {number | null | undefined} */ total, detail = '') {
       const s = get(id);
       if (touch(s, `${mb(loaded)}${total ? ` / ${mb(total)}` : ''} MB${detail ? ` · ${detail}` : ''}`)) {
         s.frac = Math.max(s.frac, total ? frac(loaded / total) : 0);
       }
     },
-    steps(id, done, of, name) {
+    steps(/** @type {string} */ id, /** @type {number} */ done, /** @type {number} */ of, /** @type {string} */ name) {
       const s = get(id);
       if (touch(s, `${name} (${done + 1}/${of})`))
         s.frac = Math.max(s.frac, of ? frac(done / of) : 0);
     },
-    note(id, detail) {
+    note(/** @type {string} */ id, /** @type {string} */ detail) {
       touch(get(id), detail);
     },
-    reopen(id, detail) {
+    reopen(/** @type {string} */ id, /** @type {string} */ detail) {
       const s = get(id);
       if (s.state === 'done')
         Object.assign(s, { state: 'active', t1: null }); // its fraction stays: the total never goes back
       if (live(s))
         s.detail = s.why = detail;
     },
-    wait(id, detail) {
+    wait(/** @type {string} */ id, /** @type {string} */ detail) {
       const s = get(id);
       if (live(s)) {
       if (s.state === 'pending')
@@ -88,7 +91,7 @@ export function makeStartup({ stages = STAGES, now = () => performance.now(), st
       s.why = null;
     }
     },
-    end(id, detail) {
+    end(/** @type {string} */ id, /** @type {string | undefined} */ detail) {
       const s = get(id);
       if (!live(s))
         return;
@@ -96,8 +99,8 @@ export function makeStartup({ stages = STAGES, now = () => performance.now(), st
       Object.assign(s, { state: 'done', frac: 1, t1: now() });
     },
     // the stage that failed, or (id null) the first active one: the startup stops there
-    fail(id, message) {
-      const s = id ? get(id) : all.find((x) => x.state === 'active') ?? all.find(live) ?? all.at(-1);
+    fail(/** @type {string | null} */ id, /** @type {string} */ message) {
+      const s = id ? get(id) : all.find((x) => x.state === 'active') ?? all.find(live) ?? /** @type {Stage} */ (all.at(-1));
       Object.assign(s, { state: 'failed', detail: message, t1: now() });
       error ??= { id: s.id, label: s.label, message };
     },
@@ -113,4 +116,4 @@ export function makeStartup({ stages = STAGES, now = () => performance.now(), st
   };
 }
 
-export const mb = (bytes) => num(bytes / 1e6, bytes < 1e7 ? 2 : 1);
+export const mb = (/** @type {number} */ bytes) => num(bytes / 1e6, bytes < 1e7 ? 2 : 1);

@@ -6,22 +6,34 @@ import { setVar } from '../style.js';
 import { aside, clashes, clear } from './layout.js';
 import { defaults, fromAnchor } from './geometry.js';
 
-export const box = (e) => {
+/** @typedef {import('./addopts.js').Win} Win */
+/** @typedef {import('./geometry.js').Box} Box */
+/** @typedef {import('./geometry.js').Placed} Placed */
+/** @typedef {import('./geometry.js').View & { top: number, rtop: number, fixed: Box[], strip?: ReturnType<typeof import('./strip.js').stripLayout> }} DeskView */
+/** @typedef {{ left: string[], right: string[], bottom: string[], fill?: string | null }} Columns */
+/** @typedef {Columns & { shrink: string[], min: (id: string) => string | undefined }} Cur the plan as this view lays it out */
+/** @typedef {{ wins: Map<string, Win>, shown: () => Win[], cur: () => Cur, view: () => DeskView, tiles: () => Win[],
+ *  saved: () => import('./layout.js').Saved | null, fixed: () => import('./layout.js').Item[], setSize: (w: Win, s: string) => void,
+ *  place: (w: Win, x: number, y: number) => void, save: (id?: string | null) => void, registry: import('../window/registry.js').Registry,
+ *  stripView: () => boolean, say: (text: string) => void, reanchor: (w: Win) => void, busy: () => boolean, phoneView: () => boolean,
+ *  noteMissed: () => void, resetQueued: () => void, onlyView: () => ((id: string) => boolean) | null }} Ctx */
+export const box = (/** @type {Element} */ e) => {
   const r = e.getBoundingClientRect();
   return { x: r.left, y: r.top, w: r.width, h: r.height };
 };
 // a window's own height: a squeezed one's too (its body scrolls: what it would be given room)
-const tall = (w) => {
+const tall = (/** @type {Win} */ w) => {
   const h = box(w.root).h;
   return w.root.style.maxHeight ? h - w.body.clientHeight + w.body.scrollHeight : h;
 };
 // a window's smallest size the desk fits it to: its plan min, else 'c' for the shrink list, else its summary 's' (never folded to 'c')
-export const floor = (ctx, w) => {
+export const floor = (/** @type {Ctx} */ ctx, /** @type {Win} */ w) => {
   const m = ctx.cur().min(w.id);
   return Math.max(1, m ? w.sizes.indexOf(m) : 1);
 };
 
 // the boxes the shown windows get: a saved one where its anchor puts it, else where the plan has it
+/** @param {Ctx} ctx @param {Record<string, Placed>} at */
 function boxesOf(ctx, at) {
   return ctx.shown().map((w) => {
     const b = box(w.root), a = ctx.saved()?.[w.id]?.a, p = at[w.id];
@@ -31,6 +43,7 @@ function boxesOf(ctx, at) {
 }
 
 // the next window to step down: the shrink list first, then the columns from the bottom up; only the unsaved (the user's sizes stand)
+/** @param {Ctx} ctx */
 export function shrinkable(ctx) {
   const c = ctx.cur();
   for (const id of [...c.shrink, ...[...c.left, ...c.right].reverse()]) {
@@ -43,10 +56,11 @@ export function shrinkable(ctx) {
 
 // the plan's default layout of the shown windows at their current sizes (a fill window's width the layout set)
 // (a shown window the plan does not list joins an edge column too: a card the left, a panel the right; nothing floats mid-view)
+/** @param {Ctx} ctx @param {number} top */
 export function lay(ctx, top) {
-  const c = ctx.cur(), m = (ids) => ids.map((id) => ctx.wins.get(id)).filter((w) => w && !w.root.hidden)
+  const c = ctx.cur(), m = (/** @type {string[]} */ ids) => /** @type {Win[]} */ (ids.map((id) => ctx.wins.get(id)).filter((w) => w && !w.root.hidden))
     .map((w) => ({ id: w.id, w: w.id === c.fill && w.size !== 'c' ? w.widths[w.size] : box(w.root).w, h: tall(w), min: ctx.registry.layoutOf(w.id)?.squeeze }));
-  const listed = new Set([...c.left, ...c.right, ...c.bottom]), rest = (k) => ctx.shown().filter((w) => !listed.has(w.id) && w.kind === k).map((w) => w.id);
+  const listed = new Set([...c.left, ...c.right, ...c.bottom]), rest = (/** @type {string} */ k) => ctx.shown().filter((w) => !listed.has(w.id) && w.kind === k).map((w) => w.id);
   return defaults(ctx.view(), { left: m([...c.left, ...rest('card')]), right: m([...c.right, ...rest('panel')]), bottom: m(c.bottom), fill: c.fill, top });
 }
 
@@ -54,6 +68,7 @@ export function lay(ctx, top) {
 // until it fits or none can
 // minimise: only a laid-out-again view (resize: the page's ready, a resize, a window shown) minimises; a grow the desk cannot clear stays
 // refused (desk.js step), it does not minimise others to make room
+/** @param {Ctx} ctx @param {number} top @param {boolean} [minimise] */
 export function fit(ctx, top, minimise = false) {
   for (let n = 0; n < 40 && clashes([...boxesOf(ctx, lay(ctx, top)), ...ctx.fixed()], ctx.view()); n++) {
     const w = shrinkable(ctx);
@@ -76,13 +91,14 @@ export function fit(ctx, top, minimise = false) {
 }
 
 // clears the overlaps (layout.js clear) and saves; pref (a window the user grew) with no clear place: false, nothing moves
+/** @param {Ctx} ctx @param {string | null} [pref] */
 export function resolve(ctx, pref = null) {
   const list = [...ctx.shown().map((w) => ({ id: w.id, ...box(w.root), saved: !!ctx.saved()?.[w.id] })), ...ctx.fixed()];
   const { moves, failed } = clear(list, ctx.view(), pref);
   if (failed)
     return false;
   for (const m of moves)
-    ctx.place(ctx.wins.get(m.id), m.x, m.y);
+    ctx.place(/** @type {Win} */ (ctx.wins.get(m.id)), m.x, m.y);
   if (moves.length)
     ctx.save();
   return true;
@@ -90,6 +106,7 @@ export function resolve(ctx, pref = null) {
 
 // the user's windows, each back at its own place, then the ones a grown window covers moved aside: their saved places stand, so they return
 // when it shrinks. The plan's windows are not in the way: resolve moves them after
+/** @param {Ctx} ctx */
 export function giveWay(ctx) {
   const saved = ctx.saved() ?? {}, view = ctx.view();
   const mine = ctx.shown().filter((w) => saved[w.id]?.a);
@@ -99,31 +116,34 @@ export function giveWay(ctx) {
   });
   const moved = new Map(aside(list, ctx.fixed(), view).map((m) => [m.id, m]));
   for (const b of list) {
-    const w = ctx.wins.get(b.id), to = moved.get(b.id) ?? b;
+    const w = /** @type {Win} */ (ctx.wins.get(b.id)), to = moved.get(b.id) ?? b;
     ctx.place(w, to.x, to.y);
     w.anchor = saved[b.id].a;
   }
 }
 
 // the strip: each tile where the strip has it (an expanded one, a row above the collapsed)
-const putTile = (w, x, y) => {
+const putTile = (/** @type {Win} */ w, /** @type {number} */ x, /** @type {number} */ y) => {
   setVar(w.root, '--win-x', `${x}px`);
   setVar(w.root, '--win-y', `${y}px`);
 };
+/** @param {Ctx} ctx @param {DeskView} v */
 export function placeTiles(ctx, v) {
   for (const t of ctx.tiles())
-    putTile(t, v.strip.at[t.id].x, v.strip.at[t.id].y);
+    putTile(t, /** @type {NonNullable<DeskView['strip']>} */ (v.strip).at[t.id].x, /** @type {NonNullable<DeskView['strip']>} */ (v.strip).at[t.id].y);
 }
 
 // on the page: shown by its panel, and not standing aside for those that have the desk to themselves
+/** @param {Ctx} ctx @param {Win} w */
 export function paint(ctx, w) {
   const only = ctx.onlyView();
-  w.root.hidden = w.off || (only !== null && !only(w.id));
+  w.root.hidden = /** @type {boolean} */ (w.off) || (only !== null && !only(w.id));
 }
 
 // The plan's layout of what is shown; a user's layout keeps its windows and
 // puts the ones it never had where the plan would.
 // resize: each shown window takes the size it had, else its plan's, else its largest; a strip's tiles start collapsed
+/** @param {Ctx} ctx @param {Win[]} list */
 function sizeShown(ctx, list) {
   const saved = ctx.saved(), layoutOf = ctx.registry.layoutOf;
   for (const w of list) {
@@ -135,17 +155,19 @@ function sizeShown(ctx, list) {
     ctx.setSize(t, 'c');
 }
 // the bottom row's last, squeezed: the largest of its sizes that fits instead (re-laid out only when it changed)
+/** @param {Ctx} ctx @param {import('./arrange.js').Cur} c @param {number} top @param {Record<string, Placed>} at @param {boolean} resize */
 function fitBottomRowLast(ctx, c, top, at, resize) {
-  const f = ctx.wins.get(c.fill), saved = ctx.saved();
-  if (!(resize && f && !f.root.hidden && !saved?.[f.id] && at[f.id]?.w < f.widths[f.size]))
+  const f = ctx.wins.get(/** @type {string} */ (c.fill)), saved = ctx.saved();
+  if (!(resize && f && !f.root.hidden && !saved?.[f.id] && /** @type {number} */ (at[f.id]?.w) < f.widths[f.size]))
     return at;
-  const s = [...f.sizes].reverse().find((k) => k !== 'c' && f.widths[k] <= at[f.id].w);
+  const s = [...f.sizes].reverse().find((k) => k !== 'c' && f.widths[k] <= /** @type {number} */ (at[f.id].w));
   if (!s)
     return at;
   ctx.setSize(f, s);
   return lay(ctx, top);
 }
 // a window whose body scrolls, given less than its height by its column (geometry.js stack)
+/** @param {Ctx} ctx @param {Record<string, Placed>} at */
 function squeezeScroll(ctx, at) {
   const saved = ctx.saved();
   for (const id of ctx.registry.squeezeIds()) {
@@ -158,6 +180,7 @@ function squeezeScroll(ctx, at) {
   }
 }
 // a user's anchored window keeps its corner; the others go where the plan put them
+/** @param {Ctx} ctx @param {Win[]} list @param {Record<string, Placed>} at */
 function placeShown(ctx, list, at) {
   const saved = ctx.saved();
   for (const w of list) {
@@ -167,7 +190,7 @@ function placeShown(ctx, list, at) {
       ctx.reanchor(w);
       continue;
     }
-    const p = at[w.id] ?? { x: 120, y: 120 };
+    const p = /** @type {Placed} */ (at[w.id] ?? { x: 120, y: 120 });
     if (p.w && !saved?.[w.id])
       setVar(w.root, '--win-w', `${p.w}px`); // the plan fits the bottom row's last to its room
     ctx.place(w, p.x, p.y);
@@ -176,6 +199,7 @@ function placeShown(ctx, list, at) {
 // The plan's layout of what is shown (resize: sizes chosen again too (the plan's, stepped down to fit); otherwise only places
 // (a window's content changed height: re-sizing then would loop, a size step being a height change))
 // -> whether the layout is clear now (false: the plan could not clear what it shows, e.g. a tile grown with no room)
+/** @param {Ctx} ctx @param {boolean} [resize] */
 export function arrange(ctx, resize = false) {
   ctx.resetQueued();
   if (ctx.busy()) {

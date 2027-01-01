@@ -6,13 +6,14 @@ import { arming, button, el, lockNode, num, put } from '../ui.js';
 import { cmd } from '../proto/cmd.js';
 import { when } from '../routinefacts.js';
 
-const facts = (r) => `${num(r.duration_us / 1e6, 1)} s · saved ${when(r.created)}`;
+const facts = (/** @type {import('../routinefacts.js').Routine} */ r) => `${num(r.duration_us / 1e6, 1)} s · saved ${when(r.created)}`;
 
-/** @param {{send: Function, gate: any, load: (doc: any) => void, say: any}} o @returns {{root: HTMLElement, show: (routine: any) => void}} */
+/** @typedef {import('../routinefacts.js').Routine} Routine */
+/** @param {{send: (msg: any, opts?: any) => unknown, gate: any, load: (doc: Routine) => void, say: any}} o @returns {{root: HTMLElement, show: (routine: Routine | null) => void}} */
 export function makeDetail({ send, gate, load, say }) {
-  const state = { routine: null }; // the routine shown (its document: the shelf's)
+  const state = { routine: /** @type {Routine | null} */ (null) }; // the routine shown (its document: the shelf's)
   const arm = arming();
-  const refuse = (r) => say.set(r.message, 'bad');
+  const refuse = (/** @type {import('../plain.js').Refusal} */ r) => say.set(r.message, 'bad');
   const title = el('div', { class: 'big' }, '–'), info = el('div', { class: 'muted rinfo' });
   const editBtn = button('Load into editor', () => {
     if (state.routine?.recipe)
@@ -32,7 +33,7 @@ export function makeDetail({ send, gate, load, say }) {
 
   return {
     root,
-    /** show `routine` (null: none) @param {any} routine */
+    /** show `routine` (null: none) @param {Routine | null} routine */
     show(routine) {
       if (routine?.name !== state.routine?.name)
         arm.disarm();
@@ -40,9 +41,9 @@ export function makeDetail({ send, gate, load, say }) {
       root.hidden = routine === null || !!routine.error;
       if (root.hidden)
         return;
-      put(title, routine.name);
-      put(info, facts(routine));
-      lockNode(editBtn, routine.recipe ? null : 'Can\'t be edited');
+      put(title, /** @type {Routine} */ (routine).name);
+      put(info, facts(/** @type {Routine} */ (routine)));
+      lockNode(editBtn, /** @type {Routine} */ (routine).recipe ? null : 'Can\'t be edited');
     },
   };
 }

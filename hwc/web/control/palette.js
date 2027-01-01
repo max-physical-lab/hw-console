@@ -7,18 +7,19 @@ import { button, el, textField } from './ui.js';
 
 const CONTROL = 'button, select, input';
 /** A control's own words; one with no letter in them (an icon) and one with none of its own (a list, a slider) go by their label. */
-const wordsOf = (node) => {
-  const own = node.tagName === 'BUTTON' ? node.textContent.trim() : '';
+const wordsOf = (/** @type {Element} */ node) => {
+  const own = node.tagName === 'BUTTON' ? /** @type {string} */ (node.textContent).trim() : '';
   return (/\p{L}/u.test(own) ? own : node.getAttribute('aria-label') || node.getAttribute('title') || '').replace(/\s+/g, ' ');
 };
 
-const idOf = (win) => win.id.replace(/^win-/, '');
+const idOf = (/** @type {Element} */ win) => win.id.replace(/^win-/, '');
 
 /** The controls on show and those of a window that would show if it were put on the desk (windows: library.js tabs):
  *  [{ node, name, where (its window's title), hint }], in the page's order, one row per name and window. */
+/** @param {any} [windows] @param {ParentNode} [root] */
 export function pageControls(windows = null, root = document) {
-  const offDesk = (hidden) => hidden.matches('.win') && windows?.item(idOf(hidden))?.want === true;
-  const seen = new Set(), out = [];
+  const offDesk = (/** @type {Element} */ hidden) => hidden.matches('.win') && windows?.item(idOf(hidden))?.want === true;
+  const seen = /** @type {Set<string>} */ (new Set()), out = /** @type {Control[]} */ ([]);
   for (const tagged of root.querySelectorAll('[data-verb]')) {
     for (const node of tagged.matches(CONTROL) ? [tagged] : tagged.querySelectorAll(CONTROL)) {
       const where = node.closest('.win')?.querySelector('.name')?.textContent ?? '', name = wordsOf(node), id = `${where}/${name}`;
@@ -32,7 +33,8 @@ export function pageControls(windows = null, root = document) {
   return out;
 }
 
-/** @param {{ windows?: any, controls?: () => { node: any, name: string, where: string, hint: string }[], leave?: () => void }} [o] windows: {item, open} of
+/** @typedef {{ node: any, name: string, where: string, hint: string }} Control */
+/** @param {{ windows?: any, controls?: () => Control[], leave?: () => void }} [o] windows: {item, open} of
  *  library.js tabs; leave: ends what has the page to itself (a recording playing), so the control picked is on show */
 export function palette({ windows = null, controls = () => pageControls(windows), leave = () => {} } = {}) {
   // the kit's text field: its label is hidden (aria-label "command"); the box keeps the palette's own class
@@ -47,7 +49,7 @@ export function palette({ windows = null, controls = () => pageControls(windows)
   list.addEventListener('mousedown', (e) => e.preventDefault());
   const box = el('div', { class: 'pal-box', role: 'dialog', 'aria-label': 'commands' }, input, list);
   const root = el('div', { class: 'pal', hidden: '' }, box);
-  let rows = [], sel = 0, back = null; // back: the element that had the focus when the palette opened
+  let rows = /** @type {Control[]} */ ([]), sel = 0, back = /** @type {HTMLElement | null} */ (null); // back: the element that had the focus when the palette opened
   // what is typed, in a control's own name before its window's or its hint's: `lamp` is the Lamp, not the first control of the Fan & lamp window
   const shown = () => {
     const q = input.value.trim().toLowerCase(), has = (/** @type {string} */ t) => t.toLowerCase().includes(q);
@@ -64,7 +66,7 @@ export function palette({ windows = null, controls = () => pageControls(windows)
         attrs: { class: 'pal-row', tabindex: -1, 'aria-current': on ? 'true' : null } }));
     }));
   }
-  function pick({ node }) {
+  function pick(/** @type {Control} */ { node }) {
     close();
     leave();
     const win = node.closest('.win');
@@ -75,8 +77,9 @@ export function palette({ windows = null, controls = () => pageControls(windows)
     spotlight(node);
   }
   /** Enter picks: this press, held or not, is the palette's; the control it moved the focus to would else take it as its own. */
+  /** @param {KeyboardEvent} e @param {Control} c */
   function pickByEnter(e, c) {
-    const held = (k) => {
+    const held = (/** @type {KeyboardEvent} */ k) => {
       if (k.key === 'Enter' && k.repeat)
         k.preventDefault();
       else
@@ -87,9 +90,9 @@ export function palette({ windows = null, controls = () => pageControls(windows)
     pick(c);
   }
   // opening remembers the focus (the ⌘K button, or the body); closing gives it back when that node is still on the page
-  function open(on) {
+  function open(/** @type {boolean} */ on) {
     if (on && root.hidden)
-      back = document.activeElement;
+      back = /** @type {HTMLElement | null} */ (document.activeElement);
     root.hidden = !on;
     if (on) {
       rows = controls();
@@ -131,7 +134,7 @@ export function palette({ windows = null, controls = () => pageControls(windows)
     close();
   });
   const trigger = button('⌘K', () => open(root.hidden), { shape: 'pill', title: 'Find a control (Ctrl/⌘ K)' });
-  const shortcut = (e) => {
+  const shortcut = (/** @type {KeyboardEvent} */ e) => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault();
     open(root.hidden);

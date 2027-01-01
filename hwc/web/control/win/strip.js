@@ -10,6 +10,7 @@ import { G, M } from './geometry.js';
 export const STRIP_MAX = 1100;
 
 // -> {at: {id: {x, y}}, top: where the block's top row starts (the columns end G above it)}
+/** @param {{ w: number, h: number }} view @param {(import('./geometry.js').Measured & { open: boolean })[]} tiles */
 export function stripLayout(view, tiles) {
   const rows = tiles.filter((t) => t.open).map((t) => [{ id: t.id, x: M, h: t.h }]); // expanded: rows of their own, on top
   let row = [], x = M;
@@ -24,7 +25,7 @@ export function stripLayout(view, tiles) {
   }
   if (row.length)
     rows.push(row);
-  const at = {};
+  const at = /** @type {Record<string, { x: number, y: number }>} */ ({});
   let y = view.h - M; // the bottom edge of the row being placed; rows are placed from the last up
   for (let i = rows.length - 1; i >= 0; i--) {
     const rowH = Math.max(...rows[i].map((t) => t.h));

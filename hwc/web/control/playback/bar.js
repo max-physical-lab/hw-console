@@ -28,7 +28,7 @@ export function playbar(on) {
   return {
     root,
     /** a run is open: its title, its machine, its length (s) */
-    open(n, k, T) {
+    open(/** @type {string} */ n, /** @type {string} */ k, /** @type {number} */ T) {
       span = T;
       put(name, n);
       put(kind, k);
@@ -42,11 +42,11 @@ export function playbar(on) {
       root.hidden = true;
     },
     /** the time shown (s) */
-    at(t) {
+    at(/** @type {number} */ t) {
       line.set(t);
       put(time, `${clock(t)} / ${clock(span)}`);
     },
-    playing(on) {
+    playing(/** @type {boolean} */ on) {
       playing = on;
       put(toggle, on ? 'Pause' : 'Play');
     },

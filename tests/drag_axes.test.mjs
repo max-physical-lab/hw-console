@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setAxes } from '../hwc/web/control/axes.js';
 
-globalThis.window = { matchMedia: () => ({ addEventListener() {} }) };
+/** @type {any} */ (globalThis).window = { matchMedia: () => ({ addEventListener() {} }) };
 const { canDrag, centerAt, dragPose } = await import('../hwc/web/control/dragmath.js');
 
 test('a drag writes the axes the machine names, wherever its table has them', () => {

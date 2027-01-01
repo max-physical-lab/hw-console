@@ -3,28 +3,30 @@
 // valueDefaults of one enum value: the Balance trial's seconds). The page keeps no copy of the host's ranges: a change to
 // host/contract/verbtable.py reaches every card. Pure: no DOM. Sent only through proto/cmd.js (cmd.run).
 
-const verbs = { rows: [] };
+/** @typedef {{ type: string, action?: string | null, widget?: string, args?: Record<string, unknown>, bounds?: Record<string, number[]>, defaults?: Record<string, any>, valueDefaults?: Record<string, Record<string, Record<string, any>>>, open?: boolean, lease?: string, pausedOk?: boolean, stop?: boolean, power?: string, drives?: boolean, data?: boolean }} VerbRow */
+/** @typedef {Record<string, any>} Values a command's args by name */
+const verbs = { rows: /** @type {VerbRow[]} */ ([]) };
 /** hello.verbs: the rows on this machine (the page reads them at every hello). */
-export function setVerbs(list) {
+export function setVerbs(/** @type {VerbRow[]} */ list) {
   verbs.rows = Array.isArray(list) ? list : [];
 }
 /** The row of (type, action) on this machine, or null (a verb not on this kind or rig). */
-export function rowOf(type, action = null) {
+export function rowOf(/** @type {string} */ type, /** @type {string | null} */ action = null) {
   return verbs.rows.find((v) => v.type === type && (v.action ?? null) === action) ?? null;
 }
 /** A row's bound for one arg (hello.verbs[].bounds), or undefined (no row, or the arg is unbounded). */
-export function rowBounds(row, key) {
+export function rowBounds(/** @type {VerbRow | null | undefined} */ row, /** @type {string} */ key) {
   return row?.bounds?.[key];
 }
 /** A row's default for one arg (hello.verbs[].defaults), or undefined. */
-export function rowDefault(row, key) {
+export function rowDefault(/** @type {VerbRow | null | undefined} */ row, /** @type {string} */ key) {
   return row?.defaults?.[key];
 }
 
-const finite = (x) => typeof x === 'number' && Number.isFinite(x);
+const finite = (/** @type {unknown} */ x) => typeof x === 'number' && Number.isFinite(x);
 
 // JSON.stringify writes NaN and ±Infinity as null: a non-finite number anywhere in a value is refused, not sent (an open row: nested too)
-function refuseNonFinite(v, where) {
+function refuseNonFinite(/** @type {unknown} */ v, /** @type {string} */ where) {
   if (typeof v === 'number') {
     if (!Number.isFinite(v))
     throw new RangeError(`${where} is ${v}, not a finite number`);
@@ -38,7 +40,7 @@ function refuseNonFinite(v, where) {
 }
 
 // a default that holds for one value of an enum arg (hello.verbs valueDefaults: {mode: {balance: {secs: 20}}}): another value sends no such arg
-const valueDefault = (row, values, key) => {
+const valueDefault = (/** @type {VerbRow} */ row, /** @type {Values} */ values, /** @type {string} */ key) => {
   for (const [enumArg, byValue] of Object.entries(row.valueDefaults ?? {})) {
     const d = byValue[values[enumArg]]?.[key];
     if (d !== undefined)
@@ -52,11 +54,11 @@ const valueDefault = (row, values, key) => {
  * given (and no default, no value default) is left out, a required one is a RangeError (a null default counts the same). A bounded arg's value (a number, or a list of them) must lie in its
  * bounds: RangeError, as the host would refuse it.
  */
-export function verbMsg(row, values = {}) {
+export function verbMsg(/** @type {VerbRow | null | undefined} */ row, /** @type {Values} */ values = {}) {
   if (!row)
     throw new RangeError('not on this machine');
   const name0 = row.action ? `${row.type}.${row.action}` : row.type;
-  const msg = { type: row.type, ...(row.action ? { action: row.action } : {}) };
+  const msg = /** @type {Values} */ ({ type: row.type, ...(row.action ? { action: row.action } : {}) });
   for (const decl of Object.keys(row.args ?? {}))
     addArg(msg, row, values, decl, name0);
   addOpenFields(msg, row, values, name0);
@@ -64,6 +66,7 @@ export function verbMsg(row, values = {}) {
 }
 
 // one declared arg (`key` or `key?`): its value, else its default; an optional one with none is left out
+/** @param {Values} msg @param {VerbRow} row @param {Values} values @param {string} decl @param {string} name0 */
 function addArg(msg, row, values, decl, name0) {
   const key = decl.replace(/\?$/, '');
   const optional = decl.endsWith('?');
@@ -79,6 +82,7 @@ function addArg(msg, row, values, decl, name0) {
 }
 
 // a bounded arg's value, or each of a list: finite and within [lo, hi] (the row's bounds, as the host would check)
+/** @param {number[] | undefined} b @param {string} name0 @param {string} key @param {any} v */
 function checkBounds(b, name0, key, v) {
   if (!b)
     return;
@@ -91,6 +95,7 @@ function checkBounds(b, name0, key, v) {
 // an open row (a sim world's): the fields beyond its args are the world's, as the page gives them (host/world/disturb.py, host/world/pitch.py)
 // a null here is refused, not sent: the host reads each field as given (host/world/kinds.py resolve: a null is no number, and
 // its check refuses it), so an absent field is left out and a null one says so on the page
+/** @param {Values} msg @param {VerbRow} row @param {Values} values @param {string} name0 */
 function addOpenFields(msg, row, values, name0) {
   if (!row.open)
     return;
@@ -108,4 +113,4 @@ function addOpenFields(msg, row, values, name0) {
 /** Whether the host has the verb (type, action) on this machine: its live row. The rows are setVerbs' (build() seeds the first
  * hello's, the verbs step re-reads them at every hello), so they are never a snapshot of another machine's; by the bus order
  * (window/registry.js) every hello step that asks runs after the verbs step set this hello's rows. */
-export const has = (type, action = null) => rowOf(type, action);
+export const has = (/** @type {string} */ type, /** @type {string | null} */ action = null) => rowOf(type, action);

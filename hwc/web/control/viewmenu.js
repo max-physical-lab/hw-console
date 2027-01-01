@@ -10,6 +10,8 @@ import { slider } from '../ui/index.js';
 import { button, el, put, seg, toggle } from './ui.js';
 // the help: groups of items (a heading and a list each)
 // The machine's own help (its tools, its keys) is given by the page (options.help); the default is the generic view's.
+/** @typedef {{ span: () => number, setSpan: (s: number) => void, onSpan: (fn: (s: number) => void) => unknown }} Feed */
+/** @typedef {{ title: string, items: (string | Node)[] }} HelpGroup */
 const HELP = [
   { title: 'Time', items: ['simulated ÷ real time (log); past what this computer runs (max, hatched) it runs flat out, behind'] },
   { title: 'Mouse', items: ['drag ⠿ (top right) to move a panel, hold Shift to snap', '− / + (top left) resize it',
@@ -19,6 +21,7 @@ const HELP = [
 
 /** show: Show's nodes; feed: the charts' (span, setSpan, onSpan); onReset: the layout's -> {button, pop}. The View ▾ button is a
  *  disclosure (aria-expanded, aria-controls the popover); its items are the kit's buttons and controls. */
+/** @param {{ show: Node[], feed: Feed, onReset: () => void, help?: HelpGroup[], helpSummary?: string, themeKey?: string }} o */
 export function viewMenu({ show, feed, onReset, help = HELP, helpSummary = 'Help: mouse, keys', themeKey = 'hwc-control-theme' }) {
   const POP = 'view-pop';
   // the look is hwc's (hwc/web/shared/theme.js): the pin, the stored choice, the system's change and another tab's storage event;
@@ -36,7 +39,7 @@ export function viewMenu({ show, feed, onReset, help = HELP, helpSummary = 'Help
   const spanOut = el('output', { id: 'span-out' }, spanText(feed.span()));
   feed.onSpan((s) => put(spanOut, spanText(s)));
 
-  const line = (label, ...c) => el('div', { class: 'vline' }, el('b', {}, label), ...c);
+  const line = (/** @type {string} */ label, /** @type {Node[]} */ ...c) => el('div', { class: 'vline' }, el('b', {}, label), ...c);
   const reset = button('Reset layout', () => onReset(), { shape: 'pill', title: 'put every panel back where it started' });
   const pop = el('div', { class: 'sys showpop viewpop', id: POP, hidden: '' },
     line('Parts', ...show),
@@ -45,7 +48,7 @@ export function viewMenu({ show, feed, onReset, help = HELP, helpSummary = 'Help
     el('details', { class: 'help' }, el('summary', {}, helpSummary), ...help.flatMap(({ title, items }) => [el('h3', {}, title), el('ul', {}, ...items.map((t) => el('li', {}, t)))])));
   const disclose = toggle({ label: 'View ▾', state: 'expanded', controls: POP, shape: 'pill', title: 'what the view draws, the look, the charts, help',
     onChange: (on) => open(on) });
-  const open = (on) => {
+  const open = (/** @type {boolean} */ on) => {
     pop.hidden = !on;
     disclose.set(on);
     if (!on)

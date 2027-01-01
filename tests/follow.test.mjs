@@ -14,7 +14,7 @@ test('the first point is itself; a jump is followed with a lag and reaches it', 
   const s = makeSmoother();
   assert.deepEqual(s.step([0, 0, 100], 0), [0, 0, 100]);
   const half = s.step([1000, 0, 100], 100); // 100 ms after a 1 m step: some of it, not all
-  assert.ok(half[0] > 100 && half[0] < 500, half[0]);
+  assert.ok(half[0] > 100 && half[0] < 500, /** @type {any} */ (half[0]));
   const late = s.step([1000, 0, 100], 100 + 3000);
   assert.ok(Math.abs(late[0] - 1000) < 1);
 });
@@ -27,9 +27,9 @@ test('the lag does not depend on the frame rate', () => {
 
 test('a bob of the body height barely moves the camera, a walk moves it fully', () => {
   const bob = run(50, 4, (t) => [0, 0, 100 + 10 * Math.sin(t * 12)]); // 10 mm bob at gait frequency
-  assert.ok(Math.abs(bob[2] - 100) < 2, bob[2]);
+  assert.ok(Math.abs(bob[2] - 100) < 2, /** @type {any} */ (bob[2]));
   const walk = run(50, 8, (t) => [300 * t, 0, 100]); // 0.3 m/s
-  assert.ok(Math.abs(walk[0] - 300 * 8) < 300 * 0.35 * 1.1, walk[0]); // trails by speed x tau
+  assert.ok(Math.abs(walk[0] - 300 * 8) < 300 * 0.35 * 1.1, /** @type {any} */ (walk[0])); // trails by speed x tau
 });
 
 test('reset forgets the past (no swoop when following starts again)', () => {

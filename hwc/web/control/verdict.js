@@ -5,8 +5,13 @@ import { words } from './axes.js';
 import { policy } from './policy.js';
 import { log } from './plain.js';
 
+/** @typedef {{ ok?: boolean, joints?: any, refused?: boolean, failed?: any[], why?: string | null, noAnswer?: boolean, error?: string }} Verdict */
+/** @typedef {(body: { pose: number[], from?: { pose: number[], joints: any } }, signal: AbortSignal) => Promise<any>} Place the host's /api/place */
+/** @type {Verdict} */
 export const SURE = { ok: true }; // a sure input's standing until its answer
+/** @param {number[]} a @param {number[]} b */
 export const same = (a, b) => a.length === b.length && a.every((x, k) => Math.abs(x - b[k]) < 1e-9);
+/** @param {any} e what place() rejected with @returns {Verdict} */
 const noAnswer = (e) => ({ noAnswer: true,
   error: e?.name === 'TimeoutError' ? `none in ${policy.verdict.timeout / 1000} s` : (e?.message ?? String(e)) });
 
@@ -14,6 +19,7 @@ const noAnswer = (e) => ({ noAnswer: true,
 // that way is refused, from pose 0 (as rig.js and the host's report). A
 // refusal stays one if the try from pose 0 gets no answer.
 // place(body, signal) -> Promise(the host's {ok, joints, failed, why}), rejects when it cannot answer.
+/** @param {Place} place @param {number[]} pose @param {{ pose: number[], joints: any } | null} from @param {AbortSignal} signal @returns {Promise<Verdict>} */
 export async function question(place, pose, from, signal) {
   let first;
   try {
@@ -37,9 +43,10 @@ export async function question(place, pose, from, signal) {
 /** The words of a target the machine cannot reach. */
 export const OUT_OF_REACH = 'Out of reach';
 /** The note a verdict of the latest input leaves ('' none). */
+/** @param {Verdict | null | undefined} v */
 export function noteOf(v) {
   if (v?.refused) {
-    log('out of reach', v.why ?? `${words.limb} ${v.failed.join(', ')}`);
+    log('out of reach', v.why ?? `${words.limb} ${(/** @type {any[]} */ (v.failed)).join(', ')}`);
     return OUT_OF_REACH;
   }
   if (v?.noAnswer) {

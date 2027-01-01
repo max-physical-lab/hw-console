@@ -136,7 +136,7 @@ export async function startReplay({ boot: bootWith = hwcBoot, ui = defaultUi, ru
     const r = byName.get(o.value);
     if (r?.invalid) { o.disabled = true; o.title = `not a run file: ${r.invalid}`; }
   }
-  const menu = ui.select('speed', speeds.map((k) => [k, `${k}×`]), String(speed), (k) => player.speed(k));
+  const menu = ui.select('speed', speeds.map((k) => [k, `${k}×`]), String(speed), (k) => player.speed(/** @type {number} */ (k)));
   stack.append(ui.card('Recorded run', pick.root, ui.buttons(play, restart), time.root, menu.root, ...controls(ctx), status.root));
   centerBetweenDocks(v, left, right, bottom);
   // the transport: nothing to play, seek or pace until a run is accepted
@@ -186,7 +186,7 @@ export async function startReplay({ boot: bootWith = hwcBoot, ui = defaultUi, ru
       shown = name;
       loaded = true;
       player.load(next); // stops the player; the frame it draws is the new run's first
-      player.speed(menu.get());
+      player.speed(/** @type {number} */ (menu.get()));
       if (prev.wasPlaying) player.play();
       lockTransport(false);
       const warn = runWarning(next, robotHash); // not a refusal: the run plays, the status says it may not match

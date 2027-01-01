@@ -17,26 +17,35 @@ import { pointRay, visible } from './ray.js';
 
 // part: {ids: the parts a press may grab, center: [x, y, z] they turn about at pose 0}; router: pointer.js; active() -> a drag may start (a slider mode, powered, connected); pose() -> the target now;
 // onDrag(pose) while it drags, onDrop(pose) when it ends; streaming() -> Stream (an Escape then keeps the last streamed pose).
+/** @typedef {import('./dragmath.js').DragKind} DragKind */
+/** @typedef {{ id: number, x: number, y: number, grab: number[], start: number[], kind: DragKind, plane: { point: number[], normal: number[] }, moved: boolean, last: number[] | null, center: number[] }} Press */
+/**
+ * @param {{ v: import('./ray.js').Viewer, parts: ReturnType<typeof import('../shared/parts.js').organize> }} app @param {{ stop: () => void }} camera
+ * @param {ReturnType<typeof import('./pointer.js').makeRouter>} router
+ * @param {{ part: { ids: any[], center: number[] }, active: () => boolean, pose: () => number[], onDrag: (p: number[]) => void, onDrop: (p: number[]) => void, streaming?: () => boolean }} o
+ */
 export function attachDrag(app, camera, router, { part, active, pose, onDrag, onDrop, streaming = () => false }) {
   const { v, parts } = app;
   const canvas = v.renderer.domElement, picker = pointRay(v);
   const dragged = new Set(part.ids);
-  let press = null, frame = 0, next = null; // press: the grab; next: the pose waiting for the frame
+  let press = /** @type {Press | null} */ (null), frame = 0, next = /** @type {number[] | null} */ (null); // press: the grab; next: the pose waiting for the frame
 
-  const rayAt = (x, y) => picker.aim(x, y).ray;
+  const rayAt = (/** @type {number} */ x, /** @type {number} */ y) => picker.aim(x, y).ray;
   // the first hit on the platform, if nothing opaque is in front of it (clear bodies are looked through)
+  /** @param {number} x @param {number} y */
   function grabAt(x, y) {
     for (const h of picker.aim(x, y).intersectObject(parts.root, true)) {
-      if (!h.object.isMesh || !visible(h.object))
+      if (!(/** @type {import('three').Mesh} */ (h.object)).isMesh || !visible(h.object))
         continue;
       if (dragged.has(h.object.userData.id))
         return h.point.toArray();
-      if ((h.object.userData.opacity ?? 1) >= 1 && h.object.material.opacity >= 1)
+      if ((h.object.userData.opacity ?? 1) >= 1 && (/** @type {import('three').Mesh<any, import('three').Material>} */ (h.object)).material.opacity >= 1)
         return null;
     }
     return null;
   }
 
+  /** @param {number[]} p */
   function send(p) {
     next = p;
     if (!frame)
@@ -48,6 +57,7 @@ export function attachDrag(app, camera, router, { part, active, pose, onDrag, on
     });
   }
 
+  /** @param {PointerEvent} e */
   function claim(e) {
     if (!active())
       return null;
@@ -64,9 +74,10 @@ export function attachDrag(app, camera, router, { part, active, pose, onDrag, on
       center: centerAt(part.center, start) };
     camera.stop();
     canvas.setPointerCapture(e.pointerId);
-    return { move, up: (e) => end(e, true), cancel: () => end(null, false) };
+    return { move, up: (/** @type {PointerEvent} */ e) => end(e, true), cancel: () => end(null, false) };
   }
 
+  /** @param {PointerEvent} e */
   function move(e) {
     if (!press || e.pointerId !== press.id)
       return;
@@ -79,6 +90,7 @@ export function attachDrag(app, camera, router, { part, active, pose, onDrag, on
       send(press.last = dragPose(press.start, press.kind, press.grab, at, press.center));
   }
 
+  /** @param {PointerEvent | null} e @param {boolean} drop */
   function end(e, drop) { // e null: cancelled (Escape): the part goes back where it was picked up
     const p = press;
     if (!p)
@@ -97,6 +109,6 @@ export function attachDrag(app, camera, router, { part, active, pose, onDrag, on
       onDrop(p.start); // Drag: back to the start; Stream: it stays where it was streamed
   }
   // the cursor over the part (the router asks at most every 50 ms)
-  router.add({ name: 'pose', tool: 'move', prio: 1, claim, hover: (e) => (active() && grabAt(e.clientX, e.clientY) ? 'move' : null) });
+  router.add({ name: 'pose', tool: 'move', prio: 1, claim, hover: (/** @type {PointerEvent} */ e) => (active() && grabAt(e.clientX, e.clientY) ? 'move' : null) });
   return { dragging: () => !!press?.moved };
 }

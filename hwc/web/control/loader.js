@@ -12,8 +12,8 @@ import { num } from '../ui/format.js'; // the kit's plumbing only (never ui.js):
 import { makeStartup, mb } from './startup.js';
 
 export const startup = makeStartup();
-const root = document.getElementById('loading');
-const fill = /** @type {HTMLElement} */ (root.querySelector('.ld-bar i')), line = root.querySelector('.ld-now');
+const root = /** @type {HTMLElement} */ (document.getElementById('loading'));
+const fill = /** @type {HTMLElement} */ (root.querySelector('.ld-bar i')), line = /** @type {HTMLElement} */ (root.querySelector('.ld-now'));
 const frame = { queued: false };
 
 function pageCode() { // the page and every file fetched so far: what the page's code took
@@ -58,6 +58,7 @@ export function codeLoaded() {
   draw();
 }
 
+/** @param {string | null} id @param {string} message */
 export function fail(id, message) {
   startup.fail(id, message);
   render();

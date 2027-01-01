@@ -15,9 +15,13 @@ import { stateWord } from './notice/index.js';
 // who: what this page's claims call it (shown to the other pages), given by the page (makeLease's `who`)
 export { ARM_MS }; // a takeover's second press, within this (ui.js)
 
+/** @typedef {{ driver?: number | null, lease?: { holder: number | null, who: string | null, ttl: number | null, held?: unknown } | null }} LeaseFrame */
+/** @typedef {{ text: string, tone: string, mine: boolean, free: boolean, canClaim: boolean, canTake: boolean, lead: string | null }} LeaseView */
+/** @param {string} who */
 const plain = (who) => Object.freeze({ [who]: 'another page' }); // a holder by the name it claims with; any other is a program
 
 // frame {driver, lease: {holder, who, ttl, held}}, you (hello.you) -> the chip's state: pure
+/** @param {LeaseFrame | null | undefined} f @param {number | null} you @returns {LeaseView} */
 export function leaseView(f, you, who = 'this page') {
   const l = f?.lease ?? { holder: f?.driver ?? null, who: null, ttl: null };
   if (l.held) // never this page's: its connection names no hold
@@ -27,14 +31,17 @@ export function leaseView(f, you, who = 'this page') {
   if (l.holder === you)
     return { text: 'you', tone: 'fine', mine: true, free: false, canClaim: false, canTake: false, lead: null };
   const whoText = `#${l.holder} ${l.who ?? 'agent'}`, lapsed = l.ttl != null && l.ttl <= 0;
-  return { text: lapsed ? 'nobody' : plain(who)[l.who] ?? 'an agent', tone: lapsed ? 'cool' : 'hot',
+  return { text: lapsed ? 'nobody' : plain(who)[/** @type {string} */ (l.who)] ?? 'an agent', tone: lapsed ? 'cool' : 'hot',
     mine: false, free: false, canClaim: lapsed, canTake: !lapsed, lead: whoText };
 }
 
 // The message the chip's button sends now (null: none): a claim once lapsed, a hand-over (two presses) while live.
+/** @param {LeaseView} v */
 export const takeMsg = (v, who = 'this page') => (v.canClaim ? cmd.build('claim', null, { who }) : v.canTake ? cmd.build('claim', 'take', { who }) : null);
 
 // send(msg), up(): the link's; visible(): whether the page is seen (document.visibilityState); clock(): ms; every: setInterval.
+/** @param {{ send: (msg: any, opts?: { report?: boolean }) => unknown, who?: string, up?: () => boolean, visible?: () => boolean, clock?: () => number,
+ *   every?: (fn: () => void, ms: number) => unknown, later?: (fn: () => void, ms: number) => unknown, refused?: ((r: any) => void) | null }} o */
 export function makeLease({ send, who = 'this page', up = () => true, visible = () => document.visibilityState === 'visible', clock = () => performance.now(),
   every = policy.every, later = policy.after, refused = null }) { // refused(r): a renewal the page cannot build (refusals.js routes it)
   const word = el('span', { class: 'lword', 'data-verb': 'claim', 'data-widget': 'lease.chip', title: 'who drives the machine' }, '–');
@@ -53,7 +60,7 @@ export function makeLease({ send, who = 'this page', up = () => true, visible = 
   }, { shape: 'pill', title: 'Take control of the machine', attrs: { hidden: '' } }), 'claim.take', 'lease.take');
   const root = el('div', { class: 'sec lease' }, el('b', {}, 'DRIVER'), word, take);
   // renewMs is 1000 until the hello sets it; renew() does nothing before a hello (`you` is null, so view.mine is false): the 1000 is never used
-  let you = null, renewMs = policy.lease.renew, view = leaseView(null, null, who), lastClaim = -Infinity, timer = /** @type {any} */ (0);
+  let you = /** @type {number | null} */ (null), renewMs = policy.lease.renew, view = leaseView(null, null, who), lastClaim = -Infinity, timer = /** @type {any} */ (0);
   let takeKey = 'claim.take'; // the command the take's busy asks (its end's words)
   const arm = arming(clock); // a hand-over's two presses (ui.js)
 
@@ -73,7 +80,7 @@ export function makeLease({ send, who = 'this page', up = () => true, visible = 
       take.textContent = confirming ? 'Sure?' : 'Take control';
     }
   };
-  inflight.on((key) => {
+  inflight.on((/** @type {string} */ key) => {
     if (key === 'claim.take' || key === 'claim')
     paint();
   }); // the press, the frame that shows it, a refusal, a lapse
@@ -88,6 +95,7 @@ export function makeLease({ send, who = 'this page', up = () => true, visible = 
   return {
     root,
     view: () => view,
+    /** @param {{ you?: number | null, leaseRenewS?: number }} m */
     hello(m) {
       you = m.you ?? null;
       renewMs = 1000 * (m.leaseRenewS ?? policy.lease.renewDefaultS);
@@ -106,6 +114,7 @@ export function makeLease({ send, who = 'this page', up = () => true, visible = 
       policy.clear(timer);
       paint();
     },
+    /** @param {LeaseFrame} f */
     frame(f) {
       view = leaseView(f, you, who);
       paint();

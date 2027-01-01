@@ -6,7 +6,7 @@
 // itself the report (the camera's health: 503 down/dead): getJsonAny returns the body whatever the status.
 
 /** a fetch Response -> its parsed body, or the host's refusal as an Error */
-export async function unwrap(res, hint = '') {
+export async function unwrap(/** @type {Response} */ res, hint = '') {
   let body = null, parsed = true;
   try {
     body = await res.json();
@@ -21,10 +21,12 @@ export async function unwrap(res, hint = '') {
 }
 
 /** GET `url` as JSON (the host's refusal throws, see unwrap) */
+/** @type {(url: string, init?: RequestInit) => Promise<any>} */
 export const getJson = async (url, init) => unwrap(await fetch(url, init));
 
 /** GET `url` as JSON whatever the status (null when the body is not JSON): for answers whose status is the report
  * itself (the camera's health: 503 down/dead), where throwing would discard the diagnosis the body carries */
+/** @type {(url: string, init?: RequestInit) => Promise<any>} */
 export const getJsonAny = async (url, init) => {
   const r = await fetch(url, init);
   return r.json().catch(() => null);

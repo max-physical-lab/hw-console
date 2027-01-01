@@ -19,6 +19,7 @@ const TOL = 1e-9;
 
 // walls: {pose, lo, hi} (absolute, 6 each: the target asked and the reply's
 // intervals) or null; pose: 6 absolute.
+/** @param {{ pose: number[], lo: number[], hi: number[] } | null} walls @param {number[]} pose */
 export function inWall(walls, pose) {
   if (!walls)
     return false;

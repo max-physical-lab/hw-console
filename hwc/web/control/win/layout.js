@@ -4,11 +4,16 @@
 // the view is {w, h}. A box's id and saved flag ride along ({id, saved}).
 import { G, M, bottomOf, topOf } from './geometry.js';
 
+/** @typedef {import('./geometry.js').Box} Box */
+/** @typedef {import('./geometry.js').View} View */
+/** @typedef {Record<string, { a: import('./geometry.js').Anchor, s: string }>} Saved the remembered layout */
+/** @typedef {Box & { id: string, saved?: boolean, pinned?: boolean, over?: Set<string> }} Item a box with its window's id */
 const STEP = 16; // px: the grid the nearest free place is searched on, after the windows' own edges
 
 // a remembered layout as it should be ({id: {a: anchor, s: size}}; another version's, or a hand-edited one: what is not, is dropped)
-const fine = (a) => a && (a.h === 'l' || a.h === 'r') && (a.v === 't' || a.v === 'b')
+const fine = (/** @type {any} */ a) => a && (a.h === 'l' || a.h === 'r') && (a.v === 't' || a.v === 'b')
   && Number.isFinite(a.x) && Number.isFinite(a.y);
+/** @param {unknown} s @returns {Saved | null} */
 export function valid(s) {
   if (!s || typeof s !== 'object' || Array.isArray(s))
     return null;
@@ -16,14 +21,15 @@ export function valid(s) {
   return Object.keys(out).length ? out : null;
 }
 
-export const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+export const hit = (/** @type {Box} */ a, /** @type {Box} */ b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 // a box inside the view: its margins M (the top: TOP, under the top bar)
-const inside = (b, view) => b.x >= M && b.x + b.w <= view.w - M && b.y >= topOf(view) && b.y + b.h <= bottomOf(view);
+const inside = (/** @type {Box} */ b, /** @type {View} */ view) => b.x >= M && b.x + b.w <= view.w - M && b.y >= topOf(view) && b.y + b.h <= bottomOf(view);
 
 // The nearest place {x, y} where a box of b's size is inside the view and
 // clear of the others, from `from`: beside or below or above one of them, or
 // anywhere on the grid. null: there is none.
+/** @param {{ w: number, h: number }} size @param {Box[]} others @param {View} view @param {{ x: number, y: number }} from */
 export function nearestFree({ w, h }, others, view, from) {
   const cands = [];
   for (const o of others) {
@@ -32,7 +38,7 @@ export function nearestFree({ w, h }, others, view, from) {
   for (let y = topOf(view); y <= bottomOf(view) - h; y += STEP)
     for (let x = M; x <= view.w - M - w; x += STEP)
     cands.push({ x, y });
-  let best = null, bd = Infinity;
+  let best = /** @type {Box | null} */ (null), bd = Infinity;
   for (const c of cands) {
     const b = { x: Math.round(c.x), y: Math.round(c.y), w, h };
     if (!inside(b, view) || others.some((o) => hit(b, o)))
@@ -48,6 +54,7 @@ export function nearestFree({ w, h }, others, view, from) {
 
 // Whether the layout is not clear: two boxes overlap, or a box runs past the view's bottom (its margin, or a strip's top),
 // its left edge, or its right margin.
+/** @param {Box[]} boxes @param {View} view */
 export function clashes(boxes, view) {
   return boxes.some((b, i) => b.y + b.h > bottomOf(view) || b.x < 0 || b.x + b.w > view.w - M
     || boxes.some((o, j) => j > i && hit(b, o)));
@@ -56,6 +63,7 @@ export function clashes(boxes, view) {
 // Who moves when two boxes overlap: an unsaved one (the plan's) before a saved
 // one (the user's); of two unsaved, the later listed; of two saved, only the
 // window pref (the one the user grew) moves, else neither (a drag stands).
+/** @param {Item} a @param {Item} b @param {string | null} pref */
 function mover(a, b, pref) {
   if (a.saved !== b.saved)
     return a.saved ? b : a;
@@ -69,9 +77,10 @@ function mover(a, b, pref) {
 // moving window goes to its nearest free place. -> {moves: [{id, x, y}],
 // failed}: failed when pref (a window the user grew) has no clear place, then
 // nothing moves (the caller reverts its change). A window with no room stays.
+/** @param {Item[]} list @param {View} view @param {string | null} [pref] */
 export function clear(list, view, pref = null) {
   const cur = list.map((b) => ({ ...b }));
-  const moves = [], stuck = new Set();
+  const moves = /** @type {{ id: string, x: number, y: number }[]} */ ([]), stuck = /** @type {Set<string>} */ (new Set());
   for (let n = 0; n < 4 * list.length + 4; n++) {
     let pick = -1;
     for (let i = 0; i < cur.length && pick < 0; i++) {
@@ -106,8 +115,9 @@ export function clear(list, view, pref = null) {
 // never moves) and `over`, the ids the user laid it over (that overlap stands). The larger keeps its place, or takes the nearest that is free of
 // the larger ones: it is the one in use, and a smaller one gives way. others: the fixed boxes.
 // -> [{id, x, y}]; one with no free place stays.
+/** @param {Item[]} list @param {Box[]} others @param {View} view */
 export function aside(list, others, view) {
-  const placed = [], moves = [];
+  const placed = /** @type {Item[]} */ ([]), moves = /** @type {{ id: string, x: number, y: number }[]} */ ([]);
   for (const b of list.toSorted((p, q) => (q.pinned ? 1 : 0) - (p.pinned ? 1 : 0) || q.w * q.h - p.w * p.h)) {
     const covered = placed.some((o) => hit(b, o) && !b.over?.has(o.id) && !o.over?.has(b.id));
     const at = covered && !b.pinned ? nearestFree(b, [...placed, ...others], view, b) : null;

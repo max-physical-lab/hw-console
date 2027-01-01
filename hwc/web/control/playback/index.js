@@ -12,11 +12,12 @@ import { history, loadFrames, runOf } from './frames.js';
  *  window too, for its E-stop: the machine may move, and every power word but `off` may hold power. @param {{ playback: any, power: string }} s */
 export const replaying = (s) => (s.playback == null ? null : s.power === 'off' ? 'alone' : 'powered');
 
-/** @param {{ bus: any, store: any, feed: any, origin: () => string, say: (text: string) => void, hooks: { enter: () => void, exit: () => void }, load?: typeof loadFrames }} o */
-export function makePlayback({ bus, store, feed, origin, say, hooks, schema, load = (o, n) => loadFrames(o, n, schema) }) {
-  let doc = null, last = -1;
-  const draw = (s) => {
-    const i = doc && s.t >= doc.frames.at(-1).t ? doc.frames.length - 1 : s.i; // (the player's `i` is the sample before the time: at the end, the last one)
+/** @typedef {import('./frames.js').FramesDoc} FramesDoc */
+/** @param {{ bus: any, store: any, feed: any, origin: () => string, say: (text: string) => void, hooks: { enter: () => void, exit: () => void }, schema?: string, load?: (origin: string, name: string) => Promise<FramesDoc> }} o */
+export function makePlayback({ bus, store, feed, origin, say, hooks, schema, load = (/** @type {string} */ o, /** @type {string} */ n) => loadFrames(o, n, schema) }) {
+  let doc = /** @type {FramesDoc | null} */ (null), last = -1;
+  const draw = (/** @type {{ t: number, i: number, ended?: boolean }} */ s) => {
+    const i = doc && s.t >= /** @type {import('./frames.js').Frame} */ (doc.frames.at(-1)).t ? doc.frames.length - 1 : s.i; // (the player's `i` is the sample before the time: at the end, the last one)
     const f = doc?.frames[i];
     if (f && i !== last) {
       last = i;
@@ -26,11 +27,11 @@ export function makePlayback({ bus, store, feed, origin, say, hooks, schema, loa
     if (s.ended)
       bar.playing(false);
   };
-  const player = makePlayer(draw, { onError: (e) => {
+  const player = makePlayer(draw, { onError: /** @type {any} */ ((/** @type {Error} */ e) => {
     log('playback', e.message);
     say('Playback stopped');
     exit();
-  } });
+  }) });
   const bar = playbar({
     play: () => {
       player.play();
@@ -42,6 +43,7 @@ export function makePlayback({ bus, store, feed, origin, say, hooks, schema, loa
     seek, jump: (ds) => seek(player.now() + ds), speed: (k) => player.speed(k), exit: () => exit(),
   });
   /** to time `s` (clamped to the run): the time charts are refilled with the history before it, then the frame itself is drawn */
+  /** @param {number} s */
   function seek(s) {
     if (!doc)
       return;
@@ -54,13 +56,14 @@ export function makePlayback({ bus, store, feed, origin, say, hooks, schema, loa
   }
   let asked = 0; // the last press of Play
   /** play run `name` (of the hub this page's line is on): false, and said, when it cannot be */
+  /** @param {string} name */
   async function enter(name) {
     const ask = ++asked;
     let got;
     try {
       got = await load(origin(), name);
     } catch (e) {
-      log(`playback ${name}`, e.message);
+      log(`playback ${name}`, /** @type {Error} */ (e).message);
       if (ask === asked)
         say('Couldn\'t open the recording');
       return false;

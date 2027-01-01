@@ -10,11 +10,15 @@ const LINK = Object.freeze({
 });
 
 // hello, frame -> {text, tone}: pure
+/** @typedef {{ kind?: string }} Hello */
+/** @typedef {{ sim?: unknown, t?: number, machine?: { link?: string } }} Frame */
+/** @param {Hello | null | undefined} hello @param {Frame | null | undefined} frame */
 export function pill(hello, frame) {
-  const kind = hello?.kind ?? 'sim', link = LINK[frame?.machine?.link];
-  return { text: `${kind.toUpperCase()}${kind !== 'sim' && link ? ` · ${link.text}` : ''}`, tone: TONE[kind] ?? 'alarm' };
+  const kind = hello?.kind ?? 'sim', link = LINK[/** @type {keyof typeof LINK} */ (frame?.machine?.link)];
+  return { text: `${kind.toUpperCase()}${kind !== 'sim' && link ? ` · ${link.text}` : ''}`, tone: TONE[/** @type {keyof typeof TONE} */ (kind)] ?? 'alarm' };
 }
 
+/** @param {{ name?: string, short?: string }} [o] */
 export function machinePill({ name = 'Machine', short = name } = {}) {
   const badge = el('span', { class: 'mbadge', title: 'the machine this page commands' }, '–');
   const sub = el('span', { class: 'msub' }, '');
@@ -22,25 +26,25 @@ export function machinePill({ name = 'Machine', short = name } = {}) {
   const head = el('div', { class: 'row head' }, badge, el('div', { class: 'mtitle' }, el('b', {}, name), sub), state);
   const edge = el('div', { class: 'machine-edge' });
   document.body.append(edge);
-  let h = null;
+  let h = /** @type {Hello | null} */ (null);
   return {
     head,
     kind: () => h?.kind ?? 'sim',
-    hello(m) {
+    hello(/** @type {Hello} */ m) {
       h = m;
       const kind = String(m.kind ?? 'sim');
       document.title = `[${kind.toUpperCase()}] ${short}`;
       put(badge, kind.toUpperCase());
       edge.dataset.kind = kind;
-      put(sub, WHAT[kind] ?? '');
+      put(sub, WHAT[/** @type {keyof typeof WHAT} */ (kind)] ?? '');
     },
-    frame(f) {
+    frame(/** @type {Frame} */ f) {
       if (f.sim) {
         put(state, `t ${num(f.t, 1)} s`);
         state.className = 'mstate';
         return;
       }
-      const v = LINK[f.machine?.link] ?? { text: '–', tone: 'cool' };
+      const v = LINK[/** @type {keyof typeof LINK} */ (f.machine?.link)] ?? { text: '–', tone: 'cool' };
       put(state, `● ${v.text}`);
       state.className = `mstate ${v.tone}`;
     },

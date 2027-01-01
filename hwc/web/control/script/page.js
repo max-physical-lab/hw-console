@@ -34,9 +34,11 @@ export function startRoutinesPage({ draft } = {}) {
   };
   const say = note(), says = { plan: note(), shelf: note(), runs: note() };
 
-  const app = { link: null, editor: null, gens: '' }; // the line (made below) and the editor (made at the first hello that has generators)
-  const send = (m, o) => app.link.send(m, o);
-  const refuse = (r) => cardOf(r.re, r.action).set(r.message, 'bad');
+  /** @typedef {import('../plain.js').Refusal} Refusal */
+  /** @typedef {import('./compileloop.js').RoutinesMessage} RoutinesMessage */
+  const app = /** @type {{ link: ReturnType<typeof makeLink> | null, editor: ReturnType<typeof makeEditor> | null, gens: string }} */ ({ link: null, editor: null, gens: '' }); // the line (made below) and the editor (made at the first hello that has generators)
+  const send = (/** @type {Parameters<ReturnType<typeof makeLink>['send']>[0]} */ m, /** @type {{ report?: boolean }} */ o) => /** @type {NonNullable<typeof app.link>} */ (app.link).send(m, o);
+  const refuse = (/** @type {Refusal} */ r) => cardOf(r.re, r.action).set(r.message, 'bad');
   /** the line of the card a verb's button is on @param {string} [type] @param {string | null} [action] */
   const cardOf = (type, action) => (type === 'runs' ? says.runs : type !== 'routines' ? say : action === 'delete' || action === 'deleted' ? says.shelf : says.plan);
 
@@ -47,10 +49,11 @@ export function startRoutinesPage({ draft } = {}) {
   function listRuns() {
     cmd.run(send, 'runs', 'list', {}, refuse);
   } // the routines catalogue, told to this page (the runs are read over HTTP: rundata.js)
-  store.subscribe((s) => s.link, lock);
+  store.subscribe((/** @type {{ link: boolean }} */ s) => s.link, lock);
 
   // the page's refusal path (proto/cmd.js: a command with no handler of its own): the ask it names ends, and the words are said on the page's line
   // (a refusal the host sent, or one this page shaped before sending: both come here)
+  /** @param {Refusal} r */
   function refused(r) {
     const ended = inflight.refuse(r.re, r.action, r.ask, String(r.message ?? ''));
     if (ended && r.re === 'routines' && r.action === 'compile')
@@ -59,6 +62,7 @@ export function startRoutinesPage({ draft } = {}) {
   }
   cmd.setRefusalSink(refused);
 
+  /** @param {{ verbs?: any, generators?: any[] }} m the hello (the whole message goes to the store) */
   function onHello(m) {
     inflight.clear();
     plan.forget();
@@ -77,7 +81,7 @@ export function startRoutinesPage({ draft } = {}) {
       app.gens = key;
       for (const b of app.editor?.root.querySelectorAll('button') ?? [])
         unbindLock(b); // (the old forms' gate subscriptions go with them)
-      app.editor = makeEditor({ generators: m.generators, plan, send, gate, say: says.plan, draft });
+      app.editor = makeEditor({ generators: /** @type {any[]} */ (m.generators), plan, send, gate, say: says.plan, draft });
       editorSlot.replaceChildren(app.editor.root);
     }
     app.editor.ask();
@@ -86,11 +90,13 @@ export function startRoutinesPage({ draft } = {}) {
   }
 
   const FAILED = Object.freeze({ got: 'Couldn\'t open it', saved: 'Couldn\'t save it', deleted: 'Couldn\'t delete it' });
+  /** @param {RoutinesMessage} m */
   function fail(m) {
     log(`routines ${m.action}`, m.error);
-    cardOf('routines', m.action).set(FAILED[m.action] ?? 'Couldn\'t do that', 'bad');
+    cardOf('routines', m.action).set(/** @type {Readonly<Record<string, string>>} */ (FAILED)[m.action] ?? 'Couldn\'t do that', 'bad');
   }
 
+  /** @param {RoutinesMessage} m */
   function onRoutines(m) {
     plan.message(m);
     if (m.action === 'saved' && m.ok) {
@@ -103,6 +109,7 @@ export function startRoutinesPage({ draft } = {}) {
       fail(m);
   }
 
+  /** @param {string} text */
   function down(text) {
     plan.forget();
     data.forget();

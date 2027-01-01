@@ -2,6 +2,7 @@
 // is being certified and planned as, while the host works on it: {kind, name, stage?, percent?}, the kinds move | script | record | balance | stream.
 // Go (move) reads it here (a routine's Run certifies nothing: it was compiled).
 /** The frame's certifying when its kind is one of `kinds` (a kind or an array of kinds), else null. */
+/** @param {any} f a host frame @param {string | string[]} kinds @returns {{ kind: string, name: string, stage?: string, percent?: number } | null} */
 export function certifyingOf(f, kinds) {
   const c = f?.host?.certifying ?? null;
   if (c == null)

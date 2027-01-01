@@ -23,7 +23,7 @@ const checkTone = (who, tone) => {
   }
 };
 
-/** @param {string} who @param {string} name @param {unknown} f a fraction or null (a number is any number: non-finite hides) */
+/** @param {string} who @param {string} name @param {unknown} f a fraction or null (a number is any number: non-finite hides) @param {string} fix */
 const checkTick = (who, name, f, fix) => {
   if (f !== null && typeof f !== 'number') throw fail(who, `${name} must be a number or null, got ${describe(f)}`, fix);
 };

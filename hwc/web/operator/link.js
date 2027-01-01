@@ -13,14 +13,16 @@ const RETRY_MS = 1000;
 const SILENT_MS = 4000;
 const DELAY_MS = 40; // behind the host: two frames at 50 Hz; bursts and jitter make the playout keep further behind by itself (playout.js)
 
+/** @typedef {{ push: (frame: any) => void, tick: () => boolean, after: (fn: () => void) => void, flush: () => void, reset: () => void }} Pacer */
 // The operator's pacer: each frame blended at DELAY_MS behind, drawn once per animation frame; a message runs at once.
 // Pacer contract: push(frame), tick() -> whether more is due (the link asks again at the next animation frame), after(fn), flush(), reset().
+/** @param {(frame: any) => void} deliver @returns {Pacer} */
 export function blendedPacer(deliver) {
   const play = makePlayout({ delay: DELAY_MS });
   return {
-    push: (f) => play.push(f, performance.now()),
+    push: (/** @type {any} */ f) => play.push(f, performance.now()),
     tick() { const now = performance.now(), f = play.at(now); if (f) deliver(f); return play.pending(now); },
-    after: (fn) => fn(),
+    after: (/** @type {() => void} */ fn) => fn(),
     flush() {},
     reset: () => play.reset(),
   };
@@ -28,12 +30,15 @@ export function blendedPacer(deliver) {
 
 const wsUrl = () => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
 
+/** @param {{ url?: string, playout?: (deliver: (frame: any) => void) => Pacer, onHello?: (m: any) => void, onFrame?: (m: any) => void, onMessage?: (m: any) => void,
+ *   onState?: (state: 'up' | 'down' | 'moving', ever: boolean) => void, now?: () => number, open?: (url: string) => WebSocket, raf?: (fn: () => void) => unknown,
+ *   retryMs?: number, silentMs?: number }} [o] */
 export function makeLink({ url: first = wsUrl(), playout = blendedPacer, onHello = (..._a) => {}, onFrame = (..._a) => {}, onMessage = (..._a) => {},
   onState = (..._a) => {}, now = () => performance.now(), open = (u) => new WebSocket(u), raf = (fn) => requestAnimationFrame(fn),
   retryMs = RETRY_MS, silentMs = SILENT_MS } = {}) {
   // ws: the current line; up: it is open; ever: a line has been up (a failed redial is not "no host"); due: frames are expected
-  let ws = null, up = false, ever = false, ticking = false, heard = 0, due = false, url = first, redial = null;
-  const guard = (fn) => (m) => { try { fn(m); } catch (e) { console.error(e); } }; // a handler that throws costs its own message only
+  let ws = /** @type {WebSocket | null} */ (null), up = false, ever = false, ticking = false, heard = 0, due = false, url = first, redial = /** @type {any} */ (null);
+  const guard = (/** @type {(m: any) => void} */ fn) => (/** @type {any} */ m) => { try { fn(m); } catch (e) { console.error(e); } }; // a handler that throws costs its own message only
   const [hello, frame, other] = [onHello, onFrame, onMessage].map(guard);
   const pacer = playout(frame);
   const hidden = () => typeof document !== 'undefined' && document.hidden;
@@ -42,7 +47,7 @@ export function makeLink({ url: first = wsUrl(), playout = blendedPacer, onHello
     try { more = pacer.tick(); } finally { ticking = more; if (more) raf(tick); } // a throw in a handler is guarded; this is the last resort
   };
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.hidden) pacer.flush(); });
-  const ordered = (m) => { if (hidden()) other(m); else pacer.after(() => other(m)); };
+  const ordered = (/** @type {any} */ m) => { if (hidden()) other(m); else pacer.after(() => other(m)); };
 
   function connect() {
     const s = ws = open(url);
@@ -61,7 +66,7 @@ export function makeLink({ url: first = wsUrl(), playout = blendedPacer, onHello
     s.onclose = () => { if (s === ws) lost(); };
   }
   function lost() { // this line is over (closed, or silent): what it sent is shown before "down" is, then another is dialled
-    const s = ws;
+    const s = /** @type {WebSocket} */ (ws);
     ws = null;
     up = false;
     s.onclose = null;
@@ -75,8 +80,9 @@ export function makeLink({ url: first = wsUrl(), playout = blendedPacer, onHello
 
   return {
     up: () => up,
-    send(msg) { if (!ws || !up) return false; ws.send(JSON.stringify(msg)); return true; },
+    send(/** @type {unknown} */ msg) { if (!ws || !up) return false; ws.send(JSON.stringify(msg)); return true; },
     url: () => url,
+    /** @param {string} next */
     retarget(next) { // state 'moving' (not 'down': the page chose it); nothing of the old line is handed on after this
       const s = ws;
       url = next; ws = null; up = false; due = false;

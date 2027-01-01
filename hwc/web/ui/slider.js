@@ -93,8 +93,8 @@ const mapFor = (who, scale, lo, hi) => {
  * @property {((x: number) => string) | null} [format] readout 'output' only: the text of x, the unit added after it; null: String
  * @property {((x: number) => string) | null} [valuetext] readout 'none' only: the text a screen reader reads for x
  * @property {boolean} [overflow] keep a value beyond the track (see the header)
- * @property {number} [precision] an integer from 0 to 20: the value rounded to that many decimals (see the header)
- * @property {Record<string, any>} [attrs] the range's attrs (class, id, aria-*, data-*; no on* listeners)
+ * @property {number | null} [precision] an integer from 0 to 20: the value rounded to that many decimals (see the header)
+ * @property {Record<string, any> | null} [attrs] the range's attrs (class, id, aria-*, data-*; no on* listeners)
  */
 /**
  * @param {SliderOpts} o

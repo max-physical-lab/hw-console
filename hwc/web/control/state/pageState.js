@@ -14,6 +14,7 @@
 export const FIELDS = Object.freeze(['mode', 'power', 'lease', 'paused', 'link', 'ready', 'hello', 'session', 'playback', 'calibrating', 'held']);
 
 // two selected values are the same when they are the same value, or objects with the same fields (Object.is each)
+/** @param {any} a @param {any} b */
 const same = (a, b) => {
   if (Object.is(a, b))
     return true;
@@ -25,10 +26,10 @@ const same = (a, b) => {
 
 /** @param {Partial<Record<(typeof FIELDS)[number], any>>} init */
 export function createPageState(init = {}) {
-  let state = { mode: null, power: 'unknown', lease: null, paused: false, link: false, ready: null, hello: null, session: 0, playback: null, calibrating: false, held: null, ...init };
-  const subs = [];
+  let state = /** @type {Record<(typeof FIELDS)[number], any>} */ ({ mode: null, power: 'unknown', lease: null, paused: false, link: false, ready: null, hello: null, session: 0, playback: null, calibrating: false, held: null, ...init });
+  const subs = /** @type {{ check: () => void }[]} */ ([]);
   // set(patch): the fields that change; the subscribers whose selected value changed are called after the write
-  const set = (patch) => {
+  const set = (/** @type {Partial<Record<(typeof FIELDS)[number], any>>} */ patch) => {
     const next = { ...state, ...patch };
     if (FIELDS.every((k) => Object.is(next[k], state[k])))
       return;
@@ -39,7 +40,8 @@ export function createPageState(init = {}) {
   return {
     get: () => state,
     set,
-    /** select(state) → value; cb(value, previous) when it changes. -> unsubscribe */
+    /** select(state) → value; cb(value, previous) when it changes. -> unsubscribe
+     * @template T @param {(state: any) => T} select @param {(value: T, previous: T) => void} cb */
     subscribe(select, cb) {
       let last = select(state);
       const sub = { check() {
@@ -56,16 +58,16 @@ export function createPageState(init = {}) {
       };
     },
     // the named setters: one field each
-    setMode: (mode) => set({ mode }),
-    setPower: (power) => set({ power }),
-    setLease: (lease) => set({ lease }),
-    setPaused: (paused) => set({ paused }),
-    setLink: (link) => set({ link }),
-    setPlayback: (playback) => set({ playback }), // the run being played back in place (its name), or null
-    setCalibrating: (calibrating) => set({ calibrating }),
-    setHeld: (held) => set({ held }),
-    setReady: (ready) => set({ ready }),
+    setMode: (/** @type {string | null} */ mode) => set({ mode }),
+    setPower: (/** @type {string} */ power) => set({ power }),
+    setLease: (/** @type {string | null} */ lease) => set({ lease }),
+    setPaused: (/** @type {boolean} */ paused) => set({ paused }),
+    setLink: (/** @type {boolean} */ link) => set({ link }),
+    setPlayback: (/** @type {string | null} */ playback) => set({ playback }), // the run being played back in place (its name), or null
+    setCalibrating: (/** @type {boolean} */ calibrating) => set({ calibrating }),
+    setHeld: (/** @type {string | null} */ held) => set({ held }),
+    setReady: (/** @type {any} */ ready) => set({ ready }),
     // a session's hello: its message, and the count of sessions (a session is a change even when its message equals the last)
-    setHello: (hello) => set({ hello, session: state.session + 1 }),
+    setHello: (/** @type {any} */ hello) => set({ hello, session: state.session + 1 }),
   };
 }

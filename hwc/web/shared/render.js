@@ -26,6 +26,8 @@ export function quality() {
 }
 
 // msaa: samples of the scene target (4: the agent page's exact captures; the interactive pages ask 2, which at their pixel ratio looks the same)
+/** @param {THREE.WebGLRenderer} renderer @param {THREE.Scene} scene @param {THREE.PerspectiveCamera} camera
+ * @param {THREE.Vector3} target @param {{ msaa?: number }} [options] */
 export function createRender(renderer, scene, camera, target, { msaa: samples = 4 } = {}) {
   const tier = quality();
   const flag = new URLSearchParams(location.search).get('ao');
@@ -34,7 +36,7 @@ export function createRender(renderer, scene, camera, target, { msaa: samples = 
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = EXPOSURE;
 
-  let rt = null, aoRt = null;
+  let /** @type {THREE.WebGLRenderTarget | null} */ rt = null, /** @type {THREE.WebGLRenderTarget | null} */ aoRt = null;
   const size = new THREE.Vector2();
   const aoMat = new THREE.ShaderMaterial({
     vertexShader: AO_VERT, fragmentShader: AO_FRAG, depthTest: false, depthWrite: false, toneMapped: false,
@@ -48,6 +50,7 @@ export function createRender(renderer, scene, camera, target, { msaa: samples = 
   });
   const quad = new FullScreenQuad(aoMat);
 
+  /** @param {number} w @param {number} h */
   function targets(w, h) {
     if (rt && rt.width === w && rt.height === h) return;
     rt?.dispose(); rt?.depthTexture?.dispose(); aoRt?.dispose();
@@ -59,6 +62,7 @@ export function createRender(renderer, scene, camera, target, { msaa: samples = 
   }
 
   // lens: looking through the rig camera (letterboxed viewport, its own near plane): direct
+  /** @param {boolean} [lens] */
   function draw(lens) {
     if (!ao || lens) { renderer.render(scene, camera); return; }
     renderer.getDrawingBufferSize(size);
@@ -76,16 +80,16 @@ export function createRender(renderer, scene, camera, target, { msaa: samples = 
     camera.near = near0;
     camera.updateProjectionMatrix();
     for (const u of [aoMat.uniforms, comp.uniforms]) { u.near.value = near; u.far.value = far; }
-    aoMat.uniforms.tDepth.value = rt.depthTexture;
+    aoMat.uniforms.tDepth.value = /** @type {THREE.WebGLRenderTarget} */ (rt).depthTexture;
     aoMat.uniforms.full.value.set(size.x, size.y);
     comp.uniforms.full.value.set(size.x, size.y);
     aoMat.uniforms.tanHalf.value.copy(tanHalf);
     quad.material = aoMat;
     renderer.setRenderTarget(aoRt);
     quad.render(renderer);
-    comp.uniforms.tColor.value = rt.texture;
-    comp.uniforms.tDepth.value = rt.depthTexture;
-    comp.uniforms.tAO.value = aoRt.texture;
+    comp.uniforms.tColor.value = /** @type {THREE.WebGLRenderTarget} */ (rt).texture;
+    comp.uniforms.tDepth.value = /** @type {THREE.WebGLRenderTarget} */ (rt).depthTexture;
+    comp.uniforms.tAO.value = /** @type {THREE.WebGLRenderTarget} */ (aoRt).texture;
     quad.material = comp;
     renderer.setRenderTarget(null);
     quad.render(renderer);
@@ -93,8 +97,11 @@ export function createRender(renderer, scene, camera, target, { msaa: samples = 
 
   return {
     tier, draw, get ao() { return ao; }, uniforms: { ao: aoMat.uniforms, composite: comp.uniforms },
+    /** @param {boolean} on */
     setAO(on) { ao = !!on; },
+    /** @param {number} mm */
     setRadius(mm) { aoMat.uniforms.radius.value = mm; },
+    /** @param {number} k */
     setStrength(k) { aoMat.uniforms.strength.value = k; },
     dispose() { rt?.dispose(); aoRt?.dispose(); aoMat.dispose(); comp.dispose(); quad.dispose(); },
   };

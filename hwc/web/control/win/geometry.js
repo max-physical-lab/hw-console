@@ -13,6 +13,11 @@
 //   the window grows away from them;
 // - nothing is lost: at least KEEP px of a window stay inside the view, and one
 //   that fits keeps its bottom M px above the view's bottom;
+/** @typedef {{ x: number, y: number, w: number, h: number }} Box */
+/** @typedef {{ w: number, h: number, top?: number, bottom?: number, rtop?: number, fixed?: Box[] }} View */
+/** @typedef {{ h: 'l' | 'r', x: number, v: 't' | 'b', y: number }} Anchor */
+/** @typedef {{ id: string, w: number, h: number, min?: number }} Measured a shown window as it measures (min: the least its column may give it) */
+/** @typedef {{ x: number, y: number, w?: number, h?: number }} Placed where the layout puts a window (w, h: a size the layout set) */
 export const M = 12; // px: the view's margin
 export const G = 10; // px: the gap between two windows side by side
 export const SNAP = 14; // px: how near an edge has to be to take the window
@@ -20,13 +25,14 @@ const NEAR = 48; // px: how near on the other axis another window has to be to c
 export const KEEP = 80; // px of a window always in the view
 export const TOP = 56; // px: the top boundary of a view that does not say (the desk measures it: view.top, under the top bar)
 // the top boundary of a view: its measured top (what hangs under the top bar, and G below it), else TOP
-export const topOf = (view) => view.top ?? TOP;
+export const topOf = (/** @type {{ top?: number }} */ view) => view.top ?? TOP;
 // the bottom boundary: its measured bottom (above a strip of tiles, hwc/web/control/win/strip.js), else M above the view's bottom
-export const bottomOf = (view) => view.bottom ?? view.h - M;
+export const bottomOf = (/** @type {View} */ view) => view.bottom ?? view.h - M;
 
 // One axis: the window at v, len long, in [lo, hi], beside the others ({a, b}:
 // their extent on this axis; along(o): near enough on the other axis).
 // -> {v: where it goes, at: where the guide is} | null (nothing within SNAP)
+/** @param {number} v @param {number} len @param {number} lo @param {number} hi @param {{ a: number, b: number, o: Box }[]} others @param {(o: { o: Box }) => boolean} [along] */
 function snapAxis(v, len, lo, hi, others, along = (..._a) => true) {
   const c = [{ v: lo + M, at: lo + M }, { v: hi - M - len, at: hi - M }];
   for (const o of others) {
@@ -35,7 +41,7 @@ function snapAxis(v, len, lo, hi, others, along = (..._a) => true) {
     c.push({ v: o.b + G, at: o.b + G / 2 }, { v: o.a - G - len, at: o.a - G / 2 }, // beside it
       { v: o.a, at: o.a }, { v: o.b - len, at: o.b }); // edges aligned
   }
-  let best = null;
+  let best = /** @type {{ v: number, at: number } | null} */ (null);
   for (const k of c)
     if (Math.abs(k.v - v) <= SNAP && (!best || Math.abs(k.v - v) < Math.abs(best.v - v)))
     best = k;
@@ -45,6 +51,7 @@ function snapAxis(v, len, lo, hi, others, along = (..._a) => true) {
 // The box b snapped to the view and the other boxes: {x, y, gx, gy} (gx, gy:
 // the guides' positions, null where that axis did not snap). x is settled
 // first; y is judged against where x went.
+/** @param {Box} b @param {Box[]} others @param {View} view */
 export function snap(b, others, view) {
   const sx = snapAxis(b.x, b.w, 0, view.w, others.map((o) => ({ a: o.x, b: o.x + o.w, o })),
     ({ o }) => b.y < o.y + o.h + NEAR && b.y + b.h > o.y - NEAR);
@@ -57,6 +64,7 @@ export function snap(b, others, view) {
 // [x, y] moved just enough that KEEP px of the box stay in view, and (when it
 // fits: h + M <= view height) its bottom M px above the view's bottom; its top never
 // above the view (the title is what moves it).
+/** @param {number} x @param {number} y @param {number} w @param {number} h @param {View} view @returns {[number, number]} */
 export function keep(x, y, w, h, view) {
   const low = h <= bottomOf(view) - topOf(view) ? bottomOf(view) - h : view.h - 30;
   return [Math.round(Math.max(M - w + KEEP, Math.min(view.w - KEEP, x))),
@@ -65,6 +73,7 @@ export function keep(x, y, w, h, view) {
 
 // The box's anchor: its nearest corner {h: 'l' | 'r', x, v: 't' | 'b', y}, x and
 // y measured from those edges.
+/** @param {Box} b @param {View} view @returns {Anchor} */
 export function anchorOf(b, view) {
   const right = b.x + b.w / 2 > view.w / 2, bottom = b.y + b.h / 2 > view.h / 2;
   return { h: right ? 'r' : 'l', x: right ? view.w - (b.x + b.w) : b.x,
@@ -72,12 +81,14 @@ export function anchorOf(b, view) {
 }
 
 // Where a box w × h with anchor a goes in this view: [x, y] (kept in view).
+/** @param {Anchor} a @param {number} w @param {number} h @param {View} view */
 export function fromAnchor(a, w, h, view) {
   return keep(a.h === 'r' ? view.w - a.x - w : a.x, a.v === 'b' ? view.h - a.y - h : a.y, w, h, view);
 }
 
 // A size step: the box was b, is now w × h; [x, y] keeping its corner
 // nearest the view's edges in place.
+/** @param {Box} b @param {number} w @param {number} h @param {View} view */
 export function stepped(b, w, h, view) {
   const right = b.x + b.w / 2 > view.w / 2, bottom = b.y + b.h / 2 > view.h / 2;
   return keep(right ? b.x + b.w - w : b.x, bottom ? b.y + b.h - h : b.y, w, h, view);
@@ -89,10 +100,11 @@ export function stepped(b, w, h, view) {
 // out[id] = {x, y}; -> the column's far edge (the right edge of the left
 // columns, the left edge of the right ones).
 // A box never goes over a fixed card (view.fixed: the console, the switcher): it is put under it.
+/** @param {View} view @param {Measured[]} list @param {number} top @param {'l' | 'r'} side @param {Record<string, Placed>} out */
 function stack(view, list, top, side, out) {
   let edge = side === 'l' ? M : view.w - M, y = top, cw = 0; // the column's edge (left | right), its next y, its widest
-  const xOf = (b) => (side === 'l' ? edge : edge - b.w);
-  const under = (b, y0) => { // y0 moved down past every fixed box the box at (xOf(b), y0) would cover
+  const xOf = (/** @type {Measured} */ b) => (side === 'l' ? edge : edge - b.w);
+  const under = (/** @type {Measured} */ b, /** @type {number} */ y0) => { // y0 moved down past every fixed box the box at (xOf(b), y0) would cover
     let at = y0;
     for (let moved = true; moved;) {
       moved = false;
@@ -129,14 +141,15 @@ function stack(view, list, top, side, out) {
 // edge, its last window (`fill`) as wide as the room left (at most its own
 // width, at least `min`: a view too narrow for it overlaps). -> {id: {x, y,
 // w?}} (w: a width the layout set)
+/** @param {View} view @param {{ left?: Measured[], right?: Measured[], bottom?: Measured[], fill?: string | null, min?: number, top?: number }} o */
 export function defaults(view, { left = [], right = [], bottom = [], fill = null, min = 200, top = TOP }) {
-  const out = {};
+  const out = /** @type {Record<string, Placed>} */ ({});
   stack(view, left, top, 'l', out);
   stack(view, right, Math.max(top, view.rtop ?? top), 'r', out); // the right columns: under the console (desk.js view rtop)
   // the bottom row runs from the left columns' edge to the right columns' edge, over the columns that reach its top
   // (a column that ends above the row leaves its room to the row)
   const rowTop = bottomOf(view) - Math.max(0, ...bottom.map((b) => b.h));
-  const reach = (list) => list.filter((b) => out[b.id].y + (out[b.id].h ?? b.h) > rowTop);
+  const reach = (/** @type {Measured[]} */ list) => list.filter((b) => out[b.id].y + (out[b.id].h ?? b.h) > rowTop);
   let x = Math.max(M, ...reach(left).map((b) => out[b.id].x + b.w + G));
   const rLeft = Math.min(view.w - M, ...reach(right).map((b) => out[b.id].x - G)); // the bottom row's room ends here
   for (const b of bottom) {

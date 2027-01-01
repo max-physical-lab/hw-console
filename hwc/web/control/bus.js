@@ -15,16 +15,17 @@ export const HELLO = Object.freeze({ page: 1, gate: 2 });
 /** frame stages */
 export const FRAME = Object.freeze({ power: 10, lease: 20, inflight: 25, mode: 30, pause: 40, gate: 50, refusals: 60, world: 70, sim: 80, pose: 90, props: 100, instruments: 110 });
 
+/** @typedef {{ stage: number, seq: number, fn: Function, view: boolean }} Step */
 export function makeBus() {
-  const hellos = [], frames = [];
+  const hellos = /** @type {Step[]} */ ([]), frames = /** @type {Step[]} */ ([]);
   let seq = 0, playing = false;
-  const insert = (list, stage, fn, view = false) => {
+  const insert = (/** @type {Step[]} */ list, /** @type {number} */ stage, /** @type {Function} */ fn, view = false) => {
     list.push({ stage, seq: seq++, fn, view });
     list.sort((a, b) => a.stage - b.stage || a.seq - b.seq);
   };
   return {
     /** a window's steps: `hello: [stage, fn(hello)]`, `frame: [stage, fn(frame)]` (either may be absent); `view`: the frame step only draws state (see above) */
-    add(name, /** @type {{ hello?: [number, Function], frame?: [number, Function], view?: boolean }} */ spec = {}) {
+    add(/** @type {string} */ name, /** @type {{ hello?: [number, Function], frame?: [number, Function], view?: boolean }} */ spec = {}) {
       const { hello, frame, view } = spec;
       if (hello)
         insert(hellos, hello[0], hello[1]);
@@ -32,23 +33,27 @@ export function makeBus() {
         insert(frames, frame[0], frame[1], view === true);
       return name;
     },
+    /** @param {unknown} m */
     hello(m) {
       for (const s of hellos)
       s.fn(m);
     },
     /** a live frame: every step, but the view steps while a recording plays (they are `show`n its frames) */
+    /** @param {unknown} f */
     frame(f) {
       for (const s of frames)
       if (!(playing && s.view))
       s.fn(f);
     },
     /** a recording's frame: the view steps only */
+    /** @param {unknown} f */
     show(f) {
       for (const s of frames)
       if (s.view)
       s.fn(f);
     },
     /** a recording plays (true) or not: whose frames the view steps take */
+    /** @param {boolean} on */
     play(on) {
       playing = on === true;
     },
@@ -56,11 +61,13 @@ export function makeBus() {
   };
 }
 
+/** @param {Record<string, number>} table @param {string} key @param {string} name */
 const stageOf = (table, key, name) => {
   if (!Object.hasOwn(table, key))
     throw new Error(`bus: ${name} is at no stage ${key}`);
   return table[key];
 };
+/** @param {Record<string, Record<string, any>>} steps @param {string} name @param {string} side */
 const fnOf = (steps, name, side) => {
   const f = steps[name]?.[side];
   if (typeof f !== 'function')
@@ -71,6 +78,7 @@ const fnOf = (steps, name, side) => {
 /**
  * The bus declared by a list of `{ name, hello?, frame? }` (window/registry.js BUS: the stage keys of HELLO/FRAME) and the steps `{ [name]: { hello?, frame? } }`.
  * A declared side without its step, a step no declaration names, an unknown stage, or a declaration with no stage throws.
+ * @param {{ name: string, hello?: string, frame?: string, view?: boolean }[]} units @param {Record<string, Record<string, Function>>} steps
  */
 export function busFrom(units, steps) {
   const bus = makeBus(), used = new Set();

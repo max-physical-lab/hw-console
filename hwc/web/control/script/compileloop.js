@@ -12,16 +12,19 @@ import { policy } from '../policy.js';
 // the verb each reply action answers (its ask ends, hwc/web/control/proto/inflight.js reply); `superseded` answers an ask that has been replaced: it ends nothing
 const VERB = { compiled: 'compile', interrupted: 'compile', got: 'get', saved: 'save', deleted: 'delete' };
 
-/** @param {{send: Function, refused: (r: any) => void, changed: () => void, after?: Function, clear?: Function}} o */
+/** @typedef {{ gen: string, params: Record<string, any> }} Ask */
+/** @typedef {{ phase: 'idle' | 'waiting' | 'compiling' | 'ready' | 'failed', fraction: number | null, error: string, shown: (Ask & { data: import('./diag.js').CompileData }) | null }} PlanState */
+/** @typedef {{ action: string, ok?: boolean, req?: number, error?: string, fraction?: number, data?: any }} RoutinesMessage  the host's `routines` message: `data` is per action */
+/** @param {{send: (msg: any, opts?: any) => unknown, refused: (r: any) => void, changed: () => void, after?: Function, clear?: Function}} o */
 export function makePlan({ send, refused, changed, after = policy.after, clear = policy.clear }) {
-  let seq = 0, timer = 0, want = null, asked = null, retried = false; // want: the form's now; asked: what the newest ask was sent with
-  const state = { phase: 'idle', fraction: null, error: '', shown: null };
-  const set = (patch) => {
+  let seq = 0, timer = /** @type {any} */ (0), want = /** @type {Ask | null} */ (null), asked = /** @type {Ask | null} */ (null), retried = false; // want: the form's now; asked: what the newest ask was sent with
+  const state = /** @type {PlanState} */ ({ phase: 'idle', fraction: null, error: '', shown: null });
+  const set = (/** @type {Partial<PlanState>} */ patch) => {
     Object.assign(state, patch);
     changed();
   };
   // the host's own reason names its fields and its errors: the console keeps it
-  const failed = (m, text = 'Not possible: change a value') => {
+  const failed = (/** @type {RoutinesMessage} */ m, text = 'Not possible: change a value') => {
     log(`routines ${m.action}`, m.error);
     set({ phase: 'failed', error: text, shown: null });
   };
@@ -38,7 +41,7 @@ export function makePlan({ send, refused, changed, after = policy.after, clear =
     const req = ++seq;
     asked = want;
     // a compile that cannot be sent (the link is down, a bound refused) is the page's refusal: the line says why, and the old answer is no longer the form's
-    if (!cmd.run(send, 'routines', 'compile', { gen: want.gen, params: want.params, req }, (r) => {
+    if (!cmd.run(send, 'routines', 'compile', { gen: want.gen, params: want.params, req }, (/** @type {import('../plain.js').Refusal} */ r) => {
       refused(r);
       set({ phase: 'failed', error: r.message, shown: null });
     }))
@@ -56,16 +59,16 @@ export function makePlan({ send, refused, changed, after = policy.after, clear =
       timer = after(fire, policy.routines.compileDebounce);
       set({ phase: 'waiting', shown: null, error: '' }); // (what was compiled is not the form's any more: not saved, not run)
     },
-    /** a `routines` message of the host's: the reply of a verb the page asked ends its ask; a compile's word is shown when it is the newest ask's. @param {any} m */
+    /** a `routines` message of the host's: the reply of a verb the page asked ends its ask; a compile's word is shown when it is the newest ask's. @param {RoutinesMessage} m */
     message(m) {
-      if (m.ok !== undefined && VERB[m.action] && m.action !== 'compiled' && m.action !== 'interrupted')
-        inflight.reply(`routines.${VERB[m.action]}`);
+      if (m.ok !== undefined && /** @type {Record<string, string>} */ (VERB)[m.action] && m.action !== 'compiled' && m.action !== 'interrupted')
+        inflight.reply(`routines.${/** @type {Record<string, string>} */ (VERB)[m.action]}`);
       if (m.req == null || m.req !== seq)
         return; // an older ask's word (a superseded one's progress, a late answer): not the form's
       if (m.action === 'progress') {
         inflight.stir('routines.compile');
         if (state.phase === 'compiling')
-        set({ fraction: m.fraction });
+        set({ fraction: /** @type {number} */ (m.fraction) });
         return;
       }
       if (m.action === 'superseded')
@@ -82,7 +85,7 @@ export function makePlan({ send, refused, changed, after = policy.after, clear =
         return;
       }
       if (m.action === 'compiled')
-        m.ok ? set({ phase: 'ready', error: '', shown: { ...asked, data: m.data } }) : failed(m);
+        m.ok ? set({ phase: 'ready', error: '', shown: { .../** @type {Ask} */ (asked), data: m.data } }) : failed(m);
     },
     /** the host refused the compile command itself (the page's refusal sink: a lease, a paused hub): the form's answer is that. @param {string} text */
     refusal(text) {

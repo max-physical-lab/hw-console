@@ -11,20 +11,23 @@ export const SOFT = { mm: 2, '°': 1 }; // per unit: the amber zone's width at a
 
 // The value the thumb may take: x inside the band, its ends rounded inward to
 // 0.01 (a clean number box, still inside); null: no band known, as is.
-export const clamp = (x, band) => (band
+/** @typedef {{ lo: number, hi: number }} Band */
+/** @typedef {'out' | 'soft' | 'in'} Kind */
+export const clamp = (/** @type {number} */ x, /** @type {Band | null} */ band) => (band
   ? Math.min(Math.floor(band.hi * 100) / 100, Math.max(Math.ceil(band.lo * 100) / 100, x)) : x);
 
-const pct = (x, min, max) => (100 * (Math.min(max, Math.max(min, x)) - min)) / (max - min);
+const pct = (/** @type {number} */ x, /** @type {number} */ min, /** @type {number} */ max) => (100 * (Math.min(max, Math.max(min, x)) - min)) / (max - min);
 
 // The slider's track [min, max] in segments [{a, b, kind}] (a, b in % of the
 // track): 'out' past a wall, 'soft' within `soft` of one, 'in' between.
 // band null: one 'in' segment (nothing known to forbid).
+/** @param {Band | null} band @param {number} min @param {number} max @param {number} soft @returns {{ a: number, b: number, kind: Kind }[]} */
 export function segments(band, min, max, soft) {
   if (!band)
     return [{ a: 0, b: 100, kind: 'in' }];
   const cut = [min, band.lo, Math.min(band.hi, band.lo + soft), Math.max(band.lo, band.hi - soft), band.hi, max];
-  const kinds = ['out', 'soft', 'in', 'soft', 'out'];
-  const out = [];
+  const kinds = /** @type {Kind[]} */ (['out', 'soft', 'in', 'soft', 'out']);
+  const out = /** @type {{ a: number, b: number, kind: Kind }[]} */ ([]);
   for (let k = 0; k < kinds.length; k++) {
     const a = pct(cut[k], min, max), b = pct(Math.max(cut[k], cut[k + 1]), min, max);
     if (b - a > 1e-9)
@@ -36,6 +39,7 @@ export function segments(band, min, max, soft) {
 const COLOR = { in: 'var(--band-in)', soft: 'var(--band-soft)', out: 'transparent' };
 
 // The track's CSS background: the segments' colours over a hatching that shows where they are 'out'.
+/** @param {Band | null} band @param {number} min @param {number} max @param {number} soft */
 export function background(band, min, max, soft) {
   const stops = segments(band, min, max, soft).flatMap(({ a, b, kind }) => [`${COLOR[kind]} ${a}%`, `${COLOR[kind]} ${b}%`]);
   return `linear-gradient(to right, ${stops.join(', ')}), ` +
@@ -43,5 +47,5 @@ export function background(band, min, max, soft) {
 }
 
 // A ranges reply for this target? (the host answers the latest asked; an older one is dropped)
-export const current = (reply, pose) => reply.pose.length === pose.length &&
+export const current = (/** @type {{ pose: number[] }} */ reply, /** @type {number[]} */ pose) => reply.pose.length === pose.length &&
   reply.pose.every((x, k) => Math.abs(x - pose[k]) < 1e-6);

@@ -15,7 +15,7 @@ const ENV = 0.3; // the pedestal's environment reflection
 function feather() {
   const c = document.createElement('canvas');
   c.width = c.height = 256;
-  const g = c.getContext('2d'), grad = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  const g = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d')), grad = g.createRadialGradient(128, 128, 0, 128, 128, 128);
   grad.addColorStop(0.6, '#fff');
   grad.addColorStop(1, '#000');
   g.fillStyle = grad;
@@ -37,16 +37,18 @@ const SHADOW_MARGIN = 60; // mm around the model (what it reaches while it moves
 // environment as its envMap, and its envMapIntensity is its reflection strength (materials.js, parts.js, a machine's own bodies).
 // Stage textures are tagged so a rebuilt environment takes over the materials that held the old one.
 const STAGE_ENV = 'stageEnvironment';
+/** @param {THREE.Scene} scene */
 export function reflectInto(scene) {
   const env = scene.environment;
   if (!env) return;
-  scene.traverse((o) => {
+  scene.traverse((/** @type {any} */ o) => {
     if (!o.isMesh) return;
     if (Array.isArray(o.material)) for (const m of o.material) reflectOne(m, env); // (no array per mesh: this runs every draw)
     else reflectOne(o.material, env);
   });
 }
 
+/** @param {any} m a mesh's material, of any kind @param {THREE.Texture} env */
 function reflectOne(m, env) {
   if (!m?.isMeshStandardMaterial || m.envMap === env) return;
   if (m.envMap !== null && !m.envMap.userData[STAGE_ENV]) return; // a material's own map stays
@@ -55,6 +57,7 @@ function reflectOne(m, env) {
 }
 
 // Make `texture` the scene's environment (disposing the one it replaces) and point the materials at it.
+/** @param {THREE.Scene} scene @param {THREE.Texture} texture */
 export function setEnvironment(scene, texture) {
   texture.userData[STAGE_ENV] = true;
   scene.environment?.dispose();
@@ -62,6 +65,7 @@ export function setEnvironment(scene, texture) {
   reflectInto(scene);
 }
 
+/** @param {THREE.WebGLRenderer} renderer @param {THREE.Scene} scene @param {string} [tier] */
 export function createStage(renderer, scene, tier = 'high') {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap; // reads shadow.radius (PCFSoft is a fixed kernel)
@@ -70,11 +74,12 @@ export function createStage(renderer, scene, tier = 'high') {
   // (what else depends on the model: control/eyeview.js); shadowStale(): the
   // model moved since the map was last drawn
   renderer.shadowMap.autoUpdate = false;
-  let stale = true, version = 0, last = -Infinity, centre = null, low = 0, home = null; // centre: where the followed point is; home, low: the adopted model's centre and lowest point at load
+  let stale = true, version = 0, last = -Infinity, /** @type {THREE.Vector3 | null} */ centre = null, low = 0, /** @type {THREE.Vector3 | null} */ home = null; // centre: where the followed point is; home, low: the adopted model's centre and lowest point at load
   const moved = () => { stale = true; version++; };
   // Before a draw: refresh the shadow map if the model moved, at most once
   // every `every` ms (0: at once). Returns the ms until a held-back refresh
   // is due (the caller draws again then), else 0.
+  /** @param {number} now */
   function shadows(now, every = 0) {
     if (!stale) return 0;
     if (now - last < every) return every - (now - last);
@@ -126,6 +131,7 @@ export function createStage(renderer, scene, tier = 'high') {
   scene.add(ground);
 
   // Shadow frustum: the model's box (plus margin) seen from the key light.
+  /** @param {THREE.Box3} box */
   function fitShadow(box) {
     const cam = key.shadow.camera;
     cam.position.copy(key.position);
@@ -144,6 +150,7 @@ export function createStage(renderer, scene, tier = 'high') {
   }
 
   // Where the shadow camera's box meets the plane at height z (xy bounds), or null.
+  /** @param {number} z */
   function footprint(z) {
     const cam = key.shadow.camera, P = [];
     const C = Array.from({ length: 8 }, (_, i) => new THREE.Vector3(i & 1 ? cam.right : cam.left,
@@ -161,8 +168,9 @@ export function createStage(renderer, scene, tier = 'high') {
   // Fit the floor, pedestal, key light and shadow frustum to a loaded model;
   // its meshes receive shadows (reflection strength: materials.js; whether a part
   // casts a shadow follows its opacity: parts.js).
+  /** @param {THREE.Object3D} root */
   function adopt(root) {
-    root.traverse((o) => {
+    root.traverse((/** @type {any} */ o) => {
       if (!o.isMesh) return;
       o.receiveShadow = true;
     });
@@ -190,7 +198,7 @@ export function createStage(renderer, scene, tier = 'high') {
 
   // Endless ground at height z (the model's lowest point): replaces the pedestal and the cut-out shadow floor.
   // The disc carries the shadow too (it receives them), and follows track(point).
-  let endlessZ = null, gridTexture = null;
+  let /** @type {number | null} */ endlessZ = null, /** @type {THREE.CanvasTexture<any> | null} */ gridTexture = null;
   function endless(z = low) {
     endlessZ = z;
     floor.visible = false;
@@ -211,6 +219,7 @@ export function createStage(renderer, scene, tier = 'high') {
 
   // The followed point moved (the model, a walking robot): light, shadow frustum and ground go with it. No-op
   // on a pedestal (the model stays on it).
+  /** @param {THREE.Vector3} c */
   function track(c) {
     centre = c.clone();
     if (endlessZ === null) return;
@@ -223,7 +232,7 @@ export function createStage(renderer, scene, tier = 'high') {
 
   // One cell of the grid, in the ground's tone with lines on two edges (drawn at the cell's own pixel size).
   function paintGrid() {
-    const cv = gridTexture.image, n = 64;
+    const cv = /** @type {THREE.CanvasTexture<any>} */ (gridTexture).image, n = 64;
     cv.width = cv.height = n;
     const g = cv.getContext('2d');
     g.fillStyle = token('--stage-disc');
@@ -231,7 +240,7 @@ export function createStage(renderer, scene, tier = 'high') {
     g.fillStyle = token('--stage-grid');
     g.fillRect(0, 0, n, 4);
     g.fillRect(0, 0, 4, n);
-    gridTexture.needsUpdate = true;
+    /** @type {THREE.CanvasTexture<any>} */ (gridTexture).needsUpdate = true;
   }
 
   // Re-read the --stage-* tokens.
@@ -242,6 +251,7 @@ export function createStage(renderer, scene, tier = 'high') {
   sync();
 
   // Follow theme changes (system setting or <html data-theme>), then redraw.
+  /** @param {() => void} render */
   function watchTheme(render) {
     const again = () => { sync(); render(); };
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', again);

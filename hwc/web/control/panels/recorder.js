@@ -11,7 +11,7 @@ import { inlineNote } from '../notice/index.js';
 import { cmd } from '../proto/cmd.js';
 import { autoGroup, runFacts, runTitle } from '../routinefacts.js';
 
-const show = (node, on) => {
+const show = (/** @type {HTMLElement} */ node, /** @type {boolean} */ on) => {
   if (node.dataset.absent === undefined)
   node.hidden = !on;
 };
@@ -20,7 +20,7 @@ const show = (node, on) => {
 export function recorderPanel(desk, send, gate = openGate(), playback = { play: () => {}, exit: () => {} }) {
   const say = inlineNote(1);
   say.root.classList.add('line');
-  const refuse = (r) => say.set(r.message, 'bad');
+  const refuse = (/** @type {import('../plain.js').Refusal} */ r) => say.set(r.message, 'bad');
   const name = textField({ label: { text: 'run name', hidden: true }, placeholder: 'name' }), nameBox = el('div', { class: 'field rec-name' }, name.root);
   const start = bindLock(tag(button('Record', () => {
     if (cmd.run(send, 'rec', 'start', name.get() ? { name: name.get() } : {}, refuse))
@@ -35,6 +35,7 @@ export function recorderPanel(desk, send, gate = openGate(), playback = { play: 
     cmd.run(send, 'runs', 'list', {}, refuse);
   }, { size: 'sm', variant: 'quiet' }), 'runs.list', 'runs.list'), gate, 'runs.list');
   // the switch says what the host says: a press asks, and the frame after it repaints it
+  /** @param {boolean} want */
   function askAuto(want) {
     autoOn.set(!want);
     if (cmd.run(send, 'rec', 'auto', { on: want }, refuse))
@@ -45,8 +46,9 @@ export function recorderPanel(desk, send, gate = openGate(), playback = { play: 
   const mini = el('span', { class: 'mini', 'data-c': 'only' }, ''), now = el('span', { class: 'rec-now' }, '');
   const list = el('ul', { class: 'rec-list' }), auto = autoGroup('rec-list');
   const arm = arming();
-  let runs = [], playing = null; // playing: the run the page plays (playing(name): the page's playback says)
-  const row = (r) => el('li', { class: 'rec-run', ...(r.name === playing ? { 'aria-current': 'true' } : {}) },
+  /** @typedef {import('../routinefacts.js').RunRow} RunRow */
+  let runs = /** @type {RunRow[]} */ ([]), playing = /** @type {string | null} */ (null); // playing: the run the page plays (playing(name): the page's playback says)
+  const row = (/** @type {RunRow} */ r) => el('li', { class: 'rec-run', ...(r.name === playing ? { 'aria-current': 'true' } : {}) },
     el('div', { class: 'rec-what' }, el('strong', {}, runTitle(r)), el('div', { class: 'muted' }, runFacts(r))),
     el('div', { class: 'rec-act' },
       button(r.name === playing ? 'Playing' : 'Play', () => playback.play(r.name), { size: 'sm', variant: 'quiet' }), // (a view of data, not a command: no verb, no lock)
@@ -75,9 +77,9 @@ export function recorderPanel(desk, send, gate = openGate(), playback = { play: 
   }); // a run recorded or deleted while this tab was away (a bundle another page made)
   return {
     win,
-    refused: (text) => say.set(text, 'bad'),
+    refused: (/** @type {string} */ text) => say.set(text, 'bad'),
     /** a frame's host block: one recording at a time (host.recording {name, kind: session | auto | script, t} | null), and whether the automatic one is on */
-    update(host) {
+    update(/** @type {{ recording?: { name: string, kind: string, t: number } | null, auto_record?: boolean }} */ host) {
       const r = host.recording ?? null;
       show(start, r == null || r.kind === 'auto');
       show(end, r?.kind === 'session'); // the automatic recording gives way to a Record; a control the rig lacks stays hidden (bindLock marks it absent)
@@ -89,7 +91,7 @@ export function recorderPanel(desk, send, gate = openGate(), playback = { play: 
       now.dataset.on = String(r != null);
     },
     /** a `runs` message: the catalogue (a reply to this page's list, or any page's delete) */
-    runs(m) {
+    runs(/** @type {{ runs?: RunRow[], deleted?: unknown }} */ m) {
       runs = m.runs ?? [];
       if (m.deleted)
         say.set('Moved to the trash', 'ok');
@@ -98,7 +100,7 @@ export function recorderPanel(desk, send, gate = openGate(), playback = { play: 
       draw();
     },
     /** the run the page plays (null: none): its row says so */
-    playing(n) {
+    playing(/** @type {string | null} */ n) {
       playing = n;
       draw();
     },

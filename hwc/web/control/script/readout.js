@@ -5,11 +5,12 @@ import { inlineNote } from '../notice/index.js';
 import { facts, verdict } from './diag.js';
 import { makePlot } from './plot.js';
 
-/** @returns {{root: HTMLElement, paint: (state: any) => void}} */
+/** @typedef {import('./compileloop.js').PlanState} PlanState */
+/** @returns {{root: HTMLElement, paint: (state: PlanState) => void}} */
 export function makeReadout() {
   const status = inlineNote(1), verdictLine = el('div', { class: 'rverdict' }), grid = el('dl', { class: 'rfacts' });
   const plot = makePlot();
-  const words = (s) => {
+  const words = (/** @type {PlanState} */ s) => {
     if (s.phase === 'failed')
       return status.set(s.error, 'bad');
     if (s.phase === 'waiting')

@@ -21,6 +21,8 @@ const TRANSPARENT_SKIP = true; // see-through parts keep their own draw: sorted 
 // (emissive, finish, opacity, flags, side, mesh flags). Spelled out: it runs
 // for every batched part before every draw.
 const N = 19;
+/** @typedef {import('three').Mesh<import('three').BufferGeometry, import('three').MeshStandardMaterial>} Part */
+/** @param {Part} mesh @param {Float64Array} out @param {number} o */
 function read(mesh, out, o) {
   const m = mesh.material, c = m.color, e = m.emissive;
   out[o] = c.r; out[o + 1] = c.g; out[o + 2] = c.b;
@@ -34,18 +36,19 @@ function read(mesh, out, o) {
 }
 
 // a material that can share a batch: a plain MeshStandardMaterial without maps
-const plain = (m) => m?.isMeshStandardMaterial && !m.map && !m.alphaMap && !m.normalMap
+const plain = (/** @type {any} */ m) => m?.isMeshStandardMaterial && !m.map && !m.alphaMap && !m.normalMap
   && !m.roughnessMap && !m.metalnessMap && !m.emissiveMap && !m.aoMap && !m.lightMap
   && !m.vertexColors;
 
 // position, normal, vertex color (the part's linear color) and index of the parts, merged
+/** @param {typeof import('three')} THREE @param {Part[]} meshes */
 function merge(THREE, meshes) {
   let nv = 0, ni = 0;
-  for (const { geometry: g } of meshes) { nv += g.attributes.position.count; ni += g.index.count; }
+  for (const { geometry: g } of meshes) { nv += g.attributes.position.count; ni += /** @type {import('three').BufferAttribute} */ (g.index).count; }
   const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 3);
   const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
   let v = 0, i = 0;
-  const copy = (attr, dst) => {
+  const copy = (/** @type {any} */ attr, /** @type {Float32Array} */ dst) => {
     if (!attr.isInterleavedBufferAttribute && attr.itemSize === 3 && attr.array instanceof Float32Array
       && !attr.normalized && attr.array.length === attr.count * 3) dst.set(attr.array, v * 3);
     else for (let k = 0; k < attr.count; k++) dst.set([attr.getX(k), attr.getY(k), attr.getZ(k)], (v + k) * 3);
@@ -55,7 +58,7 @@ function merge(THREE, meshes) {
     copy(g.attributes.position, pos);
     copy(g.attributes.normal, nor);
     for (let k = 0; k < n; k++) { col[3 * (v + k)] = r; col[3 * (v + k) + 1] = gg; col[3 * (v + k) + 2] = b; }
-    const src = g.index;
+    const src = /** @type {import('three').BufferAttribute} */ (g.index);
     for (let k = 0; k < src.count; k++) idx[i + k] = src.getX(k) + v;
     v += n;
     i += src.count;
@@ -73,17 +76,18 @@ function merge(THREE, meshes) {
 // byId: part id -> Mesh (in the model's group tree); sets: [{key, ids}]
 // (rigidSets). Returns {sync, batches, stats}; batch meshes go into the
 // model's top group (the scene's child above the parts).
+/** @param {typeof import('three')} THREE @param {Map<string, Part>} byId @param {{ key: string, ids: string[] }[]} sets */
 export function batchModel(THREE, byId, sets) {
   const first = byId.values().next().value;
-  let top = first;
+  let top = /** @type {import('three').Object3D} */ (first);
   while (top.parent?.parent) top = top.parent;
   const holder = new THREE.Group();
   holder.name = 'batches';
   top.add(holder);
   const sig = new Float64Array(N);
-  const batches = [];
+  const batches = /** @type {{ mesh: import('three').Mesh, members: Part[], ref: Part, base: Float64Array, groups: import('three').Object3D[], layers: Map<Part, number>, on: boolean }[]} */ ([]);
   for (const { key, ids } of sets) {
-    const looks = new Map(); // look key -> meshes
+    const looks = /** @type {Map<string, Part[]>} */ (new Map()); // look key -> meshes
     for (const id of ids) {
       const m = byId.get(id);
       if (!m) throw new Error(`batch: part ${id} missing from the model`);
@@ -92,7 +96,7 @@ export function batchModel(THREE, byId, sets) {
       read(m, sig, 0);
       const look = Array.from(sig.subarray(3)).join(',');
       if (!looks.has(look)) looks.set(look, []);
-      looks.get(look).push(m);
+      /** @type {Part[]} */ (looks.get(look)).push(m);
     }
     for (const members of looks.values()) {
       if (members.length < 2) continue; // one part: nothing to save
@@ -116,7 +120,7 @@ export function batchModel(THREE, byId, sets) {
   }
 
   // every part as batched, every group shown, every part placed with the first
-  function intact(b) {
+  function intact(/** @type {typeof batches[number]} */ b) {
     for (const g of b.groups) if (!g.visible) return false;
     const R = b.ref.matrix.elements;
     for (let k = 0; k < b.members.length; k++) {
@@ -138,7 +142,7 @@ export function batchModel(THREE, byId, sets) {
         b.on = on;
         b.mesh.visible = on;
         for (const m of b.members) {
-          if (on) m.layers.set(BATCHED); else m.layers.mask = b.layers.get(m);
+          if (on) m.layers.set(BATCHED); else m.layers.mask = /** @type {number} */ (b.layers.get(m));
         }
       }
       if (on && !b.mesh.matrix.equals(b.ref.matrix)) {

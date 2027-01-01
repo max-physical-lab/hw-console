@@ -14,6 +14,7 @@ export * from '../ui/index.js';
 
 // the control's verb (`type.action`) and widget (the row's `widget`), on the element (both are
 // literals at the call: the palette finds a control by its data-verb)
+/** @template {Element} T @param {T} node @param {string} verb @param {string} widget @returns {T} */
 export function tag(node, verb, widget) {
   node.setAttribute('data-verb', verb);
   node.setAttribute('data-widget', widget);
@@ -24,6 +25,7 @@ export function tag(node, verb, widget) {
 // state restored at load appears as it is instead of playing its fold. The
 // style is flushed inside, so the change is already in place when the
 // transitions return (frame-independent: a hidden tab draws no frames).
+/** @param {() => void} apply */
 export function settled(apply) {
   const html = document.documentElement;
   html.classList.add('settling');
@@ -37,6 +39,7 @@ export function settled(apply) {
 
 // Open or shut a .fold region (hwc/web/look/components.css): it animates; shut, it is
 // inert (no focus, no clicks) at once, though it stays visible while closing.
+/** @param {HTMLElement} region @param {boolean} closed */
 export function shut(region, closed) {
   region.classList.toggle('shut', closed);
   region.inert = closed;
@@ -48,8 +51,10 @@ export function shut(region, closed) {
 // a new one, and not clamped to: the walk stops at the wall instead). span(min, max): the track's ends anew; the value is kept,
 // beyond the new ends too (overflow: true; the thumb sits at the nearer end). The track's ends bound the thumb only: a value
 // beyond them (set(), a typed value) is kept, the wall alone clamps it. min === max is a zero-width track: no band to paint.
+/** @typedef {{ lo: number, hi: number }} Band */
+/** @param {Pick<import('../ui/slider.js').SliderOpts, 'label' | 'unit' | 'min' | 'max' | 'step' | 'value' | 'onInput' | 'onChange'>} o */
 export function slider({ label, unit, min, max, step, value = 0, onInput, onChange = undefined }) {
-  let wall = null, soft = 0, old = false; // the value's band in effect, its soft zone, stale
+  let wall = /** @type {Band | null} */ (null), soft = 0, old = false; // the value's band in effect, its soft zone, stale
   let lo = min, hi = max; // the track's ends, which band.js paints against
   // no step to the kit: its grid would snap every set() and drag to multiples of step, a visible change; the step stays the range's
   // and the box's own (the arrow keys and the spinner), as it was
@@ -63,7 +68,7 @@ export function slider({ label, unit, min, max, step, value = 0, onInput, onChan
     ? setVar(k.range, '--band-bg', null)
     : setVar(k.range, '--band-bg', background(wall, lo, hi, soft)));
   return { ...k,
-    band(b, s = 0) {
+    band(/** @type {Band | null} */ b, s = 0) {
       wall = b;
       soft = s;
       old = false;
@@ -74,14 +79,14 @@ export function slider({ label, unit, min, max, step, value = 0, onInput, onChan
       else setVar(k.range, '--band-bg', null);
     },
     // span no longer clamps the value into the new ends: overflow keeps it (the thumb sits at the nearer end); pose.js re-places the value right after
-    span(a, b) {
+    span(/** @type {number} */ a, /** @type {number} */ b) {
       k.span(a, b); // first: a refused span (lo above hi) throws with both the kit and this wrapper unchanged
       lo = a;
       hi = b;
       if (wall)
         paintBand();
     },
-    stale(on) {
+    stale(/** @type {boolean} */ on) {
       old = on;
       k.range.classList.toggle('stale', on && !!wall);
     } };

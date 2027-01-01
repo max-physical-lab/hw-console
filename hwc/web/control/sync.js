@@ -7,9 +7,12 @@ import { cmd } from './proto/cmd.js';
 // target is this page's (frame host.targetBy === hello.you), or for `ms`
 // after it sent one (until the host has taken it); otherwise the host's
 // target is drawn, whoever set it.
+/** @typedef {{ target: number[], targetBy?: number | null, mode?: string, playback?: unknown, move?: { to?: number[] } | null, walking?: unknown, targetJoints?: unknown }} Host the frame's `host` */
+/** @param {number} [ms] @param {() => number} [now] */
 export function leader(ms = policy.sync.leader, now = () => performance.now()) {
-  let me = null, sent = -Infinity;
+  let me = /** @type {number | null} */ (null), sent = -Infinity;
   return {
+    /** @param {number | null} you */
     hello(you) {
       me = you;
       sent = -Infinity;
@@ -17,12 +20,13 @@ export function leader(ms = policy.sync.leader, now = () => performance.now()) {
     sent() {
       sent = now();
     },
-    leads: (targetBy) => me !== null && (targetBy === me || now() - sent < ms), // none before hello
+    leads: (/** @type {number | null | undefined} */ targetBy) => me !== null && (targetBy === me || now() - sent < ms), // none before hello
   };
 }
 
 // goalOf(): the pose the machine is on its way to, whoever sent it there (a Go of this page, a Park, a calibration's own move). In Stream the
 // sliders are it; in Move they are a draft until Go, and the machine is on its way nowhere. A recording says its own.
+/** @param {Host} host @param {string | null} mode @param {number[]} sliders */
 export function goalOf(host, mode, sliders) {
   if (host.playback)
     return host.target;
@@ -44,9 +48,10 @@ export function goalOf(host, mode, sliders) {
 // see(host, mine) -> the pose to adopt, or null; mine: this page leads.
 // Called on every frame in a slider mode.
 export function adopter() {
-  let want = null, sent = false, seen = null; // seen: the target and whose, as last read
-  const keyOf = (host) => JSON.stringify([host.target, host.targetBy]);
+  let want = /** @type {string | null} */ (null), sent = false, seen = /** @type {string | null} */ (null); // seen: the target and whose, as last read
+  const keyOf = (/** @type {Host} */ host) => JSON.stringify([host.target, host.targetBy]);
   return {
+    /** @param {string} mode */
     enter(mode) {
       want = mode;
       sent = false;
@@ -57,6 +62,7 @@ export function adopter() {
     sent() {
       sent = true;
     },
+    /** @param {Host} host @param {boolean} mine */
     see(host, mine) {
       if (want !== null) {
         if (host.mode !== want)
@@ -79,9 +85,12 @@ export function adopter() {
 // clock went back (catch/view.js tells a new plant the same way), or restarted() said so (a restart after a
 // failure is announced: error.restarted). The host does not announce the others; the new machine is at pose 0
 // with nobody's target, whatever this page told the old one.
+/** @typedef {{ t: number, sim?: { kind?: string } | null }} MachineFrame */
+/** @param {(f: MachineFrame) => unknown} [kindOf] */
 export function machine(kindOf = (f) => f.sim?.kind ?? null) {
-  let kind = null, t = -Infinity, announced = false;
+  let kind = /** @type {unknown} */ (null), t = -Infinity, announced = false;
   return {
+    /** @param {MachineFrame} f */
     see(f) {
       const fresh = announced || (kind !== null && (kindOf(f) !== kind || f.t < t));
       kind = kindOf(f);
@@ -117,6 +126,8 @@ export function paused() {
 // askRanges(o): the host's walls for the pose the sliders hold (main.js onAsk, from band.js). Asked only in a slider mode, on a live link,
 // where the host has the ranges verb. A paused session refuses the ask, so it is marked for Resume (paused().take) and nothing is sent.
 // Returns whether it was sent.
+/** @param {{ slider: boolean, up: boolean, hasRanges: unknown, isPaused: boolean, wanted: { mark: () => void }, send: (msg: any, opts?: { report?: boolean }) => unknown,
+ *   pose: number[], box: number[][], onRefused?: ((r: any) => void) | null }} o */
 export function askRanges({ slider, up, hasRanges, isPaused, wanted, send, pose, box, onRefused }) {
   if (!slider || !up || !hasRanges)
     return false;

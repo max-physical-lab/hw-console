@@ -13,20 +13,21 @@ import { inflight } from '../proto/inflight.js';
 // onRate(k): the asked rate (the send begins the wait: inflight.js); pause: Pause's node (pause.js); gate: the lease gate.
 // Returns the row node, and configure(simInfo) (hello.sim: {kMax} | null, a real machine: no row) and frame(k, rtMax) (every frame:
 // the session's timescale, its measured ceiling or null).
+/** @param {{ pause: Node, onRate: (k: number) => void, gate: import('../gate/gate.js').Gate }} o */
 export function makeRate({ pause, onRate, gate }) {
   // the track's top, log2 of hello.sim.kMax (configure): declared before the slider whose limit reads it
-  let logMax = 2, kMax = null, top = 2, held = false; // top: the ceiling, log2; held: a hand on it (the asked rate: hwc/web/control/proto/inflight.js)
+  let logMax = 2, kMax = /** @type {number | null} */ (null), top = 2, held = false; // top: the ceiling, log2; held: a hand on it (the asked rate: hwc/web/control/proto/inflight.js)
   const sl = slider({ label: { text: 'Simulation speed', hidden: true }, min: LO, max: 2, step: 0.01, value: 0, readout: 'none',
     valuetext: (x) => rateText(2 ** x), attrs: { id: 'rate' }, limit: (x) => settle(x, logMax),
     onInput: (x) => show_(2 ** x), onChange: (x) => ask(x) });
   const rate = tag(sl.range, 'sim.timescale', 'bar.rate');
   bindLock(rate, gate, 'sim.timescale'); // the TIME slider waits for the lease only (taken while paused)
   const rateOut = el('output', { id: 'rate-out' }, '–'), rateMax = el('span', { class: 'muted' }, '');
-  const show_ = (k) => {
+  const show_ = (/** @type {number} */ k) => {
     put(rateOut, rateText(k));
     rateOut.classList.toggle('capped', Math.log2(k) >= top - 1e-6);
   };
-  const ask = (v) => onRate(2 ** v);
+  const ask = (/** @type {number} */ v) => onRate(2 ** v);
   rate.addEventListener('pointerdown', () => {
     held = true;
   });
@@ -45,7 +46,7 @@ export function makeRate({ pause, onRate, gate }) {
   return {
     row: time,
     // hello.sim: {kMax} | null (a real machine: no time)
-    configure(simInfo) {
+    configure(/** @type {{ kMax?: number | null } | null} */ simInfo) {
       kMax = simInfo?.kMax ?? null;
       time.hidden = !simInfo;
       if (!kMax)
@@ -55,7 +56,7 @@ export function makeRate({ pause, onRate, gate }) {
       inflight.drop('sim.timescale');
     },
     // every frame of a simulation: k the session's timescale, rtMax its ceiling (null: not measured yet)
-    frame(k, rtMax) {
+    frame(/** @type {number} */ k, /** @type {number | null} */ rtMax) {
       if (!kMax)
         return;
       top = ceiling(kMax, rtMax);

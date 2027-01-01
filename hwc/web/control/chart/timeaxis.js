@@ -9,12 +9,13 @@ export const SPAN_MIN = policy.chart.spanMinS; // s
 export const SPAN_MAX = policy.chart.spanMaxS; // s: the history kept
 
 // The WINDOW slider, 0..1 <-> span s, log.
-export const spanOf = (u) => SPAN_MIN * (SPAN_MAX / SPAN_MIN) ** Math.min(1, Math.max(0, u));
-export const sliderOf = (s) => Math.log(s / SPAN_MIN) / Math.log(SPAN_MAX / SPAN_MIN);
+export const spanOf = (/** @type {number} */ u) => SPAN_MIN * (SPAN_MAX / SPAN_MIN) ** Math.min(1, Math.max(0, u));
+export const sliderOf = (/** @type {number} */ s) => Math.log(s / SPAN_MIN) / Math.log(SPAN_MAX / SPAN_MIN);
 
-export const spanText = (s) => `${num(s, s < 10 ? 1 : 0)} s`;
+export const spanText = (/** @type {number} */ s) => `${num(s, s < 10 ? 1 : 0)} s`;
 
 // 1, 2, 5 × 10ⁿ at or above x (x > 0)
+/** @param {number} x */
 export function nice(x) {
   const p = 10 ** Math.floor(Math.log10(x)), m = x / p;
   return (m <= 1 + 1e-9 ? 1 : m <= 2 + 1e-9 ? 2 : m <= 5 + 1e-9 ? 5 : 10) * p;
@@ -22,12 +23,15 @@ export function nice(x) {
 
 // The shared history: samples {t, ...} in time order, SPAN_MAX s of them. A
 // time going back (a new session, a replayed run) starts it over.
+/** @typedef {{ t: number, [key: string]: any }} Sample  (the fields beyond t are the host frame's and the chart's own) */
+/** @typedef {[number, number] | { floor?: number, sym?: number }} Range */
 /** @param {number} [keep] */
 export function history(keep = SPAN_MAX) {
+  /** @type {Sample[]} */
   const buf = [];
   return {
     buf,
-    push(s) {
+    push(/** @type {Sample} */ s) {
       if (buf.length && s.t < buf[buf.length - 1].t)
         buf.length = 0;
       buf.push(s);
@@ -45,6 +49,7 @@ export function history(keep = SPAN_MAX) {
 }
 
 // The window's first sample: the index of the oldest one within span of now (binary search).
+/** @param {Sample[]} buf @param {number} now @param {number} span */
 export function first(buf, now, span) {
   let lo = 0, hi = buf.length - 1;
   while (lo < hi) {
@@ -57,22 +62,23 @@ export function first(buf, now, span) {
 }
 
 // Decimation: every stride-th sample, about one per pixel column (n samples, px columns).
-export const stride = (n, px) => Math.max(1, Math.floor(n / Math.max(1, px)));
+export const stride = (/** @type {number} */ n, /** @type {number} */ px) => Math.max(1, Math.floor(n / Math.max(1, px)));
 
 // The y range of a chart. range: [lo, hi] fixed; {floor}: 0 to an automatic
 // top; {sym}: −top to top (top ≥ floor/sym, 1-2-5 steps). An automatic top
 // grows at once and shrinks only after the data have needed less for policy.chart.holdS s.
 // -> scale(values iterable, now) -> [lo, hi]
+/** @param {Range} range @returns {(values: Iterable<number | null | undefined>, now: number) => [number, number]} */
 export function scaler(range) {
   if (Array.isArray(range))
     return () => range;
-  const floor = range.floor ?? range.sym, both = range.sym != null;
-  let top = 0, under = null;
+  const floor = /** @type {number} */ (range.floor ?? range.sym), both = range.sym != null;
+  let top = 0, under = /** @type {number | null} */ (null);
   return (values, now) => {
     let m = floor;
     for (const v of values)
       if (Number.isFinite(v))
-      m = Math.max(m, both ? Math.abs(v) : v);
+      m = Math.max(m, both ? Math.abs(/** @type {number} */ (v)) : /** @type {number} */ (v));
     const want = nice(Math.max(m, 1e-9)); // nothing above 0: a tiny scale, never an empty one
     if (want >= top) {
       top = want;
@@ -91,8 +97,9 @@ export function scaler(range) {
 
 // End labels at heights ys (px), at least gap apart, in order, kept near
 // where they belong: -> the heights to draw them at (same order as given).
+/** @param {number[]} ys @param {number} gap @param {number} [lo] @param {number} [hi] @returns {number[]} */
 export function spread(ys, gap, lo = -Infinity, hi = Infinity) {
-  const order = ys.map((y, i) => [y, i]).sort((a, b) => a[0] - b[0]);
+  const order = ys.map((y, i) => /** @type {[number, number]} */ ([y, i])).sort((a, b) => a[0] - b[0]);
   const out = order.map(([y]) => Math.min(hi, Math.max(lo, y)));
   for (let k = 1; k < out.length; k++)
     out[k] = Math.max(out[k], out[k - 1] + gap);

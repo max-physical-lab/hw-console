@@ -31,7 +31,7 @@ const NO_DRAG = '.lights, button, input, select, textarea, label, a'; // a head'
 // elements to snap to besides the windows (the top bar, the view cube); band():
 // the elements that hang under the top bar (the view's top is under them); key:
 // where the layout is remembered.
-export function makeDesk({ plan, registry, key = 'hwc.layout', obstacles = () => [], band = () => [] }) {
+export function makeDesk(/** @type {{ plan: import('./arrange.js').Columns & { narrow?: Partial<import('./arrange.js').Columns> }, registry: import('../window/registry.js').Registry, key?: string, obstacles?: () => Element[], band?: () => (Element | null | undefined)[] }} */ { plan, registry, key = 'hwc.layout', obstacles = () => [], band = () => [] }) {
   if (!registry || typeof registry.layoutOf !== 'function')
     throw new TypeError('makeDesk: a registry is required (makeRegistry(windows) from window/registry.js); fix: makeDesk({ plan, registry: makeRegistry({...}), ... })');
   const { layoutOf, shrinkIds, stripIds } = registry;
@@ -39,37 +39,37 @@ export function makeDesk({ plan, registry, key = 'hwc.layout', obstacles = () =>
   const gv = el('div', { class: 'guide v' }), gh = el('div', { class: 'guide h' });
   const toast = notice({ level: 'polite', className: 'toast', shownClass: 'on', keepText: true }); // a desk message (form 4): polite, TOAST long
   document.body.append(root, gv, gh, toast.root);
-  const wins = new Map(); // id -> window
-  const observers = []; // every window's ResizeObserver (dispose)
+  const wins = /** @type {Map<string, import('./addopts.js').Win>} */ (new Map()); // id -> window
+  const observers = /** @type {ResizeObserver[]} */ ([]); // every window's ResizeObserver (dispose)
   let saved = loadPlan(key); // {id: {a: anchor, s: size}} | null: the plan's (hwc/web/control/win/saved.js)
   let only = /** @type {((id: string) => boolean) | null} */ (null), before = /** @type {Map<string, string> | null} */ (null); // `keep`: which windows have the desk to themselves, and every window's size before
   let z = 1, missed = false, queued = /** @type {any} */ (0); // missed: a layout skipped while dragging
   const phone = window.matchMedia(PHONE);
   const narrow = window.matchMedia(`(max-width: ${STRIP_MAX - 1}px)`);
   const strip = () => narrow.matches && !phone.matches; // the instrument strip is this view's
-  const isTile = (w) => layoutOf(w.id)?.strip != null;
+  const isTile = (/** @type {import('./addopts.js').Win} */ w) => layoutOf(w.id)?.strip != null;
   // the plan as this view lays it out: its columns (the narrow view's), the shrink list and each window's smallest size there
-  const cur = () => (strip() ? { ...plan, ...plan.narrow, shrink: shrinkIds(true), min: (id) => layoutOf(id)?.narrow?.min }
-    : { ...plan, shrink: shrinkIds(false), min: (id) => layoutOf(id)?.min });
-  const tiles = () => stripIds().map((id) => wins.get(id)).filter((w) => w && !w.root.hidden);
+  const cur = () => (strip() ? { ...plan, ...plan.narrow, shrink: shrinkIds(true), min: (/** @type {string} */ id) => layoutOf(id)?.narrow?.min }
+    : { ...plan, shrink: shrinkIds(false), min: (/** @type {string} */ id) => layoutOf(id)?.min });
+  const tiles = () => /** @type {import('./addopts.js').Win[]} */ (stripIds().map((id) => wins.get(id)).filter((w) => w && !w.root.hidden));
   const shown = () => [...wins.values()].filter((w) => !w.root.hidden && !(strip() && isTile(w))); // the columns and Now
-  const say = (text) => toast.show(text, { ms: policy.notice.toast });
+  const say = (/** @type {string} */ text) => toast.show(text, { ms: policy.notice.toast });
   // the view: band() (the console, top right) is fixed, no window laid over it; the right column under it (rtop); a strip view: above the strip
-  const view = () => {
-    const bs = band().filter(Boolean).map(box).filter((b) => b.h > 0), W = window.innerWidth;
-    const under = (f) => Math.max(M, ...bs.filter(f).map((b) => b.y + b.h + G)); // a column starts under what is fixed over its edge
+  const view = /** @type {() => import('./arrange.js').DeskView} */ (() => {
+    const bs = /** @type {Element[]} */ (band().filter(Boolean)).map(box).filter((b) => b.h > 0), W = window.innerWidth;
+    const under = (/** @type {(b: import('./geometry.js').Box) => boolean} */ f) => Math.max(M, ...bs.filter(f).map((b) => b.y + b.h + G)); // a column starts under what is fixed over its edge
     const v = { w: W, h: window.innerHeight, top: under((b) => b.x < 100), rtop: under((b) => b.x + b.w > W - 100), fixed: bs };
     if (!strip())
       return v;
     const s = stripLayout(v, tiles().map((w) => ({ id: w.id, open: w.size !== 'c', // a collapsed tile's size is measured when it was collapsed
       w: w.size === 'c' ? w.cw ?? 260 : box(w.root).w, h: w.size === 'c' ? w.ch ?? 40 : box(w.root).h })));
     return { ...v, bottom: s.top - G, strip: s };
-  };
+  });
   const fixed = () => view().fixed.map((b) => ({ id: '#fixed', ...b, saved: true })); // the console: it never moves
   // what the planners (hwc/web/control/win/arrange.js) read and write through: this closure's values, by function
-  const ctx = { wins, shown, cur, view, tiles, saved: () => saved, fixed, setSize, place, save, registry,
+  const ctx = /** @type {import('./arrange.js').Ctx} */ ({ wins, shown, cur, view, tiles, saved: () => saved, fixed, setSize, place, save, registry,
     stripView: strip, say, reanchor: (w) => reanchor(w), busy: () => dragger.busy(), phoneView: () => phone.matches,
-    noteMissed: () => { missed = true; }, resetQueued: () => { queued = 0; }, onlyView: () => only };
+    noteMissed: () => { missed = true; }, resetQueued: () => { queued = 0; }, onlyView: () => only });
   const bandRO = new ResizeObserver(() => later(true)); // the bar wraps, a chip or the paused badge shows: the top moves
   const dragger = dragging({ gv, gh, shown, obstacles, view, place, save, can: (w) => !phone.matches && !(strip() && isTile(w)),
     rearrange: () => {
@@ -86,7 +86,7 @@ export function makeDesk({ plan, registry, key = 'hwc.layout', obstacles = () =>
       say('hold Shift while dragging to snap to edges and panels');
     } });
 
-  function setSize(w, s) {
+  function setSize(/** @type {import('./addopts.js').Win} */ w, /** @type {string} */ s) {
     w.size = s;
     w.root.dataset.size = s;
     setVar(w.root, '--win-w', s === 'c' ? '' : `${w.widths[s]}px`); // collapsed: as wide as its title (CSS)
@@ -97,16 +97,16 @@ export function makeDesk({ plan, registry, key = 'hwc.layout', obstacles = () =>
     retitle(w.grow, big ? 'smaller' : 'larger');
     w.grow.setAttribute('aria-label', big ? 'smaller' : 'larger');
   }
-  function place(w, x, y) {
+  function place(/** @type {import('./addopts.js').Win} */ w, /** @type {number} */ x, /** @type {number} */ y) {
     const b = box(w.root);
     [x, y] = keep(x, y, b.w, b.h, view());
     setVar(w.root, '--win-x', `${x}px`);
     setVar(w.root, '--win-y', `${y}px`);
     w.anchor = anchorOf({ x, y, w: b.w, h: b.h }, view());
   }
-  const reanchor = (w) => {
+  const reanchor = (/** @type {import('./addopts.js').Win} */ w) => {
     const b = box(w.root);
-    place(w, ...fromAnchor(w.anchor, b.w, b.h, view()));
+    place(w, ...fromAnchor(/** @type {import('./geometry.js').Anchor} */ (w.anchor), b.w, b.h, view()));
   };
 
   let resizing = false; // the queued arrange chooses sizes too
@@ -125,21 +125,21 @@ export function makeDesk({ plan, registry, key = 'hwc.layout', obstacles = () =>
   };
 
   // the user's windows (hwc/web/control/win/saved.js savePlan): the one just moved or sized (id) and those already theirs keep their anchor and size
-  function save(id = null) {
+  function save(/** @type {string | null} */ id = null) {
     if (id !== null) {
-      const w = wins.get(id), at = box(w.root);
+      const w = /** @type {import('./addopts.js').Win} */ (wins.get(id)), at = box(w.root);
       w.over = new Set(shown().filter((o) => o !== w && hit(at, box(o.root))).map((o) => o.id)); // laid over them by hand: that stands
     }
     saved = savePlan(key, saved, wins, shown(), id);
   }
 
   // a size step; a grow the desk cannot clear is reverted, and says so
-  function step(w, d) {
+  function step(/** @type {import('./addopts.js').Win} */ w, /** @type {number} */ d) {
     const i = w.sizes.indexOf(w.size), j = Math.max(0, Math.min(w.sizes.length - 1, i + d));
     if (i === j)
       return;
     if (strip() && isTile(w)) { // a tile expands above the strip if the columns can end above it, else it says so
-      const was = w.size, sizes = shown().map((x) => [x, x.size]); // a refused grow leaves every window as it was (the fit may have stepped some down)
+      const was = w.size, sizes = shown().map((x) => /** @type {const} */ ([x, x.size])); // a refused grow leaves every window as it was (the fit may have stepped some down)
       setSize(w, w.sizes[j]);
       if (d > 0 && !runArrange(ctx)) {
         setSize(w, was);
@@ -169,7 +169,7 @@ export function makeDesk({ plan, registry, key = 'hwc.layout', obstacles = () =>
   }
 
   // a window raised over the others; the plan's safety windows over every other one (nothing covers their controls)
-  const lift = (w) => {
+  const lift = (/** @type {import('./addopts.js').Win} */ w) => {
     z = z >= 900 ? 1 : z + 1;
     setVar(w.root, '--win-z', (layoutOf(w.id)?.safety ? 1000 : 0) + z);
   };
@@ -178,7 +178,7 @@ export function makeDesk({ plan, registry, key = 'hwc.layout', obstacles = () =>
   // none), sizes (after c) and widths {size: px}; head: nodes after the name,
   // end: nodes at the title's right (mark them data-c to keep them collapsed);
   // body: the content; sized(size): its own layout per size (a chart's height).
-  function add({ id, kind, title = null, nameWhenOpen = true, sizes, widths, head = [], end = [], body = [], sized = undefined, onClose = null }) {
+  function add(/** @type {import('./addopts.js').AddOpts} */ { id, kind, title = null, nameWhenOpen = true, sizes, widths, head = [], end = [], body = [], sized = undefined, onClose = null }) {
     const w = windowNodes({ id, kind, title, nameWhenOpen, sizes, widths, head, end, body, sized, onClose }, { step });
     const { root: r, head: hd, grip } = w;
     wins.set(id, w);
@@ -214,7 +214,7 @@ export function makeDesk({ plan, registry, key = 'hwc.layout', obstacles = () =>
     return {
       root: r, body: w.body,
       size: () => w.size,
-      show(on) {
+      show(/** @type {boolean} */ on) {
         if (w.off === !on)
           return;
         w.off = !on;
@@ -266,7 +266,7 @@ export function makeDesk({ plan, registry, key = 'hwc.layout', obstacles = () =>
     }, // what is shown, packed to the edges (the user's places forgotten)
     /** The desk is only for the windows `keep` names, laid out as if there were no others (each as the person sized it, else at its plan's size);
      *  null: every window is back at the size it had. */
-    only(keep) {
+    only(/** @type {((id: string) => boolean) | null} */ keep) {
       if (keep === null && only === null)
         return;
       const first = keep !== null && before === null;

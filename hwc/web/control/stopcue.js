@@ -7,11 +7,12 @@ import { inflight } from './proto/inflight.js';
 import { confirmOf, STOP_UNANSWERED } from './proto/confirm.js';
 
 // the words a cue names its kind by; a kind with no word yet (a Stop a page starts later) is named by its key
+/** @typedef {{ state: string, answered?: unknown, why?: unknown }} Entry */
 const KIND = Object.freeze({ 'power.stop': 'E-stop', stopScript: 'Stop', 'calrun.job.stop': 'Stop' });
 
 /** The cue text of a Stop's entry e ({key, state, why}), or null while it asks or is shown. */
-function stopCueText(key, e) {
-  const kind = KIND[key] ?? key;
+function stopCueText(/** @type {string} */ key, /** @type {Entry} */ e) {
+  const kind = KIND[/** @type {keyof typeof KIND} */ (key)] ?? key;
   switch (e.state) {
     case 'timeout':
       return e.answered != null ? `${kind}: not stopped yet` : `${kind}: ${STOP_UNANSWERED}`;
@@ -25,9 +26,10 @@ function stopCueText(key, e) {
 }
 
 /** The store over an in-flight source (the page's `inflight`; tests pass their own). list(): the cue texts, in the order they were set. */
+/** @param {{ on: (fn: (key: string, c: Entry | null | undefined) => void) => unknown }} [src] */
 export function makeStopCues(src = inflight) {
-  const cues = new Map(); // key -> text
-  const subs = new Set();
+  const cues = /** @type {Map<string, string>} */ (new Map()); // key -> text
+  const subs = /** @type {Set<(texts: string[]) => void>} */ (new Set());
   const changed = () => {
     for (const fn of [...subs])
     fn([...cues.values()]);
@@ -53,7 +55,7 @@ export function makeStopCues(src = inflight) {
       cues.clear();
       changed();
     },
-    on(fn) {
+    on(/** @type {(texts: string[]) => void} */ fn) {
       subs.add(fn);
       return () => subs.delete(fn);
     },

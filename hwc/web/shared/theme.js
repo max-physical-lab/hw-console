@@ -6,18 +6,18 @@
 // storage (a private window, blocked site data) the choice is this page's.
 // A consumer that has its users' choice stored under another key says so first: setThemeKey(key).
 export let KEY = 'hwc-theme';
-export const setThemeKey = (key) => { KEY = key; };
+export const setThemeKey = (/** @type {string} */ key) => { KEY = key; };
 const SYSTEM = '(prefers-color-scheme: dark)';
 
 const prefersDark = () => !!globalThis.matchMedia?.(SYSTEM).matches;
 function read() {
   try { const v = globalThis.localStorage.getItem(KEY); return v === 'dark' || v === 'light' ? v : null; } catch { return null; }
 }
-function write(v) {
+function write(/** @type {string | null} */ v) {
   try { if (v) globalThis.localStorage.setItem(KEY, v); else globalThis.localStorage.removeItem(KEY); } catch { /* private window: forget */ }
 }
 // the pin shown on the page: data-theme while it differs from the system's, else none
-function apply(pin) {
+function apply(/** @type {string | null} */ pin) {
   const root = document.documentElement;
   if (pin !== null && (pin === 'dark') !== prefersDark()) root.dataset.theme = pin;
   else delete root.dataset.theme;
@@ -46,7 +46,7 @@ export function getTheme() {
 }
 
 // mode 'light' | 'dark' pins that look; null (or the system's look) follows the system.
-export function setTheme(mode) {
+export function setTheme(/** @type {string | null} */ mode) {
   const pin = mode === 'light' || mode === 'dark' ? mode : null;
   apply(pin);
   write(pin !== null && (pin === 'dark') !== prefersDark() ? pin : null);

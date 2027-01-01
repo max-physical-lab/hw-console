@@ -13,6 +13,8 @@ import { inflight } from './proto/inflight.js';
 import { liveNode, stateWord } from './notice/index.js';
 import { button, el, lockNode, num, retitle, tag, toggle } from './ui.js';
 
+/** @typedef {'running' | 'pausing' | 'paused' | 'resuming'} PauseState */
+/** @param {boolean | undefined} paused @param {boolean | null | undefined} asked @returns {PauseState} */
 export function state(paused, asked) {
   if (asked === true && !paused)
     return 'pausing';
@@ -34,8 +36,9 @@ export const VIEW = {
 // view while paused. Keys: P toggles the pause; Space resumes while paused (not while a control has the focus).
 // Keys act where the button does: a sim present (hello) and the link up (up()). A machine with no simulation has
 // no pause to send (host/session/policy.py would act on it without a button to show it).
+/** @param {(on: boolean) => void} send @param {{ busy?: () => boolean, up?: () => boolean, changed?: () => void }} [o] */
 export function pauseControl(send, { busy = /** @type {() => boolean} */ (() => false), up = /** @type {() => boolean} */ (() => true), changed = () => {} } = {}) {
-  let paused = false, shown = null, t = null;
+  let paused = false, shown = /** @type {PauseState | null} */ (null), t = /** @type {number | null} */ (null);
   const askedOn = () => inflight.askedValues('sim.pause')?.on ?? null; // what this page asked and the host has not shown yet
   const ico = el('i', { class: 'ico', 'aria-hidden': 'true' }), lbl = el('span', { class: 'lbl' }, 'Pause');
   // a toggle (its aria-pressed is the look): its click flips it, the onChange asks the host, then paint() shows what the host says.
@@ -58,7 +61,7 @@ export function pauseControl(send, { busy = /** @type {() => boolean} */ (() => 
   const badge = liveNode(el('div', { class: 'sys paused-badge', hidden: '' },
     el('b', {}, 'Paused'), clock, resume), 'polite');
   // the send begins the wait (inflight: a refusal or the lapse repaints below)
-  const ask = (on) => {
+  const ask = (/** @type {boolean} */ on) => {
     send(on);
     paint();
   };
@@ -91,18 +94,20 @@ export function pauseControl(send, { busy = /** @type {() => boolean} */ (() => 
     lockNode(resume, s === 'resuming' || null); // true while Resume is on its way: the reason-free lock
     changed(); // the page's gate reads paused from here (main.js: its lock; the Disturb card follows it)
   }
-  inflight.on((key) => {
+  inflight.on((/** @type {string} */ key) => {
     if (key === 'sim.pause')
     paint();
   }); // a refusal or the lapse of the press: shown the host's
   return {
     button: pauseBtn, badge,
+    /** @param {{ paused?: unknown } | null | undefined} sim */
     hello(sim) {
       inflight.drop('sim.pause');
       paused = !!sim?.paused;
       pauseBtn.hidden = !sim;
       paint();
     },
+    /** @param {{ paused?: unknown, t: number }} f */
     frame(f) {
       paused = !!f.paused;
       if (f.t !== t) {

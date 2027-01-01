@@ -27,7 +27,7 @@ export function spotlight(node) {
     window.removeEventListener('keydown', key, true);
     light.remove();
   };
-  const key = (e) => {
+  const key = (/** @type {KeyboardEvent} */ e) => {
     if (!e.repeat) // (the Enter that picked it, still held)
       end();
   };

@@ -12,14 +12,18 @@ import { followHand } from '../proto/hand.js';
 import { inflight } from '../proto/inflight.js';
 import { inlineNote } from '../notice/index.js';
 
-const pct = (share) => `${num(share * 100, 0)} %`;
+const pct = (/** @type {number} */ share) => `${num(share * 100, 0)} %`;
 const DEFAULT_LEVEL = 0.5;
 const LEVEL_STEP = 0.005; // finer than the slider's pixels: the level moves as smoothly as the hand
 
+/** @typedef {{ pm?: number, level?: number }} OutputState  the board's answer: the fan's PWM (pm), the lamp's duty (level) */
+/** @typedef {{ type: 'fan' | 'light', action: string, ok?: boolean, data?: OutputState }} OutputReply */
+/** @typedef {{ kind: string, mark: (n: HTMLElement) => HTMLElement, title: string, levelName: string, on: (s: OutputState) => boolean, whileMoving?: { live?: boolean } }} RowSpec */
 /** One output's row: `kind` (named `type` inside) its verbs' and messages', `mark` its switch's tag (the verb is a literal at fanPanel),
  *  `on` whether the board's state is lit, `whileMoving` what a level sent mid-drag carries, `say` the card's one line. */
+/** @param {(m: object) => void} send @param {import('../gate/gate.js').Gate} gate @param {ReturnType<typeof inlineNote>} say @param {RowSpec} spec */
 function outputRow(send, gate, say, { kind: type, mark, title, levelName, on, whileMoving = {} }) {
-  let board = null; // the board's last answer (null: none yet, or it did not answer)
+  let board = /** @type {OutputState | null} */ (null); // the board's last answer (null: none yet, or it did not answer)
   // every level goes one way, the newest each animation frame (hwc/web/control/proto/hand.js); `moving`: the hand is still on the slider
   const follow = followHand(({ v, moving }) => ask('set', { level: v, ...(moving ? whileMoving : {}) }));
   // the switch: pressed means the board says on; a press asks, and the answer repaints it (set() in `reply`), so it reverts here first
@@ -37,12 +41,14 @@ function outputRow(send, gate, say, { kind: type, mark, title, levelName, on, wh
   level.range.addEventListener('change', () => follow({ v: level.get(), moving: false }));
   bindLock(level.range, gate, `${type}.set`);
 
+  /** @param {string} action */
   function ask(action, values = {}) {
-    const sent = cmd.run(send, type, action, values, (r) => say.set(r.message, 'bad'));
+    const sent = cmd.run(send, type, action, values, (/** @type {import('../plain.js').Refusal} */ r) => say.set(r.message, 'bad'));
     if (sent)
       say.clear();
     return sent;
   }
+  /** @param {OutputState | null} s */
   function show(s) {
     board = s;
     sw.set(board != null && on(board));
@@ -52,13 +58,13 @@ function outputRow(send, gate, say, { kind: type, mark, title, levelName, on, wh
     node: el('div', { class: 'fan-row' }, sw.root, level.root),
     lit: () => (board == null ? null : on(board)),
     show,
-    reply(m) {
+    reply(/** @type {OutputReply} */ m) {
       inflight.reply(`${type}.${m.action}`);
       if (!m.ok || !m.data)
         return;
       show(m.data);
-      if (m.action === 'get' && board.level != null && on(board))
-        level.set(board.level); // (the board's own, when asked; the answer to a set is older than the hand that is still moving)
+      if (m.action === 'get' && /** @type {OutputState} */ (board).level != null && on(/** @type {OutputState} */ (board)))
+        level.set(/** @type {number} */ (/** @type {OutputState} */ (board).level)); // (the board's own, when asked; the answer to a set is older than the hand that is still moving)
       say.clear();
     },
     ask: () => {
@@ -75,14 +81,14 @@ export function fanPanel(desk, send, gate = openGate()) {
   const mini = el('span', { class: 'mini', 'data-c': 'only' }, '—');
   const rows = {
     fan: outputRow(send, gate, say, {
-      kind: 'fan', mark: (n) => tag(n, 'fan.set', 'fan.set'), title: 'Fan', levelName: 'Fan level', on: (s) => s.pm > 0,
+      kind: 'fan', mark: (/** @type {HTMLElement} */ n) => tag(n, 'fan.set', 'fan.set'), title: 'Fan', levelName: 'Fan level', on: (/** @type {OutputState} */ s) => /** @type {number} */ (s.pm) > 0,
     }),
     light: outputRow(send, gate, say, {
-      kind: 'light', mark: (n) => tag(n, 'light.set', 'light.set'), title: 'Lamp', levelName: 'Lamp brightness', on: (s) => s.level > 0,
+      kind: 'light', mark: (/** @type {HTMLElement} */ n) => tag(n, 'light.set', 'light.set'), title: 'Lamp', levelName: 'Lamp brightness', on: (/** @type {OutputState} */ s) => /** @type {number} */ (s.level) > 0,
       whileMoving: { live: true }, // (the host remembers the level asked for the next start: not each one on the way)
     }),
   };
-  const names = { fan: 'fan', light: 'lamp' };
+  const names = /** @type {Record<string, string>} */ ({ fan: 'fan', light: 'lamp' });
   function paintMini() {
     const lit = Object.entries(rows).map(([type, r]) => [names[type], r.lit()]);
     const onNames = lit.filter(([, v]) => v === true).map(([n]) => n);
@@ -101,12 +107,12 @@ export function fanPanel(desk, send, gate = openGate()) {
     win,
     status: say,
     /** the host refused a fan or lamp command (owned: the registry routes both here), or the board did not answer: its words; the board's state is unknown now */
-    refused(text) {
+    refused(/** @type {string} */ text) {
       clear();
       say.set(text, 'bad');
     },
     /** the board's state, as the page has just been told it (a `fan` or `light` message) */
-    reply(m) {
+    reply(/** @type {OutputReply} */ m) {
       rows[m.type].reply(m);
       paintMini();
     },

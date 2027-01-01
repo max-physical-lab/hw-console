@@ -5,8 +5,9 @@
 import { el, seg, tag } from './ui.js';
 
 // modes: [[id, label, title, group]] (modebar.js modeList); onMode(id): a press, the chosen mode's too (refire: ask again)
+/** @param {{ modes: [string, string, string, string][], onMode: (id: string) => void }} o */
 export function modeSwitch({ modes, onMode }) {
-  const groups = [];
+  const groups = /** @type {import('../ui/seg.js').SegGroup[]} */ ([]);
   for (const [id, label, title, g] of modes) {
     let grp = groups.find((x) => x.caption === g);
     if (!grp)
@@ -23,11 +24,11 @@ export function modeSwitch({ modes, onMode }) {
   return {
     root,
     // a mode chosen elsewhere (another page, the host): painted, never fired; a mode this switch does not list shows none
-    show: (id) => s.set(ids.has(id) ? id : null),
+    show: (/** @type {string} */ id) => s.set(ids.has(id) ? id : null),
     // lock(why) | lock(fn of the mode's id): the reason a mode waits, or null (see seg.js)
     lock: s.lock,
     // the host's words for a mode's title; a mode this switch does not list has none
-    retitle: (id, title) => {
+    retitle: (/** @type {string} */ id, /** @type {string} */ title) => {
       if (ids.has(id))
       s.retitle(id, title);
     },

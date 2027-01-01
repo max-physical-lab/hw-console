@@ -5,7 +5,7 @@ import { el, put } from '../ui.js';
 import { levelRole, setRole } from './role.js';
 
 // a message's full text is its title (a clipped line keeps its words); none while there is no text
-function titled(node, text) {
+function titled(/** @type {HTMLElement} */ node, /** @type {string} */ text) {
   node.title = text; // a property, as the kit writes a note's title (a text node, no lock)
 }
 
@@ -13,7 +13,7 @@ function titled(node, text) {
  * Form 4: a transient message. `root` is the node (its class is the caller's); show(text, {level, ms, sticky, onEnd}) writes it at the
  * level's role and clears it after ms (policy.notice): sticky holds it until the next show or clear. onEnd() runs when the timer clears
  * it (not when a newer show or clear replaces it: the caller repaints from there).
- * @param {{ level?: 'polite' | 'assertive', ms?: number, className?: string, shownClass?: string, tag?: string, keepText?: boolean }} [opts]
+ * @param {{ level?: 'polite' | 'assertive', ms?: number, className?: string, shownClass?: string | null, tag?: string, keepText?: boolean }} [opts]
  *   shownClass: a class the node takes while it shows text (the desk's toast is styled by `.on`); tag: the element (default p);
  *   keepText: at its end the message keeps its text and only loses shownClass (a toast fades out with its words)
  */
@@ -23,7 +23,7 @@ export function notice({ level = 'polite', ms = 0, className = 'notice', shownCl
   setRole(root, levelRole(level)); // the region exists before any text is written into it
   let timer = /** @type {any} */ (0);
   let cancel = () => {};
-  const shownOn = (on) => {
+  const shownOn = (/** @type {boolean} */ on) => {
     if (shownClass)
     root.classList.toggle(shownClass, on);
   };

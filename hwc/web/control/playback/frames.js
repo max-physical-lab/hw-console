@@ -6,7 +6,11 @@ import { getJson } from '../../shared/fetch.js';
 
 export const SPEEDS = policy.playback.speeds;
 
-/** the frames of run `name` on the hub at `origin` ('' = this page's own): the host's document; the host's own words when it refuses (another machine's run, no such run) */
+/** @typedef {{ t: number, q: number[], base: any, [key: string]: any }} Frame  a live frame's envelope (base and the rest are the host's) */
+/** @typedef {{ schema: string, frames: Frame[], T: number, kind: string, name: string, title?: string }} FramesDoc */
+
+/** the frames of run `name` on the hub at `origin` ('' = this page's own): the host's document; the host's own words when it refuses (another machine's run, no such run)
+ *  @param {string} origin @param {string} name @returns {Promise<FramesDoc>} */
 export async function loadFrames(origin, name, schema = 'hwc.playframes/1') {
   const body = await getJson(`${origin}/api/runs/${encodeURIComponent(name)}/frames`);
   if (body?.schema !== schema || !Array.isArray(body.frames) || !body.frames.length)
@@ -15,9 +19,10 @@ export async function loadFrames(origin, name, schema = 'hwc.playframes/1') {
 }
 
 /** the player's run (hwc.run/1's shape: t, q, base per sample) over the frames; each sample is one frame, `i` of the player's state is its index */
-export const runOf = (doc) => ({ t: doc.frames.map((f) => f.t), q: doc.frames.map((f) => f.q), base: doc.frames.map((f) => f.base), extra: {} });
+export const runOf = (/** @type {FramesDoc} */ doc) => ({ t: doc.frames.map((f) => f.t), q: doc.frames.map((f) => f.q), base: doc.frames.map((f) => f.base), extra: {} });
 
 /** the frames a seek to sample `i` refills the time charts with: the ones within `span` s before it, thinned to at most `max` (the last one is `i` itself, drawn by the player) */
+/** @param {FramesDoc} doc @param {number} i @param {number} span @param {number} [max] */
 export function history(doc, i, span, max = policy.playback.backfill) {
   const t = doc.frames[i].t;
   let lo = i;
@@ -31,4 +36,4 @@ export function history(doc, i, span, max = policy.playback.backfill) {
 }
 
 /** `m:ss.s` of a time in s */
-export const clock = (s) => `${Math.floor(s / 60)}:${num(s % 60, 1).padStart(4, '0')}`;
+export const clock = (/** @type {number} */ s) => `${Math.floor(s / 60)}:${num(s % 60, 1).padStart(4, '0')}`;

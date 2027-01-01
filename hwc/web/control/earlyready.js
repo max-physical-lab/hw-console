@@ -4,17 +4,17 @@
 import { newer } from './modebar.js';
 
 export function readinessRouter() {
-  let ui = null, latest = null;
+  let ui = /** @type {{ readiness: (r: any) => void } | null} */ (null), latest = /** @type {any} */ (null); // the host's readiness document
   return {
     hello() {
       latest = null;
     }, // a new session: an earlier session's push is not replayed
-    push(r) {
+    push(/** @type {any} */ r) {
       if (ui)
       ui.readiness(r); else
       latest = newer(latest, r);
     }, // the panels up: direct; before: kept
-    built(panels) {
+    built(/** @type {{ readiness: (r: any) => void }} */ panels) {
       ui = panels;
       if (latest)
       panels.readiness(latest);

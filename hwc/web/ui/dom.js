@@ -198,7 +198,7 @@ const jsonOf = (key, value) => {
 };
 export const store = {
   /** @param {string} key @returns {any} */
-  get(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } },
+  get(key) { try { return JSON.parse(/** @type {string} */ (localStorage.getItem(key))); } catch { return null; } },
   /** @param {string} key @param {unknown} value */
   set(key, value) {
     if (value === undefined) { removeKey(key); return; }

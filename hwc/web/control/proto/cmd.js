@@ -10,14 +10,15 @@ import { inflight } from './inflight.js';
 import { confirmOf, keyOf } from './confirm.js';
 import { plainRefusal } from '../plain.js';
 
-const wire = { sink: null }; // the page's refusal path: setRefusalSink sets it (the consumer's page.js, once refusals.js exists)
+/** @typedef {import('../plain.js').Refusal & { message: string }} Refusal as plainRefusal shaped it */
+const wire = { sink: /** @type {((r: Refusal) => void) | null} */ (null) }; // the page's refusal path: setRefusalSink sets it (the consumer's page.js, once refusals.js exists)
 /** The page's refusal sink: fn(refusal). null clears it (tests). */
-function setRefusalSink(fn) {
+function setRefusalSink(/** @type {((r: Refusal) => void) | null} */ fn) {
   wire.sink = fn ?? null;
 }
 
 /** The message of (type, action) with `values`, built from its row (not sent). */
-function build(type, action = null, values = {}) {
+function build(/** @type {string} */ type, /** @type {string | null} */ action = null, values = {}) {
   return verbMsg(rowOf(type, action), values);
 }
 
@@ -26,7 +27,7 @@ function build(type, action = null, values = {}) {
  * {re, action (when the command has one), widget (its verb row's), code, message (plain words: hwc/web/control/plain.js)}. refusals.js routes it;
  * hwc/web/control/link.js uses it for a command refused while down.
  */
-function refusalOf(type, action, e) {
+function refusalOf(/** @type {string} */ type, /** @type {string | null | undefined} */ action, /** @type {unknown} */ e) {
   const row = rowOf(type, action ?? null), widget = row?.widget;
   const own = row ? 'bad_value' : 'not_on_kind';
   return plainRefusal({
@@ -34,7 +35,7 @@ function refusalOf(type, action, e) {
     ...(action != null ? { action } : {}),
     ...(widget ? { widget } : {}),
     code: e === NOT_CONNECTED ? 'not_connected' : own,
-    message: String(e?.message ?? e),
+    message: String(/** @type {any} */ (e)?.message ?? e),
   });
 }
 
@@ -45,8 +46,9 @@ function refusalOf(type, action, e) {
 // the ask's sequence (`ask` on the wire, a positive int): the host echoes it in a refusal, so a late refusal of an older ask ends nothing
 const askSeq = { n: 0 };
 /** A Stop (E-stop, Script Stop): its outcome is said by its sticky cue alone, never by a card line (one assertive announcement per outcome). */
-export const isStop = (type, action = null) => confirmOf(keyOf(type, action)).stop === true;
+export const isStop = (/** @type {string} */ type, /** @type {string | null} */ action = null) => confirmOf(keyOf(type, action)).stop === true;
 
+/** @param {(msg: any, opts: { report: boolean }) => unknown} send @param {string} type @param {string | null} [action] @param {Record<string, any>} [values] @param {((r: Refusal) => void) | null} [onRefused] */
 function run(send, type, action = null, values = {}, onRefused = null) {
   let msg;
   try {
@@ -68,7 +70,7 @@ function run(send, type, action = null, values = {}, onRefused = null) {
   try {
     sent = send({ ...msg, ask }, { report: reporter == null }) !== false;
   } catch (e) {
-    inflight.drop(keyOf(type, action), String(e?.message ?? e));
+    inflight.drop(keyOf(type, action), String(/** @type {any} */ (e)?.message ?? e));
     throw e;
   }
   if (sent)

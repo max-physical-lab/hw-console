@@ -11,7 +11,7 @@
 // pcb (solder mask), acrylic (see-through panels and covers).
 
 /** [category, test on the leaf name, optional finish key it applies to]
- * @type {[string, RegExp, string?][]} */
+ * @type {[keyof typeof CATEGORIES, RegExp, string?][]} */
 const RULES = [
   ['aluminium', /^(rod|shaft)$/, 'rod'], // a drive shaft and a rod tube
   ['brass', /^bearing_.*cage$/],
@@ -40,10 +40,12 @@ export const CATEGORIES = {
 };
 
 // a finish key with no rule match (and nothing in CATEGORIES): the catalog's own
+/** @type {Record<string, number>} */
 const FINISH_ENV = { matte: 0.55, satin: 0.7, rod: 0.9, metal: 1.0, bearing: 1.0, motor: 0.8, pcb: 0.6, clear: 0.3 };
 
 // name: the part's catalog path ("limbs/left/drive/gearbox/screw_3"); finish:
 // its finish key. Returns the category name.
+/** @param {string} name @param {string | null} finish @returns {keyof typeof CATEGORIES | null} */
 export function categoryOf(name, finish) {
   const leaf = name.slice(name.lastIndexOf('/') + 1);
   if (finish === 'clear') return 'acrylic';
@@ -53,7 +55,9 @@ export function categoryOf(name, finish) {
 }
 
 // the PBR values to lay over a finish `pbr` (the catalog's roughness/metalness)
+/** @param {string} name @param {string | null} finish @param {{ roughness?: number, metalness?: number }} [pbr]
+ * @returns {{ roughness?: number, metalness?: number, envMapIntensity: number, opacity?: number }} */
 export function lookOf(name, finish, pbr) {
   const cat = categoryOf(name, finish);
-  return cat ? { ...CATEGORIES[cat] } : { ...pbr, envMapIntensity: FINISH_ENV[finish] ?? 0.55 };
+  return cat ? { ...CATEGORIES[cat] } : { ...pbr, envMapIntensity: FINISH_ENV[/** @type {string} */ (finish)] ?? 0.55 };
 }

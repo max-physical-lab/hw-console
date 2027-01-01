@@ -6,6 +6,7 @@ import { policy } from './policy.js';
 import { getJson } from '../shared/fetch.js';
 
 const KEY = 'hub';
+/** @param {string | null} v */
 const parsed = (v) => (v != null && /^\d{1,5}$/.test(v) && Number(v) >= 1 && Number(v) <= 65535 ? Number(v) : null);
 const own = () => Number(location.port || (location.protocol === 'https:' ? 443 : 80));
 const state = { port: parsed(new URLSearchParams(globalThis.location?.search ?? '').get(KEY)) }; // null: the page's own hub
@@ -16,10 +17,12 @@ const at = () => (away() ? `${location.hostname}:${state.port}` : location.host)
 export const hubTarget = {
   port: () => (away() ? state.port : own()),
   /** whether /api/hubs row `h` is the hub that served this page (its host:port is the page's own) */
+  /** @param {{ url: string }} h */
   served: (h) => new URL(h.url).host === location.host,
   /** the origin to prefix a per-machine path with: '' on the page's own hub (a relative URL) */
   origin: () => (away() ? `${location.protocol}//${at()}` : ''),
   wsUrl: (query = '') => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${at()}/ws${query}`,
+  /** @param {number | null} p */
   set(p) {
     state.port = p === own() ? null : p;
     const u = new URL(location.href);
@@ -43,7 +46,7 @@ export const hubTarget = {
       this.set(null);
       return;
     } // its own hub, or no port: no parameter
-    const hubs = await get().then((d) => d?.hubs ?? [], () => []);
+    const hubs = /** @type {{ self?: boolean, port?: number, sha?: string | null, up?: boolean }[]} */ (await get().then((d) => d?.hubs ?? [], () => []));
     const page = hubs.find((h) => h.self), there = hubs.find((h) => h.port === state.port);
     const ok = page?.sha != null && there?.up && there.sha === page.sha;
     if (!ok)

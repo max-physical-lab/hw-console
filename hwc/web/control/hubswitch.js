@@ -12,6 +12,9 @@ import { getJson } from '../shared/fetch.js';
 
 
 // a hub (/api/hubs row) -> {label, state, tone}: pure
+/** @typedef {{ name: string, kind?: string, up?: boolean, self?: boolean, power?: string, sha?: string | null, port?: number, url?: string }} Hub */
+/** @typedef {{ hubs?: Hub[] } | null | undefined} Doc */
+/** @param {Hub} h */
 export function hubView(h) {
   const kind = h.kind ?? h.name, label = h.kind && h.kind !== h.name ? `${h.name.toUpperCase()} · ${h.kind}` : h.name.toUpperCase();
   if (!h.up)
@@ -56,6 +59,7 @@ function paintHubs(root, segs, rows, how) {
  * an unanswered poll goes to `fail` (the last paint stays, marked stale there: silence here would pass it off as now).
  * Polls may overlap (a slow answer outlives its tick): only the newest poll may paint or fail — an older poll's late
  * answer or failure is dropped, never painted over a newer poll's paint nor marking it stale
+ * @param {() => Promise<any>} get @param {(fn: () => void, ms: number) => unknown} every @param {(doc: any) => void} paint
  * @param {(e: any) => void} [fail] */
 function pollHubs(get, every, paint, fail = () => {}) {
   let seq = 0;
@@ -79,6 +83,7 @@ function pollHubs(get, every, paint, fail = () => {}) {
  * Whether pressing hub `h` moves this tab's line (no load): the hub is up and runs the build of the hub that served the page
  * (`page`: its /api/hubs row; another build may not speak this page's protocol). Pure.
  */
+/** @param {Hub} h @param {Hub | null | undefined} page */
 export function inPage(h, page) {
   return !!(page && h.up && h.sha != null && h.sha === page.sha);
 }
@@ -87,10 +92,11 @@ export function inPage(h, page) {
  * get(): the /api/hubs document (by default the hub this tab's line is on answers: a hub that served the page and went away, a deploy, does not
  * freeze the switcher; its sibling_cors lets the page read it); onSwitch(h): move this tab's line to hub h (none: every press loads its page) -> {root}
  */
+/** @param {{ here?: typeof hubTarget, get?: () => Promise<Doc>, every?: (fn: () => void, ms: number) => unknown, onSwitch?: ((h: Hub) => void) | null }} [o] */
 export function hubSwitch({ here = hubTarget, get = () => getJson(`${here.origin()}/api/hubs`, { signal: AbortSignal.timeout(policy.hub.poll) }), every = policy.every, onSwitch = null } = {}) {
   const root = el('nav', { class: 'hubs sys', 'aria-label': 'switch machine', hidden: '' });
-  const segs = new Map(); // name -> {a, label, state}
-  let last = null, page = null; // the latest document; the row of the hub that served the page, as first seen: its build (the page's, whatever that hub runs later)
+  const segs = /** @type {Map<string, { a: HTMLAnchorElement, label: HTMLElement, state: HTMLElement }>} */ (new Map()); // name -> {a, label, state}
+  let last = /** @type {Doc} */ (null), page = /** @type {Hub | null} */ (null); // the latest document; the row of the hub that served the page, as first seen: its build (the page's, whatever that hub runs later)
   const how = {
     make: () => {
       const label = el('b', {}, ''), state = el('span', { class: 'hstate' }, '');
@@ -105,15 +111,15 @@ export function hubSwitch({ here = hubTarget, get = () => getJson(`${here.origin
       });
       return { a, label, state };
     },
-    title: (h, v) => (!h.up ? `${v.label} is offline` : h.self ? `${v.label}: this tab`
+    title: (/** @type {Hub} */ h, /** @type {{ label: string }} */ v) => (!h.up ? `${v.label} is offline` : h.self ? `${v.label}: this tab`
       : onSwitch && inPage(h, page) ? `Switch to ${v.label}` : `Open ${v.label}`),
-    href: (h) => h.url,
+    href: (/** @type {Hub} */ h) => /** @type {string} */ (h.url),
   };
-  const mine = (h) => (onSwitch ? h.port === here.port() : h.self); // the hub this tab's line is on
-  const paint = (doc) => {
+  const mine = (/** @type {Hub} */ h) => (onSwitch ? h.port === here.port() : h.self); // the hub this tab's line is on
+  const paint = (/** @type {Doc} */ doc) => {
     delete root.dataset.stale;
     last = doc;
-    const row = (doc?.hubs ?? []).find(here.served); // `self` is the answering hub's, which is not the page's once the line moved
+    const row = (doc?.hubs ?? []).find(/** @type {(h: Hub) => boolean} */ (here.served)); // `self` is the answering hub's, which is not the page's once the line moved
     if (!page && row?.up && row.sha != null)
       page = row;
     paintHubs(root, segs, (doc?.hubs ?? []).map((h) => ({ ...h, self: !!mine(h) })), how);

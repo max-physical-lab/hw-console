@@ -6,18 +6,24 @@ import { readinessRouter } from './earlyready.js';
 import { hubTarget } from './hubtarget.js';
 import { errorWords } from './plain.js';
 
+/** The machine's panels, built by the page; every message is the host's own (open JSON).
+ * @typedef {{ linkUp: () => void, hello: (h: any) => void, frame: (f: any) => void, planned: (p: any) => void, ranges: (r: any) => void,
+ *  other: (m: any) => void, ended: (m: any) => void, recorded: (m: any) => void, runs: (m: any) => void, fan: (m: any) => void,
+ *  jobs: (m: any) => void, refused: (r: any) => void, error: (e: any) => void, down: (m: any) => void, readiness: (r: any) => void }} Ui */
 // Startup (loader.js draws each stage as it goes): the host's line opens at
 // once, so its session builds while the model downloads (the machine's boot); the
 // panels are built on its hello, and the page is up once the first frame is drawn.
-export async function start(build, { boot, askAt = (_origin) => {}, freshAt = (_origin) => {} }) {
+/** @param {(app: any, link: ReturnType<typeof makeLink>, hello: any) => Ui} build
+ * @param {{ boot: (...args: any[]) => Promise<any>, askAt?: (origin: () => string) => void, freshAt?: (origin: () => string) => void }} o */
+export async function start(build, { boot, askAt = (/** @type {() => string} */ _origin) => {}, freshAt = (/** @type {() => string} */ _origin) => {} }) {
   codeLoaded();
   askAt(() => hubTarget.origin()); // the geometry questions (place, report, ...) go to the hub the line is on, not the one that served the page
   freshAt(() => hubTarget.origin()); // and the build this page must be is that hub's (the machine's)
   // held: the latest frame before the panels; alarms: the session's errors before them (shown by them)
-  let hello = null, ui = null, early = [], drawn = false, held = null;
-  const alarms = [];
+  let hello = null, ui = /** @type {Ui | null} */ (null), early = /** @type {((v?: unknown) => void)[]} */ ([]), drawn = false, held = null;
+  const alarms = /** @type {any[]} */ ([]);
   const readiness = readinessRouter(); // the readiness pushes: kept until the panels exist (earlyready.js)
-  const tell = (f) => (...a) => {
+  const tell = (/** @type {(...a: any[]) => void} */ f) => (/** @type {any[]} */ ...a) => {
     f(...a);
     draw();
   };
@@ -63,7 +69,7 @@ export async function start(build, { boot, askAt = (_origin) => {}, freshAt = (_
     },
     onDown: (m) => (ui ? ui.down(m) : lost(m)),
   });
-  function lost(why) { // the line dropped before the panels: they wait for the next session's hello
+  function lost(/** @type {string} */ why) { // the line dropped before the panels: they wait for the next session's hello
     hello = held = null;
     startup.reopen('host', why);
     draw();
@@ -82,10 +88,10 @@ export async function start(build, { boot, askAt = (_origin) => {}, freshAt = (_
   if (held)
     shown(held);
   held = null;
-  alarms.splice(0).forEach((e) => ui.error(e));
+  alarms.splice(0).forEach((e) => /** @type {Ui} */ (ui).error(e));
 
-  function shown(f) {
-    ui.frame(f);
+  function shown(/** @type {any} */ f) {
+    /** @type {Ui} */ (ui).frame(f);
     if (!drawn) {
       drawn = true;
       firstFrame(app.v);
@@ -95,7 +101,7 @@ export async function start(build, { boot, askAt = (_origin) => {}, freshAt = (_
 
 // the first frame is up once it is drawn: now, not in the next animation frame (its shaders
 // compile in this draw; the bar goes in the same paint the frame comes up in)
-function firstFrame(v) {
+function firstFrame(/** @type {{ flush: () => void }} */ v) {
   v.flush();
   startup.end('frame');
   finish();

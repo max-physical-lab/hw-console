@@ -14,6 +14,7 @@
 //   a non-slider mode: idle (the ghost is the host's), streaming off, the adoption dropped.
 //   the leases: a lost lease changes nothing here (the gate re-locks: hwc/web/control/state/pageState.js lease).
 
+/** @param {any} m @param {string[]} [modes] */
 export const isSlider = (m, modes = []) => modes.includes(m); // the target is the sliders'
 
 /**
@@ -26,6 +27,7 @@ export const isSlider = (m, modes = []) => modes.includes(m); // the target is t
 export function createModeController({ store, fx, sliderModes = [] }) {
   const mode = () => store.get().mode;
   // m chosen (send: the host is told: fx.sendMode, whose wait the inflight store holds) or shown (follow, hello: no send)
+  /** @param {string | null} m */
   function set(m, send = true) {
     if (m === mode())
       return false;
@@ -57,11 +59,13 @@ export function createModeController({ store, fx, sliderModes = [] }) {
     mode,
     set,
     /** a new session: the host's mode is set again, even when this page showed the same one (the current is cleared first) */
+    /** @param {string | null} want */
     hello(want) {
       store.setMode(null);
       return set(want, false);
     },
     /** a frame shows the host's mode m: taken when it is a mode the host has and is not the one shown */
+    /** @param {string} m */
     follow(m) {
       if (m !== mode())
       return set(m, false);
