@@ -6,12 +6,17 @@
 - A page's coalesced command (`Policy.coalesced`: a slider's targets) replaces the one of that page still waiting: a
   slider at 60 Hz behind a busy thread is one command, its latest, not a backlog.
 - At most CAP commands wait; past that a command is dropped and its page told why (the host is behind), instead of the
-  queue growing without bound."""
+  queue growing without bound.
+- A command that waited while NO command ran, past the machine's host-silence budget, is not run (`Waiting`): the thread that takes
+  commands did not get to it, and its sender meant it long ago. One that waits behind a running command is not stale, and one that only
+  ends something is wanted however late."""
 
 from __future__ import annotations
 
 import threading
+import time
 from collections import deque
+from collections.abc import Callable
 
 from hwc.serve.policy import HWC, Policy
 
@@ -69,3 +74,53 @@ class Inbox:
     def qsize(self) -> int:
         with self._lock:
             return len(self._q) + len(self._urgent)
+
+
+class Waiting:
+    def __init__(
+        self, bound: float, only_ends: Callable[[dict], bool], clock: Callable[[], float] = time.monotonic
+    ) -> None:
+        self.clock, self.bound, self.only_ends = clock, bound, only_ends
+        self._lock = threading.Lock()
+        self._busy = 0.0  # s the command thread has spent running commands, in all
+        self._queued: dict[int, tuple[float, float]] = {}  # id(msg) → (clock, busy) when it was queued
+
+    def queued(self, msg) -> None:
+        with self._lock:
+            self._queued[id(msg)] = (self.clock(), self._busy)
+
+    def forget(self, msg) -> None:  # dropped before it was taken
+        with self._lock:
+            self._queued.pop(id(msg), None)
+
+    def ran(self, seconds: float) -> None:
+        """The command thread spent `seconds` running one command."""
+        with self._lock:
+            self._busy += seconds
+
+    def idle(self, msg) -> float:
+        """Taken now: the seconds it waited with nothing running (0.0 for one never queued here)."""
+        with self._lock:
+            at = self._queued.pop(id(msg), None)
+            return 0.0 if at is None else max(0.0, self.clock() - at[0] - (self._busy - at[1]))
+
+    def refusal(self, msg, policy) -> str:
+        """Taken now: why a drive command (`policy.drives`: the types that move the machine) that waited idle past the bound is not run; "" for any
+        other. One that only ends something is never refused: it must run whenever the thread gets to it."""
+        wait = self.idle(msg)
+        kind = msg.get("type") if isinstance(msg, dict) else None
+        if kind not in policy.drives or self.only_ends(msg):
+            return ""
+        return (
+            f"waited {wait:.1f} s in the queue with nothing running (more than {self.bound:g} s): not run"
+            if wait > self.bound
+            else ""
+        )
+
+    def timed(self, run: Callable[..., object], *args) -> None:
+        """Run one command on the command thread and count its time as running."""
+        began = self.clock()
+        try:
+            run(*args)
+        finally:
+            self.ran(self.clock() - began)

@@ -1,6 +1,6 @@
 """Which commands a serve layer treats specially: a plain table, one per consumer.
 
-The queue (hwc.serve.inbox) and the lease (hwc.serve.lease) never look inside a command; they ask this table about its
+The queue (hwc.serve.inbox) and the lease (hwc.serve.control.lease) never look inside a command; they ask this table about its
 `(type, action)`. A consumer with its own command vocabulary passes its own `Policy`; hwc_policy() is the hwc/1 one
 (`mode`, `power`, `pause`, `timescale`, `targets`, `reset`, `scene`), HWC its default: a machine that may fall when released.
 
@@ -10,7 +10,9 @@ The queue (hwc.serve.inbox) and the lease (hwc.serve.lease) never look inside a 
 - free: pairs every page may send, whoever holds the lease (stops, and what only answers its own page);
 - pausing: pairs that are free only with `on: true` (a Pause stops the machine, a Resume moves it);
 - with_action: types whose `action` belongs to their identity (`power`/`stop`, not just `power`);
-- refusal_action: types whose refusal repeats the command's `action` (the page routes the answer by it)."""
+- refusal_action: types whose refusal repeats the command's `action` (the page routes the answer by it);
+- stop_now: pairs a queued run never refuses (hwc.serve.control.admission);
+- observe: pairs that are reads, answered without queuing (hwc.serve.control.reads)."""
 
 from __future__ import annotations
 
@@ -26,6 +28,8 @@ class Policy:
     pausing: frozenset[tuple[str, str | None]] = frozenset()
     with_action: frozenset[str] = frozenset()
     refusal_action: frozenset[str] = frozenset()
+    stop_now: frozenset[tuple[str, str | None]] = frozenset()
+    observe: frozenset[tuple[str, str | None]] = frozenset()
 
     def key(self, msg: dict) -> tuple[str | None, str | None]:
         """`(type, action)` of a command, the action only for the types that have one (None otherwise)."""

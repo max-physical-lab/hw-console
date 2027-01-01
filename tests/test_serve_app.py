@@ -17,7 +17,7 @@ from hwc.serve import app as serve_app
 from hwc.serve.app import HUB, Config, make_app, run_app
 from hwc.serve.gate import Gate
 from hwc.serve.inbox import CAP, Inbox, refusal
-from hwc.serve.lease import LEASE, Lease
+from hwc.serve.control.lease import LEASE, Lease
 from hwc.serve.policy import hwc_policy
 from tests.toy_session import ToySession
 

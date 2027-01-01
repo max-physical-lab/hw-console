@@ -7,7 +7,7 @@ import asyncio
 from aiohttp.test_utils import TestClient, TestServer
 
 from hwc.serve.app import Config, make_app
-from hwc.serve.lease import Lease
+from hwc.serve.control.lease import Lease
 from tests.test_serve_app import msg, ofType
 from tests.toy_session import ToySession
 

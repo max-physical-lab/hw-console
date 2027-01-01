@@ -2,7 +2,7 @@
 (hw-console#25): there a Release drives the machine. The lease and the queue read it; over a socket: tests/test_serve_app.py."""
 
 from hwc.serve.inbox import Inbox
-from hwc.serve.lease import Lease
+from hwc.serve.control.lease import Lease
 from hwc.serve.policy import HWC, Policy, hwc_policy
 
 

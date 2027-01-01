@@ -155,6 +155,8 @@ class VerbTable:
                 coalesced=frozenset(v.type for v in vs if v.coalesced),
                 drives=frozenset(v.type for v in vs if v.drives),
                 free=frozenset(v.key for v in vs if v.lease == "free"),
+                stop_now=frozenset(self.stop_now_keys()),
+                observe=frozenset(self.observe_keys()),
                 pausing=frozenset(v.key for v in vs if v.pausing),
                 with_action=self._with_action & {v.type for v in vs},
                 refusal_action=frozenset(v.type for v in vs if v.route_by_action),
