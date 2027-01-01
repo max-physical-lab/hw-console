@@ -8,8 +8,8 @@ const click = label => [...bar.root.querySelectorAll('button')].find(b => b.text
 bar.hello({modes: [], paused: false, power: 'on'});
 click('Pause');
 bar.state({paused: true, power: 'on'});
-click('Pause');
-click('Power on');
-bar.state({paused: false, power: 'off'});
+click('Resume');
 click('Power off');
+bar.state({paused: false, power: 'off'});
+click('Power on');
 process.stdout.write(JSON.stringify(sent));

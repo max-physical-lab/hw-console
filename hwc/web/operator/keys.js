@@ -11,11 +11,16 @@ export function holdKeys(map, onChange, { target = window } = {}) {
   const typing = (e) => e.target instanceof HTMLElement && /^(input|textarea|select)$/i.test(e.target.tagName);
   target.addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
+    if (k === 'meta') { letGo(); return; }
     if (!(k in map) || typing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
     e.preventDefault();
     if (!held.has(k)) { held.add(k); push(); }
   });
   target.addEventListener('keyup', (e) => { if (held.delete(e.key.toLowerCase())) push(); });
-  target.addEventListener('blur', () => { if (held.size) { held.clear(); push(); } });
+  // however the key-up may be lost, the hold ends: the window loses focus, the tab hides or the screen locks (an iPhone sends no blur),
+  // a menu opens, or a command key goes down (macOS sends no key-up for a letter released while it is held)
+  const letGo = () => { if (held.size) { held.clear(); push(); } };
+  for (const type of ['blur', 'pagehide', 'contextmenu']) target.addEventListener(type, letGo);
+  globalThis.document?.addEventListener('visibilitychange', () => { if (globalThis.document.hidden) letGo(); });
   return { held: () => [...held], release() { held.clear(); push(); } };
 }

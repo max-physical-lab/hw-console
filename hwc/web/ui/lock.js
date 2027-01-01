@@ -11,7 +11,7 @@
 //
 // Two ways to lock, split by control (the a11y decision):
 // - a button (.btn, .opt, a seg option, a toggle) is aria-disabled="true", not disabled: it stays focusable, its click is swallowed
-//   (clickGuard: the one guard of button(), seg options and toggles, so a keyboard press, a click, does nothing; a busy one, busy.js, too).
+//   (clickGuard: the one guard of button(), seg options and toggles, so a keyboard press does nothing but say the reason, why.js).
 //   Its reason is aria-describedby, naming a node in one hidden container (<div class="sr-only" data-kit="reasons">, made lazily at the
 //   first reason on document.body, or on the root element before there is a body; with neither, the reason waits for one). The reason
 //   is outside the control, so the control's text is its label and put() or textContent never removes the reason. The page's own
@@ -27,6 +27,7 @@
 //   title only: a disabled control is not reachable by keyboard, so a reason the user must read is a visible line (the page's job).
 import { el } from './dom.js';
 import { describe, fail } from './errors.js';
+import { sayWhy } from './why.js';
 
 /** @typedef {HTMLButtonElement | HTMLInputElement | HTMLSelectElement} Lockable */
 /** @typedef {{ ref: WeakRef<Lockable>, hint: HTMLElement }} Entry */
@@ -127,7 +128,10 @@ export function isLocked(node) { return states.get(/** @type {Lockable} */ (node
  *  flight swallows its clicks). A keyboard press is a click too, so it is swallowed the same way.
  *  @param {Element} node @param {(ev: Event) => void} fn */
 export function clickGuard(node, fn) {
-  return (/** @type {Event} */ ev) => { if (!isLocked(node) && node.getAttribute('aria-busy') !== 'true') fn(ev); };
+  return (/** @type {Event} */ ev) => {
+    const s = states.get(/** @type {Lockable} */ (node));
+    if (s?.locked) { if (s.why) sayWhy(s.why); } else if (node.getAttribute('aria-busy') !== 'true') fn(ev);
+  };
 }
 
 // a lock reason, or a throw naming who: true, false, null, undefined, or a non-empty string

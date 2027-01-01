@@ -33,10 +33,10 @@ export async function startPositionOperator() {
     obstacles: () => [page?.bar.root, document.querySelector('.viewcube')].filter(Boolean),
     band: () => [page?.bar.root, lib?.fab]}), {registry, key: 'hwc.library.' + config.title});
   let link;
-  const {clock, onHello, onFrame} = positionPanels(desk, message => link.send(message));
+  const {clock, onHello, onFrame, onLink} = positionPanels(desk, message => link.send(message));
   lib = libraryMenu(desk, registry);
   const options = {
-    title:config.title, follow:false, status, onHello, onFrame,
+    title:config.title, follow:false, status, onHello, onFrame, onLink,
     extend({v,parts}) {if(config.floor) parts.style(config.floor,{color:"#292c33"});if(config.view) v.setHome(config.view);},
     async setup(ctx,bar,channel,{cam,viewSection:view,followButton:follow}) {
       link=channel;

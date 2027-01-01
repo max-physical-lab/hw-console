@@ -1,6 +1,6 @@
 // The operator page for one robot, the common part: the line to the host (link.js), the top bar (bar.js), the robot drawn from the
 // host's frames, an orbit camera that follows a walker. What is the robot's own goes in through the hooks:
-//   startOperator({ title, scenes, follow, view, onHello(h, ctx), onFrame(m, ctx), onMessage(m, ctx), onGround(x, y, page), setup(ctx, bar, link, { cam, viewSection, followButton }), ...boot options })
+//   startOperator({ title, scenes, follow, view, onHello(h, ctx), onFrame(m, ctx), onMessage(m, ctx), onLink(up, ctx), onGround(x, y, page), setup(ctx, bar, link, { cam, viewSection, followButton }), ...boot options })
 // onGround: a click on the floor, in world mm (what it means is the robot's: a walker goes there). A frame's `nav` ([[x, y] mm …], the host's waypoints) is drawn as rings.
 // The host is the only controller: this page sends commands ({type: ...}) and draws what comes back. A host that switches scene
 // says a fresh hello; the page reloads then (the scene's static parts are chosen at boot). The scene boots as the first hello says.
@@ -12,7 +12,7 @@ import { makeLink } from './link.js';
 import { makeProps } from './props.js';
 
 export async function startOperator({ title = document.title, scenes = [], follow = true, view = null, onHello = (..._a) => {}, onFrame = (..._a) => {},
-  onMessage = (..._a) => {}, onGround = null, setup = async (..._a) => {}, status = null, ...bootOptions } = {}) {
+  onMessage = (..._a) => {}, onLink = (..._a) => {}, onGround = null, setup = async (..._a) => {}, status = null, ...bootOptions } = {}) {
   let views = null, ctx = null, bar = null, link = null, first = null, scene = null, props = null, markers = null, last = null, overview = null, cam = null;
   let pending = null; // Keep the still frame when a paused session joins during asset loading.
   const ready = new Promise((resolve) => { first = resolve; });
@@ -38,9 +38,16 @@ export async function startOperator({ title = document.title, scenes = [], follo
     },
     onFrame: draw,
     onMessage: (m) => { if (m.type === 'refused') bar?.refused(m); else if (ctx) onMessage(m, ctx); },
-    onState: (s) => { if (status) status.textContent = s === 'up' ? 'connected' : 'connecting…'; },
+    onState: (s, ever) => {
+      if (status) status.textContent = s === 'up' ? 'connected' : 'connecting…';
+      bar?.link(s === 'up', ever);
+      if (ctx) onLink(s === 'up', ctx);
+    },
   });
-  bar = makeBar(document.body, { title, scenes, send: (m) => link.send(m) });
+  // a command that could not go says so (the host queues none)
+  const send = (m) => { const sent = link.send(m); if (!sent) bar.say('Not sent: no connection'); return sent; };
+  bar = makeBar(document.body, { title, scenes, send });
+  bar.link(link.up(), false);
   // the bar wraps to two rows on a narrow window: what sits under it starts at its bottom edge (topbar.css reads --bar-bottom)
   const fit = () => document.documentElement.style.setProperty('--bar-bottom', `${Math.ceil(bar.root.getBoundingClientRect().bottom)}px`);
   new ResizeObserver(fit).observe(bar.root);
@@ -68,7 +75,7 @@ export async function startOperator({ title = document.title, scenes = [], follo
   const top = bar.opt(sec, 'Overview', () => { if (!overview) return; setFollow(false); cam.look(-90, 89, { dist: overview[2], at: [overview[0], overview[1], 0] }); });
   views = (o) => { top.hidden = !o; };
   views(overview);
-  await setup(ctx, bar, link, { cam, viewSection: sec, followButton: followBtn }); // the page's own cards exist before the hello that fills them
+  await setup(ctx, bar, { ...link, send }, { cam, viewSection: sec, followButton: followBtn }); // the page's own cards exist before the hello that fills them
   bar.hello(h);
   props.hello(h);
   onHello(h, ctx);

@@ -201,6 +201,8 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: 
   margin-top: calc((var(--track-h) - var(--thumb-size)) / 2); border-radius: 50%; background: var(--thumb-fill); border: 2px solid var(--thumb-ring); }
 input[type=range]::-moz-range-thumb { box-sizing: border-box; width: var(--thumb-size); height: var(--thumb-size); border-radius: 50%;
   background: var(--thumb-fill); border: 2px solid var(--thumb-ring); }
+/* a vertical swipe over a slider scrolls the page or sheet; only a sideways drag or a tap moves it (ui/touchguard.js) */
+input[type=range] { touch-action: pan-y; }
 input[type=checkbox] { accent-color: var(--accent); }
 
 /* a host job's progress (ui/status.js progressRow): the bar and its words on one line, the words clipped, never wrapped */
@@ -281,6 +283,14 @@ table.grid td, table.grid th { white-space: pre; overflow: hidden; text-overflow
 .sys.pick { position: fixed; z-index: 4; max-width: var(--dock-w); padding: var(--space-3) var(--space-4); }
 .pick .name { font: var(--weight-strong) var(--text-ui) var(--font-mono); word-break: break-all; }
 .sys.pick .muted { color: var(--ink-muted); font-size: var(--text-label); margin-top: var(--space-1); }
+
+/* why a locked button did nothing (ui/why.js): over the sheet and the windows, never in the way of a press */
+.why { position: fixed; left: 50%; bottom: calc(var(--space-5) + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 1400;
+  max-width: calc(100vw - 2 * var(--space-5)); box-sizing: border-box; width: max-content; padding: var(--space-2) var(--space-5); border-radius: var(--radius-control);
+  background: var(--pill-on); color: var(--pill-on-ink); font: var(--text-ui-s) var(--font-mono); pointer-events: none; opacity: 0; visibility: hidden; }
+.why.on { opacity: 1; visibility: visible; }
+/* the line to the host is down: what the windows read is old, and looks it (the page says so in words too) */
+body[data-link="down"] .win .body { filter: grayscale(1); opacity: 0.6; }
 
 /* ---------- small screens: ≤ 1000 no room for the pose strip between the side docks
    (its fixed columns need ~390 px for 7-character cells); ≤ 900 the panels drop to

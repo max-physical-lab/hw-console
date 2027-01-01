@@ -11,8 +11,9 @@ export function positionPanels(desk, send) {
   const lag = el('span');
   now.append(el('div',{class:'reading'},state,lag),el('div',{class:'muted'},'MuJoCo · simulated position drives'));
   let inputs=[], rows=[], lastPower;
+  const off = el('div',{class:'note warn',hidden:''},'Power is off. Press Power on to move the drives.');
   function onHello(h) {
-    controls.replaceChildren();
+    controls.replaceChildren(off);
     const table = el('table',{},el('thead',{},el('tr',{},...['Drive','Target','Actual','Unit'].map(t=>el('th',{},t)))));
     tracking.replaceChildren(table);
     rows = h.controls.map(c => {
@@ -29,6 +30,13 @@ export function positionPanels(desk, send) {
     });
     lastPower=null;
   }
+  function onLink(up) {
+    if (up) return;
+    state.textContent='NO CONNECTION';
+    off.hidden=true;
+    inputs.forEach(input=>input.lock('No connection'));
+    lastPower=null; // the next frame says again what holds the sliders
+  }
   function onFrame(m) {
     clock.textContent='t '+m.t.toFixed(1)+' s';
     state.textContent=m.paused?'PAUSED':m.power==='on'?'RUNNING':'RELEASED';
@@ -42,7 +50,8 @@ export function positionPanels(desk, send) {
       if(lastPower!==m.power) inputs[i].lock(m.power==='on'?null:'Power is off');
     });
     lastPower=m.power;
+    off.hidden=m.power==='on';
     lag.textContent='Δ '+Math.abs(m.target[worst]-m.actual[worst]).toFixed(3)+' '+rows[worst].unit;
   }
-  return {clock, onHello, onFrame};
+  return {clock, onHello, onFrame, onLink};
 }
