@@ -22,10 +22,10 @@ import { policy } from './policy.js';
 
 const READY = 'ready';
 
-// onGhost(on); onRate(k); feed: the charts' (its window); onReset: the layout; show: Show's nodes; pause: Pause;
+// lease null: no DRIVER row; onGhost null: no Ghost toggle (a page that commands nothing). onRate(k); feed: the charts' (its window); onReset: the layout; show: Show's nodes; pause: Pause;
 // icons(name, px): the machine's pictogram fn (null: text-only tools); tools: the router's list (pointer.js)
 // (pause.js); machine: machinePill(); lease: its root (lease.js); tabs: the phone's Components button; palette: the ⌘K button.
-export function makeConsole({ onGhost, onRate, feed, onReset, show, pause,
+export function makeConsole({ onGhost = null, onRate, feed, onReset, show, pause,
   machine = null, lease = null, tabs = null, palette = null, gate = openGate(), icons = null, tools = [DRAG_TOOL], help, helpSummary, themeKey }) {
   const row = (cls, label, ...c) => el('div', { class: `row ${cls}` }, label == null ? null : el('b', {}, label), ...c);
 
@@ -61,12 +61,12 @@ export function makeConsole({ onGhost, onRate, feed, onReset, show, pause,
   paintStatus(); // the ready line is there from the start
 
   // ---- foot: the status, (a phone's Components), Ghost, View ▾, ⌘K ----
-  const ghost = toggle({ label: 'Ghost', pressed: true, shape: 'pill', title: 'show the target pose (translucent)', onChange: (on) => onGhost(on) });
+  const ghost = onGhost ? toggle({ label: 'Ghost', pressed: true, shape: 'pill', title: 'show the target pose (translucent)', onChange: onGhost }) : null;
   const view = viewMenu({ show, feed, onReset, help, helpSummary, themeKey });
-  const foot = row('foot', null, lockLine.root, sayLine.root, tabs, ghost.root, view.button, palette);
+  const foot = row('foot', null, lockLine.root, sayLine.root, tabs, ghost?.root, view.button, palette);
 
   const root = el('nav', { class: 'console sys', 'data-kind': 'sim', 'aria-label': 'machine console' },
-    machine?.head, row('driver', null, lease), time, world, foot);
+    machine?.head, lease && row('driver', null, lease), time, world, foot);
   document.body.append(root, view.pop);
   // where what hangs from the top of the page starts (--bar-bottom: the paused badge): under the
   // console when it runs across the top (a phone), else the page's own top
@@ -120,7 +120,7 @@ export function makeConsole({ onGhost, onRate, feed, onReset, show, pause,
       paintStatus();
     },
     say,
-    ghost: () => ghost.get(),
+    ghost: () => ghost?.get() ?? false,
     // hello.sim: {kMax, disturb} | null (a real machine: no time, no tool); kind: hello.kind (sim | emu | real)
     configure(simInfo, kind = simInfo ? 'sim' : 'real') {
       root.dataset.kind = simInfo ? 'sim' : kind;
