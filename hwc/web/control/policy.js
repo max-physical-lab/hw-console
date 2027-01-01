@@ -52,7 +52,8 @@ export const policy = Object.freeze({
   // Release after an actuator moved: a routine turning round rests for an instant, so the button stays locked until the actuators have rested this long
   release: Object.freeze({ rest: 1000 }),
   // the desk's relayout: a queued arrangement waits this long when the last one left a clash (a late relayout), else runs as a task (0)
-  desk: Object.freeze({ relayout: 250, coalesce: 0 }),
+  // reframe: the 3D view moves to what the windows leave free once they have rested this long (a layout settles in a few passes)
+  desk: Object.freeze({ relayout: 250, coalesce: 0, reframe: 120 }),
   // the lease: the page's renewal period before the host says it (hello.leaseRenewS, in s), and the renewal tick: a quarter of the interval,
   // so a renewal due between two ticks is at most a quarter late
   lease: Object.freeze({ renew: 1000, ticksPerRenewal: 4, renewDefaultS: 1 }),

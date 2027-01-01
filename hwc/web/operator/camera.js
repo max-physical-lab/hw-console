@@ -4,6 +4,7 @@
 // collision), and keeping the model centered between the docks that float
 // over the canvas (none: null, the control page's desk of windows).
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { zoomFor } from './clearpart.js';
 
 const FOCUS = 380; // mm: how close focus() brings the camera
 const TURN = 320; // ms a turn takes (none with reduced motion)
@@ -88,21 +89,38 @@ export function centerBetweenDocks(v, left, right, bottom) {
 
 // The control page's view, centered in the part of the screen its windows
 // leave free: cover() -> {top, bottom, left, right} px covered (a phone:
-// win/phone.js), or null (the desk's windows float over a centered view).
+// win/phone.js; a desk: win/uncovered.js), or null (the whole screen).
 // The projection center moves to that part's center, and the zoom fits the
-// machine to it (portrait: to its width). -> refit(), for when it changes.
+// machine to it (portrait: to its width). -> refit(smooth), for when it
+// changes; smooth: eased there (a window moved), else at once (a drag).
 export function frameIn(v, cover) {
-  const fit = () => {
+  let at = null, moving = 0; // where the view is: {dx, dy, zoom}
+  const put = (to) => {
+    at = to;
     const w = window.innerWidth, h = window.innerHeight;
-    const c = cover() ?? { top: 0, bottom: 0, left: 0, right: 0 };
-    const rw = Math.max(1, w - c.left - c.right), rh = Math.max(1, h - c.top - c.bottom);
-    const dx = (c.right - c.left) / 2, dy = (c.bottom - c.top) / 2;
-    v.camera.setViewOffset(w, h, dx, dy, w, h);
-    v.camera.zoom = Math.min(1, rh / h, (1.4 * rw) / h);
+    v.camera.setViewOffset(w, h, to.dx, to.dy, w, h);
+    v.camera.zoom = to.zoom;
     v.camera.updateProjectionMatrix();
     v.render();
   };
-  window.addEventListener('resize', fit); // after the viewer's own resize handler
+  const fit = (smooth = false) => {
+    const w = window.innerWidth, h = window.innerHeight;
+    const c = cover() ?? { top: 0, bottom: 0, left: 0, right: 0 };
+    const rw = Math.max(1, w - c.left - c.right), rh = Math.max(1, h - c.top - c.bottom);
+    const to = { dx: (c.right - c.left) / 2, dy: (c.bottom - c.top) / 2, zoom: zoomFor(rw, rh, h) };
+    cancelAnimationFrame(moving);
+    if (!smooth || !at || still())
+      return put(to);
+    const from = at, t0 = performance.now();
+    const step = (t) => {
+      const k = Math.min(1, Math.max(0, (t - t0) / TURN)), e = ease(k), mix = (key) => from[key] + (to[key] - from[key]) * e;
+      put({ dx: mix('dx'), dy: mix('dy'), zoom: mix('zoom') });
+      if (k < 1)
+        moving = requestAnimationFrame(step);
+    };
+    moving = requestAnimationFrame(step);
+  };
+  window.addEventListener('resize', () => fit()); // after the viewer's own resize handler
   fit();
   return fit;
 }

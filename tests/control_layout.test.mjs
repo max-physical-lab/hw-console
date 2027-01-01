@@ -9,6 +9,7 @@ import { aside, clashes, clear, hit, nearestFree } from '../hwc/web/control/win/
 import { stripLayout } from '../hwc/web/control/win/strip.js';
 import { SPAN_MAX, SPAN_MIN, first, history, nice, scaler, sliderOf, spanOf, spread, stride }
   from '../hwc/web/control/chart/timeaxis.js';
+import { clearPart } from '../hwc/web/operator/clearpart.js';
 import { policy } from '../hwc/web/control/policy.js';
 import { LO, ceiling, rateText, settle } from '../hwc/web/control/timescale.js';
 
@@ -223,4 +224,16 @@ test('aside: the larger window takes the nearest place under the pinned one, and
   assert.ok(at.big.y >= TOP + 208 && at.big.y <= TOP + 208 + G, `right under it: ${at.big.y}`);
   assert.equal(hit({ ...big, ...at.big }, { ...small, ...at.small }), false);
   assert.equal(at.top, undefined);
+});
+
+test('the machine is framed in the largest part of the screen no window covers', () => {
+  const left = { x: 12, y: 60, w: 260, h: 700 }, right = { x: 1128, y: 60, w: 260, h: 500 }, row = { x: 400, y: 680, w: 420, h: 208 };
+  const free = (c) => ({ x: c.left, y: c.top, w: view.w - c.left - c.right, h: view.h - c.top - c.bottom });
+  const columns = clearPart(view, [left, right]);
+  assert.deepEqual([columns.top, columns.bottom], [0, 0]); // between two columns: the full height, centered between them
+  const all = [left, right, row], part = free(clearPart(view, all));
+  assert.ok(all.every((b) => !hit(part, b)));
+  assert.ok(part.h > 600 && part.w > 800, JSON.stringify(part)); // over the bottom row, not the strip beside it
+  assert.equal(clearPart(view, []), null);
+  assert.equal(clearPart(view, [{ x: 100, y: 100, w: 1200, h: 700 }]), null); // only slivers left: centered, behind the window
 });

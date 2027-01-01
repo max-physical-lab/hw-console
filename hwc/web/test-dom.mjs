@@ -15,7 +15,7 @@ export const listeners = (node, type) => [...(LISTENERS.get(node)?.[type] ?? [])
 // the globals a page's modules read at load time; timers and rAF stay node's (a frame loop is stubbed where a test needs it)
 const GLOBALS = ['window', 'document', 'Node', 'Element', 'HTMLElement', 'Text', 'DocumentFragment', 'Event', 'CustomEvent',
   'KeyboardEvent', 'MouseEvent', 'PointerEvent', 'DOMParser', 'SVGElement', 'HTMLCanvasElement', 'HTMLInputElement',
-  'HTMLSelectElement', 'HTMLButtonElement', 'getComputedStyle'];
+  'HTMLSelectElement', 'HTMLButtonElement', 'MutationObserver', 'getComputedStyle'];
 
 // the one listener record: wraps the addEventListener nodes inherit (once per prototype; the window's own EventTarget class is
 // not the one nodes inherit, so the chain is walked from an element)

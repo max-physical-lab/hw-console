@@ -8,6 +8,7 @@ import {makePlan, phoneGroups} from '../../control/plan.js';
 import {makeDesk} from '../../control/win/desk.js';
 import {library, libraryMenu} from '../../control/library.js';
 import {phoneShell} from '../../control/win/phone.js';
+import {uncovered} from '../../control/win/uncovered.js';
 import {positionPanels} from './panels.js';
 
 // column, menu group; a squeezed window's body scrolls
@@ -55,9 +56,11 @@ export async function startPositionOperator() {
   new MutationObserver(()=>status.hidden=status.textContent==='connected').observe(status,{childList:true});
   viewCube(page.ctx.v,page.cam);
   desk.ready();
-  let refit = () => {};
-  const phone = phoneShell({desk: document.querySelector('.desk'), bar: page.bar.root, onCover: () => refit(),
+  let refit = (/** @type {boolean} */ _smooth = false) => {};
+  const root = /** @type {HTMLElement} */ (document.querySelector('.desk'));
+  const phone = phoneShell({desk: root, bar: page.bar.root, onCover: () => refit(),
     groups: phoneGroups(plan), key: 'hwc.phone.' + config.title});
-  refit = frameIn(page.ctx.v, phone.cover);
+  const free = uncovered({desk: root, band: () => [page.bar.root, lib.fab], onChange: () => refit(true)});
+  refit = frameIn(page.ctx.v, () => phone.cover() ?? free.cover());
   return page;
 }
