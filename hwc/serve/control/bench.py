@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import threading
 
-from hwc.serve.control.hold import Holds
+from hwc.serve.control.hold import Holds, UNKNOWN
 from hwc.serve.control.holdrecord import FULL, TTL_S, Held
 from hwc.serve.control.lease import (
     CLAIM_HOLD_S,
@@ -150,6 +150,8 @@ def admit_hold(live, msg: dict, page) -> str | None:
         return f"hold: this connection names no hold (it connects with ?hold=<id>: {live.lease.holds.words.connects})"
     if action is None and not (isinstance(msg.get("why"), str) and msg["why"]):
         return "hold: say what the bench is for (why)"
+    if action not in (None, "renew", "release"):
+        return f"hold: unknown action {action!r}"
     ttl = float(msg.get("ttl_s") or TTL_S)
     try:
         path, data = live.lease.holds.record_path(), None
@@ -211,6 +213,12 @@ def _hold_ended(live, before: str, now: str | None, ran_out: bool) -> None:
     )
 
 
+def _hold_unknown(live) -> None:
+    """The record of the last hold seen cannot be read and no hold is live: as one that ran out, said once."""
+    live.pin_hold(live.lease.holds.words.ran_out)
+    live.hold("which bench hold was live last is not known (its record cannot be read): the drives stay enabled where they stand until someone releases them")
+
+
 def watch_hold(live) -> None:
     """One pass of the watchdog: a hold on the bench that ends ends the work asked for under it and stops the running motion, and the drives hold where they
     stand; none is released here. Let go on purpose (its record is gone), or with the next holder there, it is the end of work and the idle park takes it
@@ -234,12 +242,18 @@ def watch_hold(live) -> None:
                     )
                 return
             bench.unread = False
-            bench.seen.see(now)  # (under the lock: written after a takeover it would put the ended hold back)
+            try:
+                bench.seen.see(now)  # (under the lock: written after a takeover it would put the ended hold back)
+            except OSError as e:  # (this process knows it all the same: the end of the hold is judged below)
+                live._out({"type": "error", "message": f"the last hold seen is not on disk, a hub started later will not know it: {e}"})
         finally:
             _RELEASE.release()
         if now not in (None, before):  # the last one's running out is no longer what holds the machine
             live.unpin_hold(bench.holds.words.ran_out)
-        if before is not None and before != now:
+        if before == UNKNOWN:
+            if now is None:  # (a holder may have vanished while nobody watched)
+                _hold_unknown(live)
+        elif before is not None and before != now:
             _hold_ended(live, before, now, ran_out)
         bench.guard_down = False
     except Exception as e:  # (whatever kept the guard from acting, the machine is held)

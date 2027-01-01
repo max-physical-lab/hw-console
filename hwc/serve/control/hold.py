@@ -19,9 +19,12 @@ from hwc.serve.control.holdrecord import Held, Hold, HoldWords, _parsed, boot_id
 from hwc.serve.verbs import SCOPES, admits
 
 
+UNKNOWN = "\0unknown"  # `LastSeen.id` of a record that cannot be read: a hold, or none, nobody knows which (no hold's id can hold a NUL)
+
+
 class LastSeen:
     """`id`: the bench hold last seen live, None: none. Kept on disk: a holder that vanished while the hub was down is seen as one. A record
-    that cannot be read raises at each read of `id` until `see` writes a new one: what it said is unknown."""
+    that cannot be read is `UNKNOWN` until `see` writes a new one."""
 
     def __init__(self, path: Callable[[], Path], fresh: bool = False) -> None:
         self._path, self._fresh = path, fresh
@@ -30,16 +33,16 @@ class LastSeen:
     @property
     def id(self) -> str | None:
         if not self._known:
-            path = self._path()
-            if self._fresh:
-                path.unlink(missing_ok=True)
-                self._fresh = False
             try:
+                path = self._path()
+                if self._fresh:
+                    path.unlink(missing_ok=True)
+                    self._fresh = False
                 self._id = json.loads(path.read_bytes())["hold"]
             except FileNotFoundError:
                 self._id = None
-            except (KeyError, TypeError) as e:
-                raise ValueError(f"{path}: not a record of a hold ({type(e).__name__})") from e
+            except (OSError, ValueError, KeyError, TypeError):
+                self._id = UNKNOWN
             self._known = True
         return self._id
 
