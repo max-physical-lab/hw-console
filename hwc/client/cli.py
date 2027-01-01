@@ -202,7 +202,7 @@ class Cli:
             kw: dict[str, Any] = (
                 {"choices": a.choices()}
                 if a.type == "enum"
-                else {"type": bounded(self.arg_types[a.type], a), "help": self._arg_help(a)}
+                else {"type": bounded(self._converter(a.type), a), "help": self._arg_help(a)}
             )
             if a.default is not None:  # a verb's pre-fill (Arg.default): the CLI sends it when none is given
                 kw["default"] = a.default
@@ -215,6 +215,12 @@ class Cli:
                 sp.add_argument(flag, dest=a.name, nargs="?", **kw)
             else:
                 sp.add_argument(flag, dest=a.name, required=not a.optional and a.default is None, **kw)
+
+    def _converter(self, type_: str) -> Any:
+        """An argument type's converter: the machine's or hwc's; an axis number (the table's `axes`) is an integer."""
+        if self.verbs.axes is not None and type_ == self.verbs.axes.name:
+            return int
+        return self.arg_types[type_]
 
     def _arg_help(self, a: Arg) -> str | None:
         """The line `--help` gives an argument: what it is, its range and its default (the verb row's own)."""
