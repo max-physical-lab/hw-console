@@ -12,7 +12,7 @@
 import { setVar } from '../style.js';
 import { el, retitle } from '../ui.js';
 import { store } from '../../ui/dom.js';
-import { G, M, anchorOf, fromAnchor, keep, stepped } from './geometry.js';
+import { G, M, anchorOf, capOf, fromAnchor, keep, stepped } from './geometry.js';
 import { hit } from './layout.js';
 import { dragging } from './drag.js';
 import { STRIP_MAX, stripLayout } from './strip.js';
@@ -103,6 +103,7 @@ export function makeDesk(/** @type {{ plan: import('./arrange.js').Columns & { n
     setVar(w.root, '--win-x', `${x}px`);
     setVar(w.root, '--win-y', `${y}px`);
     w.anchor = anchorOf({ x, y, w: b.w, h: b.h }, view());
+    setVar(w.root, '--win-cap', `${capOf(w.anchor, view())}px`);
   }
   const reanchor = (/** @type {import('./addopts.js').Win} */ w) => {
     const b = box(w.root);

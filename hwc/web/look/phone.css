@@ -47,7 +47,11 @@ body.phone #rate, body.phone #span { width: auto; }
 body.phone .desk { pointer-events: auto; scrollbar-width: none; overscroll-behavior: contain; }
 body.phone .desk > .win { position: relative; left: auto !important; top: auto !important; width: auto !important; flex: none; }
 body.phone .desk > .win.away { display: none; }
-body.phone .win > .grip, body.phone .win .lights { display: none; }
+body.phone .win > .grip, body.phone .win .lights .close { display: none; }
+/* ⤢ shows the rest of a window, at the title's right where a thumb reaches it */
+body.phone .win .lights { order: 9; --btn-h: 32px; }
+body.phone .win .lights button { width: 32px; height: 32px; }
+body.phone .win .lights:not(:has(> .grow:not([hidden]))) { display: none; }
 body.phone .win > .head { height: 24px; padding-right: 0; }
 /* a window's buttons are sized, except the lights (any class: a light is a button in .lights, whatever it is called). A consumer's
    button that used to be exempted by its class is exempted by sitting inside .lights. */
@@ -58,7 +62,6 @@ body.phone .win .seg.dark button { min-height: 30px; }
 /* until the script has made this a phone page, the desktop windows are not shown (at most 5 s: a page without the sheet still appears) */
 @media (max-width: 640px), (max-height: 520px) { body:not(.phone) :is(.desk, .lib-fab) { animation: phone-late 0s 5s backwards; } }
 @keyframes phone-late { from { visibility: hidden; } }
-body.phone:has(> .stopdock) [data-stop] { display: none; } /* the dock is the one Stop: it presses this one */
 body.phone:has(> .stopdock) [data-stop] { display: none; } /* the dock is the one Stop: it presses this one */
 .stopdock { position: fixed; left: 0; right: 0; bottom: var(--kb, 0px); z-index: var(--z-stop); box-sizing: border-box;
   padding: var(--space-2) var(--space-3) calc(var(--space-2) + env(safe-area-inset-bottom)); background: var(--sys);

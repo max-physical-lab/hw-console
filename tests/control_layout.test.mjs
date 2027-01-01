@@ -4,7 +4,7 @@
 // panel's state colors.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { G, KEEP, M, SNAP, TOP, anchorOf, defaults, fromAnchor, keep, snap, stepped } from '../hwc/web/control/win/geometry.js';
+import { G, KEEP, M, SNAP, TOP, anchorOf, capOf, defaults, fromAnchor, keep, snap, stepped } from '../hwc/web/control/win/geometry.js';
 import { aside, clashes, clear, hit, nearestFree } from '../hwc/web/control/win/layout.js';
 import { stripLayout } from '../hwc/web/control/win/strip.js';
 import { SPAN_MAX, SPAN_MIN, first, history, nice, scaler, sliderOf, spanOf, spread, stride }
@@ -236,4 +236,17 @@ test('the machine is framed in the largest part of the screen no window covers',
   assert.ok(part.h > 600 && part.w > 800, JSON.stringify(part)); // over the bottom row, not the strip beside it
   assert.equal(clearPart(view, []), null);
   assert.equal(clearPart(view, [{ x: 100, y: 100, w: 1200, h: 700 }]), null); // only slivers left: centered, behind the window
+});
+
+test('a window may grow away from the edge it is kept by, to the other end of the view', () => {
+  const v = { ...view, top: 60, rtop: 120 };
+  assert.equal(capOf(anchorOf({ x: 12, y: 60, w: 260, h: 120 }, v), v), view.h - M - 60);
+  assert.equal(capOf(anchorOf({ x: 12, y: 680, w: 420, h: 208 }, v), v), view.h - M - 60); // at the foot: upwards
+  assert.equal(capOf(anchorOf({ x: 1128, y: 680, w: 260, h: 208 }, v), v), view.h - M - 120); // on the right: as far as the console
+});
+
+test('two windows the user laid over each other are no reason to shrink a third', () => {
+  const a = { x: 12, y: 60, w: 300, h: 300, saved: true }, b = { ...a, x: 200 }, c = { x: 800, y: 60, w: 200, h: 100 };
+  assert.equal(clashes([a, b, c], view), false);
+  assert.equal(clashes([a, b, { ...c, x: 250 }], view), true);
 });

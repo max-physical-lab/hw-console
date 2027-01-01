@@ -82,6 +82,10 @@ export function anchorOf(b, view) {
     v: bottom ? 'b' : 't', y: bottom ? view.h - (b.y + b.h) : b.y };
 }
 
+// The tallest a window with anchor a may get: from the edge it is kept by to the view's other end (the right side's is under the console).
+/** @param {Anchor} a @param {View} view */
+export const capOf = (a, view) => (a.v === 't' ? bottomOf(view) - a.y : view.h - a.y - (a.h === 'r' ? view.rtop ?? topOf(view) : topOf(view)));
+
 // Where a box w × h with anchor a goes in this view: [x, y] (kept in view).
 /** @param {Anchor} a @param {number} w @param {number} h @param {View} view */
 export function fromAnchor(a, w, h, view) {

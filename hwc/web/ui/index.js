@@ -16,6 +16,7 @@
 export { el, put, svg, svgFrom, store, fetchJSON } from './dom.js';
 export { button, buttons, toggle, select, checkbox, textField, numberField, slider, logScale } from './controls.js';
 export { meter } from './meter.js';
+export { dial } from './dial.js';
 export { seg } from './seg.js';
 export { note, progressRow, arming, ARM_MS } from './status.js';
 export { UNKNOWN, num, signed, int, length, show, round, sig } from './format.js';

@@ -53,11 +53,11 @@ export function nearestFree({ w, h }, others, view, from) {
 }
 
 // Whether the layout is not clear: two boxes overlap, or a box runs past the view's bottom (its margin, or a strip's top),
-// its left edge, or its right margin.
-/** @param {Box[]} boxes @param {View} view */
+// its left edge, or its right margin. What only the user's own windows (saved) or the fixed cards do is not one: no other window can clear it.
+/** @param {(Box & { saved?: boolean })[]} boxes @param {View} view */
 export function clashes(boxes, view) {
-  return boxes.some((b, i) => b.y + b.h > bottomOf(view) || b.x < 0 || b.x + b.w > view.w - M
-    || boxes.some((o, j) => j > i && hit(b, o)));
+  return boxes.some((b, i) => (!b.saved && (b.y + b.h > bottomOf(view) || b.x < 0 || b.x + b.w > view.w - M))
+    || boxes.some((o, j) => j > i && !(b.saved && o.saved) && hit(b, o)));
 }
 
 // Who moves when two boxes overlap: an unsaved one (the plan's) before a saved

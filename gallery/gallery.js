@@ -34,6 +34,11 @@ function kit() {
   table.set(rows[0], 't', '-123.456');
   table.set(rows[0], 'a', '-123.398'); // the other rows show "no value yet"
   const meter = ui.meter({ label: 'load', tick: 0.6 });
+  const dials = [42, 74, null].map((v) => {
+    const d = ui.dial({ label: 'Temperature', unit: '°C', max: 90, warn: 70, bad: 80 });
+    d.set(v);
+    return d.root;
+  });
   const main = el('main', { style: 'display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));padding:12px' },
     section('Buttons', el('div', { class: 'buttons' }, ui.button(word('Run'), () => {}, { variant: 'primary' }), ui.button('Plain', () => {}),
       ui.button('Quiet', () => {}, { variant: 'quiet' }), ui.button('Stop', () => {}, { variant: 'danger' }), locked, busy,
@@ -45,7 +50,7 @@ function kit() {
       ui.slider({ label: { text: 'time', hidden: true }, min: 0, max: 1, step: 0.01, value: 0.3, readout: 'none' }).root,
       ui.numberField({ label: word('gain'), value: 1234567.5 }).root, ui.textField({ label: word('name'), value: '' }).root),
     section('Tables', table.root),
-    section('Status', meter.root, ui.note(2).root, ui.progressRow().root, el('p', { class: 'note warn' }, word('Not possible now: power is off')),
+    section('Status', meter.root, el('div', { class: 'cells three panel' }, ...dials), ui.note(2).root, ui.progressRow().root, el('p', { class: 'note warn' }, word('Not possible now: power is off')),
       el('p', { class: 'note bad' }, word('No answer. Press again.'))));
   document.body.append(main);
 }

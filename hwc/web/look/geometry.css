@@ -2,9 +2,9 @@
    value, because every fallback below is that value (or, for an inherited property, no fallback: unset is inherit). Loaded last, so these
    rules win the same-specificity ties with the kit's and panes.css. Add a property here when a call site sets a new one. */
 .win { left: var(--win-x, auto); top: var(--win-y, auto); width: var(--win-w, auto); z-index: var(--win-z, auto); order: var(--win-order, 0); }
-/* nothing in a window is out of reach: off a phone (its sheet scrolls, phone.css) a window ends above the view's bottom wherever its
-   top is, and its body, whatever the kind of window, scrolls what does not fit */
-@media (min-width: 641px) and (min-height: 521px) { .win { --win-max-h-default: max(160px, calc(100% - var(--win-y, 0px) - 12px)); } }
+/* nothing in a window is out of reach: off a phone (its sheet scrolls, phone.css) a window ends inside the view, growing from the edge it
+   is kept by (desk.js place), and its body, whatever the kind of window, scrolls what does not fit */
+@media (min-width: 641px) and (min-height: 521px) { .win { --win-max-h-default: max(160px, var(--win-cap, calc(100% - 24px))); } }
 .win { max-height: var(--win-max-h, var(--win-max-h-default, none)); }
 .win > .body { min-height: 0; overflow-y: auto; }
 .sys.pick { left: var(--pick-x, auto); top: var(--pick-y, auto); }
