@@ -1,7 +1,7 @@
 // The power-state vocabulary: ONE owner on the page. The host reports the machine's state as `host.power.state` (host/base/linkvocab.py
 // POWER_STATES, the firmware's fw_state order); the page reads that value, never display text. A value the page does not know, or a
 // frame that has none, is 'unknown', and 'unknown' is never a stopped state: a row that needs off/stopped or on/stopped locks on it.
-// tests/control_powerstate.test.mjs pins STATES, the Stop set and the need sets to tests/power_states.json (the host's own copy).
+// A machine pins STATES and the Stop set to its host's own copy in its own tests (Stewart: tests/control_powerstate.test.mjs).
 // every host state by its name: a consumer compares and switches on these, never on the literal (audit-5)
 export const BOOTING = 'booting';
 export const OFF = 'off';
