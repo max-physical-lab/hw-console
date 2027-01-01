@@ -78,7 +78,7 @@ async function why(refused) {
 }
 
 // size: [w, h] of the camera's frames. -> {node, show(on), overlay(est)}: the stream is open only while on. decode(jpeg Blob) -> a drawable with close(): the browser's createImageBitmap
-/** @typedef {{ px?: number[], cam_size?: number[], d_px?: number, pos?: number[] }} Estimate  the host's ball detection */
+/** @typedef {{ px?: number[], cam_size?: number[], d_px?: number, pos?: number[] }} Estimate  what the host detected in the picture */
 /** @param {{ size: [number, number], decode?: (jpeg: Blob) => Promise<CanvasImageSource & { close?: () => void }> }} o */
 export function liveCam({ size, decode = (blob) => createImageBitmap(blob) }) {
   const canvas = el('canvas', { class: 'livecam' });
