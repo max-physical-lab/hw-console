@@ -10,11 +10,13 @@ import { makeRegistry } from '../control/window/registry.js';
 import { makePlan, phoneGroups } from '../control/plan.js';
 import { makeDesk } from '../control/win/desk.js';
 import { library, libraryMenu } from '../control/library.js';
-import { phoneShell } from '../control/win/phone.js';
+import { PHONE, phoneShell } from '../control/win/phone.js';
 import { uncovered } from '../control/win/uncovered.js';
 
 export async function startDeskPage({ title, windows, shown = Object.keys(windows), panels, follow = false, view = null, floor = null,
   onHello = (..._a) => {}, onFrame = (..._a) => {}, onLink = (..._a) => {}, ready = (..._a) => {}, ...options }) {
+  // a phone's bar from the first paint, not only once the scene is up and the sheet exists
+  document.body.classList.toggle('phone', window.matchMedia(PHONE).matches);
   const status = document.getElementById('status');
   const error = (/** @type {unknown} */ e) => { if (status) { status.hidden = false; status.textContent = String(e); } };
   window.addEventListener('error', (e) => error(e.message));
