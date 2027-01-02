@@ -11,7 +11,7 @@ import numpy as np
 from hwc.motor import fwcfg, wire
 from hwc.motor.rate import FIRMWARE_HZ
 
-from . import lib
+from . import lib as fwlib
 from .lib import Build
 
 vp, dp, u8p = C.c_void_p, C.POINTER(C.c_double), C.c_char_p
@@ -134,7 +134,7 @@ _SIG = {
     "sa_tx_done": (None, [vp, C.c_int, C.c_double]),
     "sa_tx_lost": (None, [vp, C.c_double, C.c_int, C.c_int, C.c_char_p, C.c_int]),
     "sa_tx_cancelled": (None, [vp, C.c_double, C.c_int]),
-    "sa_pop": (C.c_int, [vp, C.POINTER(lib.Out)]),
+    "sa_pop": (C.c_int, [vp, C.POINTER(fwlib.Out)]),
     "sa_up": (C.c_size_t, [vp, u8p, C.c_size_t]),
     "sa_console": (C.c_size_t, [vp, u8p, C.c_size_t]),
     "sa_get": (C.c_double, [vp, C.c_int, C.c_int]),
@@ -158,7 +158,7 @@ def bind(lib: C.CDLL) -> C.CDLL:
 
 def codec(build: Build) -> C.CDLL:
     """The core built for `build`, its entry points typed: what the C side of that machine's wire is."""
-    core = bind(lib.load(build))
+    core = bind(fwlib.load(build))
     mdef = fwcfg.machine(build.header)
     core.sw_decode.argtypes = [
         u8p,
@@ -194,7 +194,7 @@ class AppC:
         board's: the core starts with it off, so a fresh machine says `motor power off` until the host's MPWR ON (default False: fed past it, as the
         in-process tests have it; the emulator's build starts dark)."""
         self.mdef = fwcfg.machine(build.header)
-        core, self.machine = codec(build), lib.machine(build)
+        core, self.machine = codec(build), fwlib.machine(build)
         self.L, self.fifo = lib or core, fifo
         rpm = self.machine.rpm if rpm is None else rpm
         self.cfg = (
@@ -235,7 +235,7 @@ class AppC:
         L.sa_set_aux(self.h, int(self.esp))  # (sa_load keeps the new object's port: the link is said again)
 
     def set_cal(self, abs_zero, land) -> None:
-        self.L.sa_set_cal(self.h, lib._d(abs_zero), lib._d(land))
+        self.L.sa_set_cal(self.h, fwlib._d(abs_zero), fwlib._d(land))
 
     def rx(self, now: float, data: bytes) -> None:
         self.L.sa_rx(self.h, now, data, len(data))
@@ -288,7 +288,7 @@ class AppC:
         self.L.sa_set_ec(self.h, bus, tec, rec)
 
     def pop(self) -> list[tuple[int, int, bytes, float]]:
-        out, o = [], lib.Out()
+        out, o = [], fwlib.Out()
         while self.L.sa_pop(self.h, o):
             out.append((o.bus, o.id, bytes(o.d[: o.dlc]), o.t))
         return out
