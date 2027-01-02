@@ -32,7 +32,7 @@ def forget(ticks: deque[Tick], now: float) -> None:
 
 def hear(ticks: deque[Tick], heard: Iterable[tuple[float, Sequence[float] | np.ndarray]], period: float) -> None:
     """Puts each tick of `heard` at its time's place in `ticks`. One closer than half a `period` (s between two ticks) to one that is there is that one, heard
-    of again: two ticks are never closer, so a speed read from two of them is one the plate had."""
+    of again: two ticks are never closer, so a speed read from two of them is one the machine had."""
     for t, pose in heard:
         i = len(ticks)
         while i and ticks[i - 1][0] > t:

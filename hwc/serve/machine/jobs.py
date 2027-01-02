@@ -309,7 +309,7 @@ class Journal:
             self._close_locked(go, event)
 
     def close(self, why: str) -> str | None:
-        """The hub ends in order (`why`; its session is closed: nothing moves or reads the plate any more). Every job still open ends now: `refused`
+        """The hub ends in order (`why`; its session is closed: nothing moves or reads the machine any more). Every job still open ends now: `refused`
         when its Go was never installed, else with what ended the Go already, or `why`. Then the rows are waited for, at most CLOSE_WAIT_S. None:
         all are on disk; else why not. Never under the runner's lock."""
         with self._lock:

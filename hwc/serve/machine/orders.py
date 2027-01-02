@@ -113,7 +113,7 @@ class Owed:
 
 
 class Orders:
-    """A machine subclasses it: how its daemon takes a new motion (`resume`) and which crank zeros are the same to its drives
+    """A machine subclasses it: how its daemon takes a new motion (`resume`) and which drive zeros are the same to its drives
     (`same_zeros`); where a path needs more than a start, `starter`, `guarded_path` and `tend`."""
 
     def __init__(self, runner: Runner) -> None:
@@ -123,7 +123,7 @@ class Orders:
         self._hold = Owed("hold", "hold_unanswered")
         self._held_at: float | None = None  # link s the daemon answered the host's Hold at
         self._zeros = Owed("set_cal_zero", "cal_sync_late")
-        # the crank zeros the daemon drives by, and the host's calibration (`host.cal`) in them; (): it has changed, and the daemon has not said it took the new one
+        # the drive zeros the daemon drives by, and the host's calibration (`host.cal`) in them; (): it has changed, and the daemon has not said it took the new one
         self._driven_by: tuple[float, ...] | None = None
         self._told_cal: tuple[float, ...] | None = None
         self._telling: tuple[Any, Any] = (None, None)  # the same two of the zeros on their way
@@ -303,7 +303,7 @@ class Orders:
     # ---- the zeros and the trim ----
 
     def _tell_zeros(self, client: RtClient) -> None:
-        """Tells the daemon the crank zeros it drives by when they have changed, one at a time. The backlash's part is worked out anew at each setpoint and
+        """Tells the daemon the drive zeros it drives by when they have changed, one at a time. The backlash's part is worked out anew at each setpoint and
         stands still but for its last bits: that is no change (`same_zeros`). After a lost answer the daemon may hold either zeros: it is told
         again, though the host's be back at what it last took."""
         r = self._r
@@ -336,7 +336,7 @@ class Orders:
 
     @property
     def enable_late(self) -> Reason | None:
-        """`cal_late`, or a calibration the daemon has yet to take: zeros that arrive on a machine that is on turn its cranks to them, with nobody asking
+        """`cal_late`, or a calibration the daemon has yet to take: zeros that arrive on a machine that is on turn its drives to them, with nobody asking
         for a motion. The part of the trim that follows the drives' backlash (`Host.trim_target`) is not waited for: with the drives off it
         changes with every count of their encoders. Under the lock."""
         late = self.cal_late

@@ -55,7 +55,7 @@ every plant's drives are fresh from the factory, so every cold boot writes):
   for `silence` s → hard stop in place, still enabled, F5 target dropped.
 One phase (#341, INFERRED from where a hung leg stood still, no phase current was ever measured): an Enable can leave one of the motor's two
 phases without current. The torque is then the servo's times sin^2 of the electrical angle from `phase_off`: none at that shaft angle and every
-half electrical turn from it (PHASE_PAIRS pole pairs: 0.225 deg of crank), so a slow move sticks there. `phase_next` arms it for the next F3 1
+half electrical turn from it (PHASE_PAIRS pole pairs: 0.225 deg of output), so a slow move sticks there. `phase_next` arms it for the next F3 1
 (drivelink.py `one_phase`); the F3 0 after it ends it. None: both phases, the torque is the servo's.
 Reads: 0x31 `read_pos`, 0x35 `read_abs` (single turn, untouched by 0x92
 and Δ), 0x39 `read_err` (θ − reference; frozen while tripped), `tripped`

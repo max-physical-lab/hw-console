@@ -1,5 +1,5 @@
 """The host's side of the daemon's 800 Hz loop: the daemon runs the ticks, `Runner` mirrors what it says into the host and gives it the
-host's orders (orders.py). A machine subclasses it with what its host reads beside the daemon (`sense`) and its crank zeros' fixed part
+host's orders (orders.py). A machine subclasses it with what its host reads beside the daemon (`sense`) and its drive zeros' fixed part
 (`zero_offset`)."""
 
 from __future__ import annotations
@@ -59,8 +59,8 @@ class LoopStats:
 
 class Runner:
     orders_class: type[Orders]  # the machine's: what its daemon is told beyond what every daemon takes
-    a_lim: float  # deg/s²: the acceleration the machine's cranks may be braked at (brake.py stop_mode)
-    lost_words = "the crank angles have no pose"  # the host's `lost`, while the daemon finds none
+    a_lim: float  # deg/s²: the acceleration the machine's drives may be braked at (brake.py stop_mode)
+    lost_words = "the drive angles have no pose"  # the host's `lost`, while the daemon finds none
     failed: str | None = None
     tripped: str | None = None
     sent_log: Any = None
@@ -202,7 +202,7 @@ class Runner:
                     rec.record_tick(t, theta, s.q_cmd, s.pose, st_t, q_r, s.aim_age_ms)
 
     def zero_offset(self) -> np.ndarray:
-        """What the daemon's crank zeros hold beyond the trim (crank rad, one a drive): none, unless the machine's kinematics differ
+        """What the daemon's drive zeros hold beyond the trim (drive rad, one a drive): none, unless the machine's kinematics differ
         from those its zeros were calibrated on."""
         return np.zeros(len(self.host.q))
 

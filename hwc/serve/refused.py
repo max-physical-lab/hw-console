@@ -10,7 +10,7 @@ import math
 from typing import Any, TypeGuard
 
 JOURNAL_LATE = "journal_late"  # the job journal's disk did not take the intent in time (hwc.serve.machine.jobs)
-CAL_LATE = "cal_late"  # the daemon has yet to confirm the crank zeros it was told (hwc.serve.machine.orders cal_late)
+CAL_LATE = "cal_late"  # the daemon has yet to confirm the drive zeros it was told (hwc.serve.machine.orders cal_late)
 HOLD_ENDED = "hold_ended"  # the bench hold a start was sent under ended before its install (hwc.serve.control.bench)
 
 

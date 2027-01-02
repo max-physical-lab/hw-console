@@ -27,7 +27,7 @@ class Reading:
         return cls(t.copy(), q.copy(), np.full(len(q), np.nan))
 
     def at(self, t: float) -> np.ndarray:
-        """Crank angles carried to time t: at most AGE_MAX s past the read (an older read is not carried further: a clock
+        """Drive angles carried to time t: at most AGE_MAX s past the read (an older read is not carried further: a clock
         map that is off, or a drive that stopped answering, would otherwise send its last rate on for seconds), never back.
         A drive with no rate yet is not carried."""
         return self.q + np.where(np.isfinite(self.qd), self.qd, 0.0) * np.clip(t - self.t, 0.0, AGE_MAX)
