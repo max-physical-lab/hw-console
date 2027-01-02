@@ -27,15 +27,35 @@ export function jointDrag(ctx, { controls, state, send }) {
     return new THREE.Vector2((s.x + 1) * r.width / 2, (1 - s.y) * r.height / 2);
   };
 
-  function down(e) {
-    const s = state();
-    if (!s || e.button !== 0 || grab) return;
+  /** the driven joint of the part under the pointer, and where it was hit; null: none there */
+  function under(e, hello) {
     const r = canvas.getBoundingClientRect();
     ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), camera);
     const hit = ray.intersectObjects([...parts.byId.values()].filter((m) => m.visible), false)[0];
     const id = hit && [...parts.byId].find(([, m]) => m === hit.object)?.[0];
-    const found = id && driven(bodies.findIndex((b) => b.ids.includes(id)), s.hello);
-    if (!found) return;
+    const found = id && driven(bodies.findIndex((b) => b.ids.includes(id)), hello);
+    return found ? { found, hit } : null;
+  }
+
+  // a hand where a press would take a joint: asked once a frame at most
+  let asked = 0;
+  function hover(e) {
+    if (grab || e.pointerType !== 'mouse' || e.buttons || asked) return;
+    asked = requestAnimationFrame(() => {
+      asked = 0;
+      const s = state();
+      canvas.style.cursor = !grab && s && under(e, s.hello) ? 'grab' : '';
+    });
+  }
+  canvas.addEventListener('pointermove', hover);
+
+  function down(e) {
+    const s = state();
+    if (!s || e.button !== 0 || grab) return;
+    const picked = under(e, s.hello);
+    if (!picked) return;
+    const { found, hit } = picked;
+    canvas.style.cursor = 'grabbing';
     e.stopImmediatePropagation();
     e.preventDefault();
     controls.enabled = false;
@@ -71,6 +91,7 @@ export function jointDrag(ctx, { controls, state, send }) {
     e.stopImmediatePropagation();
     grab = null;
     controls.enabled = true;
+    canvas.style.cursor = '';
   }
 
   for (const [type, fn] of Object.entries({ pointerdown: down, pointermove: move, pointerup: up, pointercancel: up })) {

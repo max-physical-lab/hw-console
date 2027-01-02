@@ -18,6 +18,8 @@ const TURN = 360;
 /** The same direction in [-180, 180). */
 const wrap = (/** @type {number} */ a) => ((((a + 180) % TURN) + TURN) % TURN) - 180;
 const turnsOf = (/** @type {number} */ a) => Math.round((a - wrap(a)) / TURN);
+/** One decimal; never "-0.0". */
+const oneDecimal = (/** @type {number} */ v) => (Math.abs(v) < 0.05 ? 0 : v).toFixed(1);
 const signed = (/** @type {number} */ n) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
 const ARROWS = /** @type {Record<string, number>} */ ({ ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 });
 const NOTCH = 40; // wheel travel for one step (a mouse notch is 100 or so, a trackpad sends many small ones)
@@ -38,14 +40,12 @@ export function turnDial({ label, onTurn = null, min = null, max = null, zero = 
   const facing = (v) => zero + sign * v;
   const number = svg('text', { class: 'dial-number', x: 50, y: 53 }), turns = svg('text', { class: 'dial-unit', x: 50, y: 67 });
   const goal = svg('circle', { class: 'turn-goal', cx: 50, cy: 8, r: 5 }), hand = svg('path', { class: 'turn-hand', d: 'M 50 3 L 50 15' });
-  // the box ends under the arc's lowest point (never above the number), so an upper arc leaves no hole below it
-  const down = (/** @type {number} */ v) => 50 - R * Math.cos((facing(v) * Math.PI) / 180);
-  const bottom = !ends || Math.abs(wrap(180 - facing((ends.min + ends.max) / 2))) <= (ends.max - ends.min) / 2
-    ? 100 : Math.max(66, Math.ceil(Math.max(down(ends.min), down(ends.max)) + 8));
-  const face = svg('svg', { viewBox: `0 0 100 ${bottom}`, 'aria-hidden': 'true' });
+  const face = svg('svg', { viewBox: '0 0 100 100', 'aria-hidden': 'true' });
   const track = ends && ends.max - ends.min < TURN
     ? svg('path', { class: 'dial-track', d: `M ${spot(facing(ccw ? ends.max : ends.min))} A ${R} ${R} 0 ${ends.max - ends.min > 180 ? 1 : 0} 1 ${spot(facing(ccw ? ends.min : ends.max))}` })
     : svg('circle', { class: 'dial-track turn-ring', cx: 50, cy: 50, r: R });
+  // an arc sits on a faint whole face: a short travel still reads as a dial, and where on it its ends are
+  if (ends) face.append(svg('circle', { class: 'turn-rest', cx: 50, cy: 50, r: R }));
   face.append(track, goal, hand, number, turns);
   const dial = el('div', { class: 'turn-face' }, face);
   const root = el('div', { class: 'dial turndial' }, dial, el('span', { class: 'dial-label', 'aria-hidden': 'true' }, label));
@@ -66,7 +66,7 @@ export function turnDial({ label, onTurn = null, min = null, max = null, zero = 
   });
   const paint = () => {
     const shown = at === null ? null : ends ? at : wrap(at);
-    const text = shown === null ? '—' : `${shown.toFixed(1)}°`;
+    const text = shown === null ? '—' : `${oneDecimal(shown)}°`;
     const n = at === null || ends ? 0 : turnsOf(at), m = aim === null || ends ? n : turnsOf(aim);
     const words = n === m ? (n ? `${signed(n)} turn${Math.abs(n) > 1 ? 's' : ''}` : '') : `turn ${signed(n)} → ${signed(m)}`;
     put(number, text);

@@ -1,3 +1,11 @@
 /* The machine page: a dial per joint, what each motor carries, and the three presses. */
 .win .buttons {display:flex;gap:6px;flex-wrap:wrap}
 .win .buttons > * {flex:1}
+/* the joints and their loads under Body, Left, Right; many joints: four small dials a row, the box on the one in hand */
+.win .axisgroup {margin:var(--space-2) 0 0;font:var(--weight-strong) var(--text-label) var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--panel-muted)}
+.win .axisgroup:first-child {margin-top:0}
+.win .dense .axisbank {grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-3) var(--space-2)}
+.win .dense .turndial .dial-number {font-size:15px}
+.win .dense .turndial .dial-label {margin-bottom:0;font-size:var(--text-label)}
+.win .dense .turndial:not(:focus-within) > :not(.turn-face, .dial-label) {display:none}
+html[data-embed] .win .buttons > [data-stop] {display:none}

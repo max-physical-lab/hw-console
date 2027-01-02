@@ -7,6 +7,12 @@
 @media (min-width: 641px) and (min-height: 521px) { .win { --win-max-h-default: max(160px, var(--win-cap, calc(100% - 24px))); } }
 .win { max-height: var(--win-max-h, var(--win-max-h-default, none)); }
 .win > .body { min-height: 0; overflow-y: auto; }
+/* more below: the foot of a body that scrolls fades until its end is reached (a body with nothing to scroll has no timeline) */
+@property --more { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@supports (animation-timeline: scroll()) {
+  .win > .body { mask-image: linear-gradient(var(--ink) calc(100% - var(--more)), transparent); animation: more linear; animation-timeline: scroll(self); }
+}
+@keyframes more { from, 96% { --more: 40px; } to { --more: 0px; } }
 .sys.pick { left: var(--pick-x, auto); top: var(--pick-y, auto); }
 .libpop { left: var(--lib-x, auto); top: var(--lib-y, auto); }
 .viewpop { right: var(--view-r, auto); top: var(--view-y, auto); }

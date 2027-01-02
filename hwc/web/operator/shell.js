@@ -16,7 +16,8 @@ export async function startOperator({ title = document.title, scenes = [], follo
   onMessage = (..._a) => {}, onLink = (..._a) => {}, onScene = (..._a) => {}, onGround = null, setup = async (..._a) => {}, status = null, ...bootOptions } = {}) {
   let views = null, ctx = null, bar = null, link = null, first = null, scene = null, props = null, markers = null, last = null, overview = null, cam = null;
   let centred = false; // a walker may have walked off before this page loaded: the first frame aims the view at it, then following keeps it
-  let latest = null;
+  let latest = /** @type {any} */ (null);
+  let loading = false;
   let pending = null; // Keep the still frame when a paused session joins during asset loading.
   const ready = new Promise((resolve) => { first = resolve; });
   let initialized = false;
@@ -52,7 +53,7 @@ export async function startOperator({ title = document.title, scenes = [], follo
     onMessage: (m) => { if (m.type === 'refused') bar?.refused(m); else if (ctx) onMessage(m, ctx); },
     onState: (s) => {
       // one notice per state: "connecting…" until something was drawn, then the bar's "Connection lost" alone
-      if (status) status.textContent = s === 'up' || last ? 'connected' : 'connecting…';
+      if (status && !loading) status.textContent = s === 'up' || last ? 'connected' : 'connecting…';
       bar?.link(s === 'up', !!last);
       if (ctx) onLink(s === 'up', ctx);
     },
@@ -67,7 +68,11 @@ export async function startOperator({ title = document.title, scenes = [], follo
   fit();
   await ready;
   const h = latest;
+  loading = true;
+  if (status) status.textContent = 'loading the model…';
   ctx = await boot(document.body, status, { coalesce: true, scene: h.scene, ...bootOptions });
+  loading = false;
+  if (status) status.textContent = 'connected';
   const { v } = ctx;
   props = makeProps(ctx);
   markers = makeMarkers(v);
