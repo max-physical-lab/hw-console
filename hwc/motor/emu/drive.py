@@ -52,7 +52,9 @@ every plant's drives are fresh from the factory, so every cold boot writes):
 - 0x9D stall: |0x39| > `stall_err` for `stall_time` + `stall_lag` in a row →
   tripped: disabled, shaft free, 0x39 frozen, LATCHED until 0x3D (prot §3).
 - 0x98 silence: no frame for this drive (commands and reads alike, prot §6)
-  for `silence` s → hard stop in place, still enabled, F5 target dropped.
+  for `silence` s → hard stop in place, still enabled, F5 target dropped,
+  the position integral kept (the gimbal, 2027-01-02: 0.01 deg across a killed
+  controller, tilt loaded).
 One phase (#341, INFERRED from where a hung leg stood still, no phase current was ever measured): an Enable can leave one of the motor's two
 phases without current. The torque is then the servo's times sin^2 of the electrical angle from `phase_off`: none at that shaft angle and every
 half electrical turn from it (PHASE_PAIRS pole pairs: 0.225 deg of output), so a slow move sticks there. `phase_next` arms it for the next F3 1
@@ -356,7 +358,9 @@ class Drive:
         if not self.enabled:
             return 0.0
         if self.silence and not self.stopped and t - self.heard > self.silence:
+            kept = self.servo.bias
             self._hold_here(theta)  # 0x98: hard stop, still enabled, the target dropped
+            self.servo.bias = kept  # (still enabled: what the integral holds stays, or a loaded shaft sags here)
             self.stopped = True
         sv = self.servo
         a = sv.step(t, theta, omega)
