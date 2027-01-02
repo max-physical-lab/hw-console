@@ -8,6 +8,7 @@ from typing import Any
 
 from aiohttp import web
 
+from hwc.ops import endpoints
 from hwc.project import load_project
 from hwc.serve import deployinfo, gzipped, hubs
 from hwc.serve.access import Allow
@@ -22,7 +23,7 @@ from hwc.serve.verbs import EMU, Verb
 
 def make_sim_app(root: Path, *, build: Callable[..., SimJoints], joints: tuple[Joint, ...], scripts: dict[str, Any] | None = None,
                  verbs: tuple[Verb, ...] = (), ops: dict, port: int, bind: str, state_dir: Path, home: str = "control.html",
-                 web_dir: Path | None = None, allow: str | None = None) -> web.Application:
+                 web_dir: Path | None = None) -> web.Application:
     """`root`: the machine's repo (hwc.json, web/, assets); `build(emit, lease)` -> its session (give it `runs=state_dir / "runs"` to record)."""
     scripts = scripts or {}
     project = load_project(root)
@@ -30,7 +31,7 @@ def make_sim_app(root: Path, *, build: Callable[..., SimJoints], joints: tuple[J
     state_dir.mkdir(parents=True, exist_ok=True)
     lease = Lease(rows.policy_for(EMU), table=rows, holds=holds(lambda: state_dir, f"{project.id.upper()}_HOLD"), hub="sim")
     config = session_config(lambda emit: build(emit, lease), lease=lease, on_page=on_page(lease))
-    app = make_app(config, allow=Allow.parse(allow, bind, siblings=hubs.siblings(ops, port)), prewarm=True)
+    app = make_app(config, allow=Allow.parse(endpoints.allow(ops), bind, siblings=hubs.siblings(ops, port)), prewarm=True)
     get = app.router.add_get
     get("/api/hubs", hubs.handler(lambda: ops))
     get("/api/deploy", deployinfo.handler(Path(root), lambda: state_dir, extra_facts=lambda: {"machine": {"kind": "sim"}}))

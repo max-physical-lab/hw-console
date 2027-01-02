@@ -60,6 +60,12 @@ def url(ops: Mapping[str, Any], name: str) -> str:
     return f"http://{bind_addr(ops, name)}:{port(ops, name)}"
 
 
+def allow(ops: Mapping[str, Any]) -> str:
+    """The table's `allow` addresses as the spec `hwc.serve.access.Allow.parse` takes: who besides this computer reaches a server. A server
+    reads it from its own release's table; no unit or wrapper passes it in the environment."""
+    return " ".join(ops.get("allow", {}).values())
+
+
 def ssh(ops: Mapping[str, Any], host: str) -> str:
     try:
         return str(ops["hosts"][host]["ssh"])

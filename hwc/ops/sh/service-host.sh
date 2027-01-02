@@ -3,7 +3,7 @@
 # execs this), from the service's deploy directory (<deploys>/<service> -> <deploys>/<slug>-<sha12>). One place for what a service needs
 # before its Python starts:
 #   1. its environment: <state>/env/<service>.env (the only environment file), then <PREFIX>_STATE_DIR (the table's `state_subdir` under the
-#      state dir), <PREFIX>_SERVICE and <PREFIX>_ALLOW (ops.json `allow`), then the project's deploy/hooks/env.sh (ops-lib.sh ops_service_env);
+#      state dir), <PREFIX>_SERVICE, then the project's deploy/hooks/env.sh (ops-lib.sh ops_service_env);
 #   2. its address: a tailnet service waits for its host's tailnet ip (every 2 s, at most WAIT_S=180 s). At boot launchd starts it before
 #      Tailscale has the address; a server that died on bind every 10 s wrote a 52 MB traceback log. Not up in time -> exit 75 (EX_TEMPFAIL):
 #      launchd retries after ThrottleInterval (KeepAlive SuccessfulExit=false);

@@ -12,6 +12,12 @@ est=$(tget .deploy.estimate_cmd)  # the time to expect (best effort)
 [ -z "$est" ] || (cd "$repo" && eval "$est") >&2 2>/dev/null || true
 prev_dir=$(readlink "$deploys/$link" 2>/dev/null)  # the version the switch replaces, by its directory under the deploys dir
 case $prev_dir in "$deploys"/*) prev_dir=${prev_dir#"$deploys"/} ;; /*) prev_dir=${prev_dir##*/} ;; esac
+# the symlink is named by the service alone: two projects sharing a deploy dir would take each other's "sim"
+case $prev_dir in ''|"$slug"-*) ;; *) if [ "$prev_dir" != "$(tget ".deploy.legacy.\"$svc\"")" ]; then
+  log refused gate "$(jq -nc --arg d "$prev_dir" '{code: "foreign_release", msg: ("the service link points at " + $d)}')"
+  say "refused: $deploys/$link points at $prev_dir, not a release of $slug: give this project its own deploy_dir"
+  exit 2
+fi ;; esac
 if [ -z "$prev_dir" ]; then  # the first deploy replaces the checkout an older unit ran, when there is one
   prev_dir=$(tget ".deploy.legacy.\"$svc\""); [ -d "$deploys/$prev_dir" ] || prev_dir=
 fi

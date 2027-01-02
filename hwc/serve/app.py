@@ -1,6 +1,6 @@
 """The serve skeleton: the websocket, the pages, one live session shared by all of them.
 
-    app = make_app(Config(build=my_build), allow=os.environ.get("MY_ALLOW"), bind=None, prewarm=True)
+    app = make_app(Config(build=my_build), allow=endpoints.allow(ops), bind=None, prewarm=True)
     app.router.add_get("/api/…", …)       # the consumer's own routes, then its static files (the catch-all last)
     run_app(app, host=…, port=…)          # web.run_app with the Config's shutdown timeout (not aiohttp's 60 s, not SHUTDOWN)
 
@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -42,7 +41,6 @@ HEARTBEAT = 10.0  # s between pings to a page; one unanswered for half that drop
 BACKLOG = 6144  # bytes queued to a page past which it skips frames: ~7 deflated frames of a 36-joint robot
 MAX_MSG = 64 * 1024  # bytes a page's message may be (its largest, a stream target or a throw: < 1 kB)
 SHUTDOWN = 5.0  # s the pages' handlers get to end once the server goes (a launchd ExitTimeOut must be longer)
-ALLOW_ENV = "HWC_ALLOW"
 
 
 class Session(Protocol):
@@ -286,12 +284,12 @@ def make_app(config: Config, *, allow: str | Allow | None = None, bind: str | No
              prefix: str = "/hwc/") -> web.Application:
     """prewarm: build the session at startup (a server's; tests build it on their first page);
     bind: the address it is served on, if not this computer's own (pages reaching it by it drive it too; an Allow carries its own: Allow.parse(spec, bind));
-    allow: who else may reach it (hwc.serve.access: an Allow, or its spec; None: the environment's HWC_ALLOW; loopback always);
+    allow: who else may reach it (hwc.serve.access: an Allow, or its spec; None: nobody; loopback always);
     prefix: where hwc's browser modules are mounted (the pages' importmap entry "hwc/").
     The consumer adds its own routes to the returned app, its catch-all static route last."""
     app = web.Application(middlewares=[guard, preflight, no_cache])
     app[HUB] = Hub(config)
-    app[ALLOW] = Allow.of(allow, bind, os.environ.get(ALLOW_ENV), config.allow_hint)
+    app[ALLOW] = Allow.of(allow, bind, config.allow_hint)
     app.on_response_prepare.append(sibling_cors)
     app.on_startup.extend([_prewarm] if prewarm else [])
     app.on_shutdown.append(lambda a: a[HUB].going())

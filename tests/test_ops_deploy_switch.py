@@ -196,3 +196,13 @@ def test_a_release_prepared_before_the_tools_existed_still_switches_and_gets_the
     assert r.returncode == 0, r.stdout + r.stderr
     assert (release / ".hwc-ops" / "ops-lib.sh").read_bytes() == (SH / "ops-lib.sh").read_bytes()
     assert all("UV_NO_SYNC=1" in c for c in calls(tmp_path)[before:] if c.startswith("uv ")), calls(tmp_path)[before:]  # (copying them syncs nothing)
+
+
+def test_a_service_link_into_another_projects_release_is_never_taken(tmp_path):
+    repo(tmp_path, assets=ASSETS)
+    assert prepare(tmp_path, "--build-assets").returncode == 0
+    (tmp_path / "deploy" / "other-1234").mkdir()
+    (tmp_path / "deploy" / "sim").symlink_to("other-1234")
+    r = switch(tmp_path)
+    assert r.returncode == 2 and "its own deploy_dir" in r.stdout, r.stdout + r.stderr
+    assert os.readlink(tmp_path / "deploy" / "sim") == "other-1234"

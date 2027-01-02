@@ -19,8 +19,7 @@
 #   ops_service_env <svc> <state>   the environment a service runs with (below)
 # One reading of the environment for every tool, so a service and the deploy's check see the same: ops_service_env drops the caller's
 # <PREFIX>_* variables (launchd gives a service none), sources <state>/env/<svc>.env (stdout discarded: a stray echo must not become part
-# of a value), sets <PREFIX>_STATE_DIR (the service's state_subdir under <state>, else <state>), <PREFIX>_SERVICE and <PREFIX>_ALLOW (the
-# table's `allow` addresses), then sources the project's own deploy/hooks/env.sh when it has one. A build cache the caller's shell moved onto
+# of a value), sets <PREFIX>_STATE_DIR (the service's state_subdir under <state>, else <state>), <PREFIX>_SERVICE, then sources the project's own deploy/hooks/env.sh when it has one. A build cache the caller's shell moved onto
 # a removable volume is dropped too: a service never depends on a removable disk (camd's `uv run` blocked 3 h on a permission prompt nobody
 # could click, with no listener and nothing in the log). Status 78 when the env file or the table cannot be read.
 hwc_ops=${HWC_OPS_FILE:-}
@@ -80,8 +79,7 @@ ops_service_env() {
   set +a
   _hwc_sub=$(ops_svc "$1" state_subdir)
   _hwc_dir=$2${_hwc_sub:+/$_hwc_sub}
-  _hwc_allow=$(jq -r '(.allow // {}) | [.[]] | join(",")' "$hwc_ops") || return 78
-  eval "${_hwc_pfx}_STATE_DIR=\$_hwc_dir ${_hwc_pfx}_SERVICE=\$1 ${_hwc_pfx}_ALLOW=\$_hwc_allow; export ${_hwc_pfx}_STATE_DIR ${_hwc_pfx}_SERVICE ${_hwc_pfx}_ALLOW"
+  eval "${_hwc_pfx}_STATE_DIR=\$_hwc_dir ${_hwc_pfx}_SERVICE=\$1; export ${_hwc_pfx}_STATE_DIR ${_hwc_pfx}_SERVICE"
   _hwc_hook=$(ops_root)/deploy/hooks/env.sh
   [ ! -r "$_hwc_hook" ] || { svc=$1 state=$2; . "$_hwc_hook"; }
 }

@@ -16,9 +16,8 @@ middleware).
   else refused (a tagged node has no login).
 
 The allow-list is the consumer's configuration, handed in as a string (entries separated by commas or spaces: an IP, a CIDR,
-someone@github, a host name): the consumer reads its own environment variable (hwc's own default is HWC_ALLOW,
-`hwc.serve.app.make_app`). Unset: this computer only. `hint` names where a refused client is told to look (the variable
-and the document): it ends the refusal message."""
+someone@github, a host name): a deployed server's is its release's deploy/ops.json `allow` (hwc.ops.endpoints.allow). None
+given: this computer only. `hint` names where a refused client is told to look: it ends the refusal message."""
 
 from __future__ import annotations
 
@@ -31,7 +30,7 @@ from aiohttp import web
 LOCAL = {"127.0.0.1", "localhost", "::1"}  # the names this computer's pages reach the server by
 LOGIN = "Tailscale-User-Login"
 FORWARDED = ("X-Forwarded-For", "Forwarded", LOGIN)  # set by a proxy in front (tailscale serve)
-HINT = "HWC_ALLOW"
+HINT = "deploy/ops.json `allow`"
 STOP_PATH = "/api/stop"  # the one request a page of another hub of the lab may make: a Stop moves nothing
 
 
@@ -60,13 +59,13 @@ class Allow:
         return cls(tuple(nets), frozenset(logins), frozenset(names), bound, frozenset(int(p) for p in siblings), frozenset(hosts), hint)
 
     @classmethod
-    def of(cls, allow: str | Allow | None, bind: str | None, env: str | None, hint: str = HINT) -> Allow:
-        """make_app's guard: an Allow as given (its bound address is its own: `bind` must be None), or one parsed from a spec (None: env)."""
+    def of(cls, allow: str | Allow | None, bind: str | None, hint: str = HINT) -> Allow:
+        """make_app's guard: an Allow as given (its bound address is its own: `bind` must be None), or one parsed from a spec (None: nobody)."""
         if isinstance(allow, Allow):
             if bind is not None:
                 raise ValueError("an Allow carries its bound address: pass Allow.parse(spec, bind), not bind")
             return allow
-        return cls.parse(env if allow is None else allow, bind, hint)
+        return cls.parse(allow, bind, hint)
 
     def _listed(self, addr: str | None) -> bool:
         ip = _ip(addr)

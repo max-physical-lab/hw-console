@@ -56,10 +56,10 @@ def test_no_siblings_only_its_own_and_no_origin_is_no_page():
 
 
 def test_an_allow_carries_its_bound_address():
-    assert Allow.of(A, None, "ignored") is A
-    assert Allow.of(None, "10.0.0.1", "", "h").bound == "10.0.0.1"
+    assert Allow.of(A, None) is A
+    assert Allow.of(None, "10.0.0.1", "h").bound == "10.0.0.1"
     with pytest.raises(ValueError, match="carries its bound address"):
-        Allow.of(A, "10.0.0.1", None)
+        Allow.of(A, "10.0.0.1")
 
 
 def test_the_cors_header_goes_on_a_siblings_get_and_post_answers_errors_included_not_refusals_and_keeps_its_vary():
