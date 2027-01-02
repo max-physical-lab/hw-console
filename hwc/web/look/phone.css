@@ -76,7 +76,7 @@ body.phone .paused-badge { top: 60px; }
 body.phone.sim-paused .viewcube { top: 116px; }
 
 /* ---------- the sheet: peek | half | most (win/sheet.js), Control | Monitor ---------- */
-body.phone .desk { position: fixed; inset: auto 0 var(--kb, 0px) 0; height: var(--sheet, 50dvh); z-index: var(--z-sheet);
+body.phone .desk { position: fixed; inset: auto 0 var(--kb, 0px) 0; height: var(--sheet, 50dvh); box-sizing: border-box; z-index: var(--z-sheet); /* --sheet is all of it, its foot too */
   display: flex; flex-direction: column; gap: var(--gap); padding: 0 var(--gap) calc(var(--space-5) + var(--stop-h, env(safe-area-inset-bottom)));
   overflow-y: auto; background: var(--sys); border-top: 1px solid var(--sys-line); border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
   -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3);

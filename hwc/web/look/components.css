@@ -351,7 +351,7 @@ body[data-link="down"] .win .body { filter: grayscale(1); opacity: 0.6; }
 .eyecam-view p { margin: var(--space-2) 0 0; color: var(--panel-muted); font-size: var(--text-label); }
 
 /* a window of axes (control/panels/axes.js) and its endless axis's dial (ui/turndial.js): endless axes side by side, one with ends a row */
-.axisbank { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: var(--space-5) var(--space-3); align-content: start; }
+.axisbank { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); /* rem: a dial's buttons grow with the text */ gap: var(--space-5) var(--space-3); align-content: start; }
 .axisbank > * { grid-column: 1 / -1; min-width: 0; }
 .axisbank > .axiscell.endless { grid-column: auto; display: grid; justify-items: center; align-content: start; }
 .turndial { width: 100%; max-width: 150px; }

@@ -29,7 +29,13 @@ const engines = asked === 'all' ? ['chromium', 'webkit', 'firefox'] : asked.spli
 const axe = await readFile(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
 const faults = [];
 for (const engine of engines) {
-const browser = await pw[engine].launch(engine === 'chromium' ? { channel: 'chrome' } : {});
+let browser;
+try {
+  browser = await pw[engine].launch(engine === 'chromium' ? { channel: 'chrome' } : {});
+} catch (e) { // not installed here: said, the others still run, and the run fails
+  faults.push(`${engine}: not run, no such browser: ${e.message.split('\n')[0]}`);
+  continue;
+}
 for (const [width, height, colorScheme, text] of SIZES) {
   const phone = width <= 640 || height <= 520;
   const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: phone, colorScheme, ...(engine === 'firefox' ? {} : { isMobile: phone }) });
@@ -74,6 +80,9 @@ for (const [width, height, colorScheme, text] of SIZES) {
           for (const e of shown('.console, .jux, .desk, .stopdock')) {
             if (across(m.getBoundingClientRect(), e.getBoundingClientRect())) out.push(`the model is under ${e.classList[0]}`);
           }
+        }
+        for (const note of shown('.view-note')) { // the view's note is read under the bar, not through it
+          for (const e of shown('.console')) if (across(note.getBoundingClientRect(), e.getBoundingClientRect())) out.push('the view note is under the bar');
         }
         for (const s of shown('.jux:not(.open)')) {
           if (s.getBoundingClientRect().height > 40 || !s.closest('.console')) out.push('the two-machine strip is not one line in the bar');
