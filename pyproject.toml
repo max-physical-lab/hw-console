@@ -17,6 +17,8 @@ dependencies = [
 [project.optional-dependencies]
 # The emulated controller (hwc.motor.emu): a machine's simulation installs it; a host that drives real motors does not.
 emu = ["numba>=0.62"]
+# Routines (hwc.serve.routines): a host that plans and plays saved motions.
+routines = ["scipy>=1.16"]
 
 [project.scripts]
 hwc = "hwc.cli:main"
@@ -33,6 +35,7 @@ dev = [
     "basedpyright==1.31.0",
     "pytest>=9.1.1",
     "ruff==0.17.1",
+    "scipy>=1.16",
 ]
 
 [tool.pytest.ini_options]
