@@ -21,4 +21,4 @@ def rest(ti: float | None) -> float:
 
 
 def test_integral_takes_out_the_friction_error():
-    assert rest(None) > math.radians(0.3) and rest(0.9) < math.radians(0.02)
+    assert rest(None) > math.radians(0.05) and rest(0.9) < math.radians(0.01)
