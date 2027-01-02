@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from hwc.motor import fwcfg
 from hwc.motor import linkvocab as v
 from hwc.motor import wire
 from hwc.motor.currents import CURRENT_DEFAULT
@@ -74,3 +75,12 @@ def test_the_firmware_says_the_words_the_host_knows_its_refusals_by():
     assert isinstance(said, Refused) and said.code == "moving"
     # a release with the drives already off is done: hosts know it by "not while off"
     assert '"%s: not while %s", ACTION[action], STATE[s]' in power and "off" in v.STATES
+
+
+def test_a_machine_may_set_what_the_core_gives_as_a_default_and_nothing_else(tmp_path: Path) -> None:
+    header, twice = tmp_path / "machine.h", tmp_path / "twice.h"
+    header.write_text("#define FW_ADOPT_ORIGIN 1\n")
+    twice.write_text("#define FW_CAN_RATE 1e6\n")
+    assert fwcfg._merged(header)["ADOPT_ORIGIN"] == "1"
+    with pytest.raises(KeyError, match="CAN_RATE"):
+        fwcfg._merged(twice)

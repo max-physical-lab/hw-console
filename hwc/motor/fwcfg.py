@@ -33,11 +33,13 @@ def _defines(path: Path) -> dict[str, str]:
 
 @functools.cache
 def _merged(header: Path) -> dict[str, str]:
-    """A machine header's and fw_cfg.h's defines merged (each name lives in one of them; KeyError: one in both)."""
+    """A machine header's and fw_cfg.h's defines merged. Each name lives in one of them (KeyError: one in both), but for what fw_cfg.h
+    gives as a default under `#ifndef FW_<name>`: there the machine's define wins, as in the C build."""
     machine, cfg = _defines(header), _defines(CFG)
-    if both := machine.keys() & cfg.keys():
+    defaults = set(re.findall(r"^#ifndef\s+FW_(\w+)", CFG.read_text(), re.M))
+    if both := (machine.keys() & cfg.keys()) - defaults:
         raise KeyError(f"defined in both {header} and {CFG.name}: {sorted(both)}")
-    return {**machine, **cfg}
+    return {**cfg, **machine}
 
 
 def const(name: str, path: Path | None = None) -> float:
