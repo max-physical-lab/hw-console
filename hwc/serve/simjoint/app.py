@@ -1,0 +1,43 @@
+"""The server of a simulated joint machine: the shared hub (ws, lease, deploy facts, hub list) and the machine's page."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from aiohttp import web
+
+from hwc.project import load_project
+from hwc.serve import deployinfo, gzipped, hubs
+from hwc.serve.access import Allow
+from hwc.serve.app import make_app
+from hwc.serve.control.lease import Lease, on_page
+from hwc.serve.machine.config import session_config
+from hwc.serve.pages import add_pages
+from hwc.serve.simjoint.host import SimJoints, holds, table
+from hwc.serve.simjoint.motion import Joint
+from hwc.serve.verbs import EMU, Verb
+
+
+def make_sim_app(root: Path, *, build: Callable[..., SimJoints], joints: tuple[Joint, ...], scripts: dict[str, Any] | None = None,
+                 verbs: tuple[Verb, ...] = (), ops: dict, port: int, bind: str, state_dir: Path, home: str = "control.html",
+                 web_dir: Path | None = None, allow: str | None = None) -> web.Application:
+    """`root`: the machine's repo (hwc.json, web/, assets); `build(emit, lease)` -> its session."""
+    scripts = scripts or {}
+    project = load_project(root)
+    rows = table(joints, scripts, verbs)
+    state_dir.mkdir(parents=True, exist_ok=True)
+    lease = Lease(rows.policy_for(EMU), table=rows, holds=holds(lambda: state_dir, f"{project.id.upper()}_HOLD"), hub="sim")
+    config = session_config(lambda emit: build(emit, lease), lease=lease, on_page=on_page(lease))
+    app = make_app(config, allow=Allow.parse(allow, bind, siblings=hubs.siblings(ops, port)), prewarm=True)
+    get = app.router.add_get
+    get("/api/hubs", hubs.handler(lambda: ops))
+    get("/api/deploy", deployinfo.handler(Path(root), lambda: state_dir, extra_facts=lambda: {"machine": {"kind": "sim"}}))
+    pages = web_dir or Path(root) / "web"
+    get("/assets/{name:.+}", gzipped.handler(project.assets))
+    three = pages / "node_modules" / "three"
+    if three.is_dir():
+        get("/three/{name:.+}", gzipped.handler(three))
+    add_pages(app, pages, home=home, build=None)
+    return app
