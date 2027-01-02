@@ -23,7 +23,7 @@ import time
 from collections import deque
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -33,7 +33,7 @@ from hwc.motor.protocol import CMD_FREEZE_TRIM
 from hwc.serve.control.stops import PENDING_WHY
 from hwc.serve.machine import heard
 from hwc.serve.machine.brake import stop_mode
-from hwc.serve.machine.modes import Ends, Hold
+from hwc.serve.machine.modes import POSE_TTL_S, Ends, Hold, Paced
 from hwc.serve.refused import CAL_LATE, Reason, refused_for
 
 
@@ -41,7 +41,6 @@ if TYPE_CHECKING:
     from hwc.serve.machine.runner import Runner
 
 ANSWER_S = 1.0  # s the daemon has to answer an order
-POSE_TTL_S = 0.05  # s a target is good for: with no newer one by then the daemon brakes
 POSES = 15000  # steps of a path at most: a longer one is sampled wider than the tick
 
 
@@ -50,15 +49,6 @@ def _late(why: str) -> Reason:
         f"the realtime daemon has not confirmed the calibrated zeros ({why}): the host tells it by itself, try again in a moment",
         CAL_LATE,
     )
-
-
-@runtime_checkable
-class Paced(Protocol):
-    """A mode whose targets have to keep coming: `too_slow`, why no more are sent; `delivery`, told of each one."""
-
-    too_slow: str | None
-
-    def delivery(self, sent: bool, now: float) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -183,7 +173,7 @@ class Orders:
 
     def ready(self, mode: Any) -> Ready:
         """Without the lock: the daemon made ready to start `mode`. It raises when the daemon refuses (ValueError) or does not answer (LinkError). The board's
-        hold of a host that fell silent ends here, for this motion's sake (SC3)."""
+        hold of a host that fell silent ends here, for this motion's sake."""
         r = self._r
         if (client := self._client()) is None:
             raise LinkError("sp2-daemon IPC not connected")
@@ -259,7 +249,7 @@ class Orders:
             self._say("hold", why=why)
         if not self._r.fresh(self._r.clock.now()):
             self._r.host.ticks.clear()
-        self._put(stop_mode(self._r.host, label), None)
+        self._put(stop_mode(self._r.host, label, self._r.a_lim), None)
         if self._hold.sent is None and (client := self._client()) is not None:
             with contextlib.suppress(RtError):
                 self._hold.send(client)

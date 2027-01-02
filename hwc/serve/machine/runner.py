@@ -59,6 +59,7 @@ class LoopStats:
 
 class Runner:
     orders_class: type[Orders]  # the machine's: what its daemon is told beyond what every daemon takes
+    a_lim: float  # deg/s²: the acceleration the machine's cranks may be braked at (brake.py stop_mode)
     lost_words = "the crank angles have no pose"  # the host's `lost`, while the daemon finds none
     failed: str | None = None
     tripped: str | None = None
@@ -143,7 +144,7 @@ class Runner:
         self.failed = f"{why} (telling the drives to stop)"
         try:
             self.machine.power("stop")
-        except Exception as err:  # noqa: BLE001 — a death handler must always finish: any failure of its stop is the stop_failed row
+        except Exception as err:  # a death handler must always finish: any failure of its stop is the stop_failed row
             # A stop that cannot reach the daemon (most often it is the daemon that died) is not swallowed: it is the stop row of the
             # stop-row design (b9553354a, hwc/motor/daemonmachine.py `_close_stop`) with this cause, and `failed` says so, so nothing reads
             # "its drives were told stop" when they were not. What holds the drives then: the board's host-quiet hold.

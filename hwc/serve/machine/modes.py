@@ -11,6 +11,9 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 
+POSE_TTL_S = 0.05  # s a stream's target is good for: with no newer one by then the daemon brakes
+
+
 class Hold:
     """Hold one pose. `label`: the session mode this hold stands for: "idle", or the run it was left by (a finished move is still
     `move` to the page until a Stop)."""
@@ -103,3 +106,13 @@ class Stream:
     def take_refusal(self) -> str | None:
         """Why the stream last stopped short of a limit (once), else None."""
         return self.filter.take_refusal()
+
+
+@runtime_checkable
+class Paced(Protocol):
+    """A mode whose targets have to keep coming: `too_slow`, why no more are sent; `delivery`, told of each one."""
+
+    too_slow: str | None
+
+    def delivery(self, sent: bool, now: float) -> None: ...
+    def pose(self, t: float, host: Any) -> np.ndarray: ...
