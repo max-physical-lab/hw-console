@@ -72,7 +72,7 @@ const CONFIRM = 'Sure?';
 const NO_ANSWER = 'No answer';
 const DRIVE = Object.freeze({ on: 'on', off: 'off', tripped: 'safety stop', clearing: 'clearing' });
 // why Enable waits, when another line of the window says it already: the state's word, or Clear standing in Enable's place
-const SAID = Object.freeze(['no_report', 'state_not_allowed', 'link_down', 'host_dead', 'tripped']);
+const SAID = Object.freeze(['no_report', 'already_on', 'state_not_allowed', 'link_down', 'host_dead', 'tripped']);
 const PASSING = Object.freeze([BOOTING, ENABLING, CLEARING]); // the state's word is the whole story: it ends by itself
 
 const driveWord = (/** @type {string} */ drive, /** @type {number} */ i, /** @type {number[]} */ lost) => (lost.includes(i) ? 'position lost' : DRIVE[/** @type {keyof typeof DRIVE} */ (drive)] ?? 'not responding');

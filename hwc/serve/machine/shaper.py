@@ -16,8 +16,8 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 STEP_S = 0.005  # s the law is integrated at
-NEAR = 8.0  # 1/s: close in, the velocity wanted is this many times the room left (no chatter at the end)
-FOLLOW = 20.0  # 1/s: how hard the acceleration goes after the velocity wanted
+NEAR = 12.0  # 1/s: close in, the velocity wanted is this many times the room left (no chatter at the end)
+FOLLOW = 30.0  # 1/s: how hard the acceleration goes after the velocity wanted
 SHARE_A, SHARE_J = 0.9, 0.6  # of the limits the stopping curve plans on; the rest is the following's room
 DONE_X, DONE_V, DONE_A = 1e-4, 2e-3, 0.5  # at rest on the goal (pose units, /s, /s^2): a snap this small is under every limit
 
