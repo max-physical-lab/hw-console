@@ -32,7 +32,7 @@ from hwc.schemas import Problem
 REQUIRED = ("schema", "project", "slug", "hosts", "services")
 STR_KEYS = ("project", "title", "slug", "env_prefix", "repo", "checkout_rel", "state_dir", "deploy_dir", "output_dir", "launchd_prefix")
 MAP_KEYS = ("jobs", "allow", "assets", "deploy", "power", "compute", "backup", "cloud", "pipelines")
-HOST_KEYS: dict[str, type] = {"ip": str, "ssh": str, "role": str, "lane_slots_cap": int, "nice": int, "supervisor": str, "sudo": bool, "deploy_dir": str, "state_dir": str, "sync": str}
+HOST_KEYS: dict[str, type] = {"ip": str, "ssh": str, "role": str, "lane_slots_cap": int, "nice": int, "supervisor": str, "sudo": bool, "deploy_dir": str, "state_dir": str, "sync": str, "target": str}
 SUPERVISORS = ("launchd", "systemd")  # hwc/ops/sh/sv-<name>.sh
 SERVICE_KEYS: dict[str, type] = {
     "host": str, "port": int, "bind": str, "label": str, "page": str, "views": dict, "probe": str, "state_subdir": str, "not_ahead_of": str, "post_deploy": str,

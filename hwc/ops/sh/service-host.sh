@@ -94,6 +94,7 @@ run="$state/crashes/$svc.run"
 mkdir -p "$state/crashes"
 printf 'start=%s\nfrom=%s\n' "$(date +%s)" "$(plat_size "$logs/$svc.err.log")" > "$run"
 deploys=$(hwc_env DEPLOY_DIR "$(ops_path .deploy_dir)"); deploys=${deploys:-$HOME/deploy}
+[ ! -r release.sha256 ] || export UV_NO_SYNC=1  # a shipped release runs what its prepare synced
 venv_for_service "$deploys" || { echo "no uv.lock in $(pwd -P): no shared environment" >&2; exit 78; }
 uv run --frozen python -m "$module" "$@" &
 child=$!

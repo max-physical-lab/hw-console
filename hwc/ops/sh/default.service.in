@@ -1,0 +1,25 @@
+# The unit of a service whose release ships none of its own, on a systemd host (sv-systemd.sh fills it in): service-host.sh from the release.
+[Unit]
+Description=@LABEL@
+After=network-online.target tailscaled.service
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=@USER@
+WorkingDirectory=@DEPLOY@/@SVC@
+Environment=HOME=@HOME@ PATH=@HOME@/.local/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+ExecStart=/bin/sh -c 'HWC_OPS_FILE="$$PWD/deploy/ops.json" exec /bin/sh .hwc-ops/service-host.sh @SVC@'
+# a motor daemon runs its bus threads SCHED_FIFO with its memory locked
+LimitRTPRIO=90
+LimitMEMLOCK=infinity
+Restart=on-failure
+RestartSec=10
+# TERM to service-host.sh alone (it passes it on and waits), KILL to what is left
+KillMode=mixed
+TimeoutStopSec=60
+StandardOutput=append:@STATE@/logs/@SVC@.out.log
+StandardError=append:@STATE@/logs/@SVC@.err.log
+
+[Install]
+WantedBy=multi-user.target

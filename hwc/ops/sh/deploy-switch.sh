@@ -117,17 +117,17 @@ if [ "$rc" -ne 0 ]; then
   printf '%s\n' "$check"
   exit 5
 fi
-unit= prevunit=  # (launchd) the release's rendered unit, when it differs from what is installed and loaded
-if [ "$supervisor" = launchd ] && sv_render "$staging" "$label" "$svc" "$state/run/$svc.plist"; then
-  if [ "$(tget .deploy.check_unit)" = true ] && ! uout=$(python3 -I "$here/unit-check.py" "$state/run/$svc.plist" "$deploys/$link" "$staging" 2>&1); then
+unit= prevunit= rendered=$state/run/$svc.unit  # the release's rendered unit, when it differs from what is installed and loaded
+if sv_render "$staging" "$label" "$svc" "$rendered"; then
+  if [ "$supervisor" = launchd ] && [ "$(tget .deploy.check_unit)" = true ] && ! uout=$(python3 -I "$here/unit-check.py" "$rendered" "$deploys/$link" "$staging" 2>&1); then
     log refused check null
     say "the release cannot start as its unit runs it (nothing was changed):"
     printf '%s\n' "$uout" | tail -n 20
     exit 5
   fi
-  if ! cmp -s "$state/run/$svc.plist" "$(sv_plist "$label")" || ! sv_ready "$label"; then
-    unit=$state/run/$svc.plist
-    [ ! -r "$(sv_plist "$label")" ] || { prevunit=$state/run/$svc.plist.prev; cp "$(sv_plist "$label")" "$prevunit"; }
+  if ! cmp -s "$rendered" "$(sv_unit "$label")" || ! sv_ready "$label"; then
+    unit=$rendered
+    [ ! -r "$(sv_unit "$label")" ] || { prevunit=$rendered.prev; cp "$(sv_unit "$label")" "$prevunit"; }
   fi
 fi
 log checked check "$checked" assets "\"$assets\""
@@ -166,7 +166,7 @@ if [ -n "$shipped" ] && [ -z "$changes$unit" ] && [ "$prev_dir" = "$slug-$sha12"
   exit 0
 fi
 gate "$staging"
-if [ -z "$unit" ] && ! sv_ready "$label"; then  # a release that ships no unit file: it is installed by hand
+if [ -z "$unit$changes" ] && ! sv_ready "$label"; then  # a release that ships no unit file: it is installed by hand
   ln -sfn "$slug-$sha12" "$deploys/$link"
   say "$deploys/$link -> $slug-$sha12; $label is not installed: hwc ops install $svc"
   exit 0
@@ -261,7 +261,7 @@ if [ -n "$prev_dir" ]; then
   say "rolled back to $prev_dir, but $url does not answer $prev either: nothing is serving"
   exit 8
 fi
-if [ "$supervisor" = launchd ]; then
+if [ "$supervisor" = launchd ] || [ -n "$unit" ]; then
   sv_stop "$label" || say "rollback: $label was not loaded"
   say "no previous version: stopped $label (nothing to restore)"
 else  # no release before this one: the host's files are back, so what ran is started as it was

@@ -19,7 +19,8 @@
 #   5 deploy.check_cmd in the staged directory with the environment the service will run with (no port, no session)
 #   6 a rollback target before the switch: the directory the symlink points at now (`prev_dir`; deploy.legacy.<service> the first time), or
 #     none. A target that is gone is refused (exit 2): nothing is switched that cannot go back
-#   7 gate again, just before the switch; the symlink, then restart. launchd: the release's deploy/launchd/<label>.plist.in, rendered, is
+#   7 gate again, just before the switch; the symlink, then restart. The release's unit template (sv_render: launchd
+#     deploy/launchd/<label>.plist.in, systemd deploy/units/<label>.service.in, else hwc's default one), rendered, is
 #     installed when it differs (a rollback puts the previous one back), else kickstart -k; with deploy.check_unit its command was first run
 #     with --check from the staged release (5). A release with no template on a host where the label is not loaded: stop here, `hwc ops install`
 #   8 poll the service's probe (curl -f, so a 503 is no answer) until it answers with the new sha (POLL_S, 90 s); then the service named by
@@ -60,6 +61,7 @@ ship=  # this machine packs and sends: nothing runs or is locked here
 [ -n "$shipped" ] || ship=$(jq -r '.deploy.ship // empty' "$hwc_ops")
 reads=; [ "${1:-}" != status ] || reads=1  # status writes nothing and takes no lock
 [ -n "$ship$reads" ] || mkdir -p "$state/run" "$state/logs"
+[ -z "$shipped" ] || export UV_NO_SYNC=1  # the prepare synced what hosts.<h>.sync names: a later `uv run` adds no default group
 [ -z "$shipped" ] || trap '' HUP PIPE  # the connection that started it may go: the switch still finishes, or is undone
 prepare=0 lk=deploy
 if [ "${1:-}" = --prepare-only ]; then prepare=1 lk=prepare; shift; fi

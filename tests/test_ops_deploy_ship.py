@@ -25,7 +25,7 @@ case $verb in
   enable) mkdir -p "$BENCH/enabled"; for u; do : > "$BENCH/enabled/$u"; done ;;
   disable) for u; do rm -f "$BENCH/enabled/$u"; done ;;
   stop) for u; do rm -f "$BENCH/units/$u"; done ;;
-  start) for u; do d="$BENCH/deploy/current"; [ "$u" != twin.service ] || d="$BENCH/mac-deploy/twin"
+  start|restart) for u; do d="$BENCH/deploy/current"; [ "$u" != twin.service ] || d="$BENCH/mac-deploy/twin"
              if [ -e "$d/BROKEN" ]; then echo broken; else cat "$d/COMMIT"; fi > "$BENCH/units/$u"; done ;;
 esac
 """
@@ -117,6 +117,18 @@ def test_a_first_deploy_switches_installs_and_a_second_restarts_nothing(bench):
     assert bench.run("status").returncode == 1 and bench.run("status", sha).returncode == 0 and bench.run("status", other).returncode == 1
     again = bench.run("robot", sha)
     assert "nothing restarted" in again.stdout and "stop" not in (bench.tmp / "calls").read_text()
+
+
+def test_a_release_with_no_unit_of_its_own_gets_the_default_one_from_its_supervisor(bench):
+    table = json.loads((bench.repo / "deploy/ops.json").read_text())
+    del table["deploy"]["files_cmd"]
+    bench.write("deploy/ops.json", json.dumps(table))
+    (bench.host / "etc/systemd/system").mkdir(parents=True)
+    r = bench.ship(bench.commit())
+    assert r.returncode == 0, r.stdout + r.stderr
+    unit = bench.installed()[f"etc/systemd/system/{API}"]
+    assert "service-host.sh robot" in unit and "LimitRTPRIO=90" in unit and "User=" in unit and "@" not in unit.replace("@.", "")
+    assert f"enable {API}" in (bench.tmp / "calls").read_text() and f"restart {API}" in (bench.tmp / "calls").read_text()
 
 
 def test_a_release_that_does_not_come_up_is_rolled_back_with_its_host_files(bench):

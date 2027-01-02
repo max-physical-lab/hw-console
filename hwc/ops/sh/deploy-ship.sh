@@ -2,7 +2,7 @@
 # build nothing (a host with `sync` installs its own Python environment from the release's uv.lock). The same three commands, run from any machine that reaches them by ssh (prepare and status go to every host a
 # service runs on, a switch to its service's; a host may set its own `deploy_dir` and `state_dir`):
 #   --prepare-only <sha|main>  the commit (one a pushed branch holds) is packed: `git archive` of ship.paths, then ship.pack_cmd (run in that tree,
-#                              $SHIP_REPO the checkout) adds what git does not hold and verifies it; COMMIT, the shell tools (.hwc-ops) and
+#                              $SHIP_REPO the checkout, $SHIP_SHA the commit) adds what git does not hold and verifies it; COMMIT, the shell tools (.hwc-ops) and
 #                              release.sha256 go with it over ssh (only the files the host lacks: shipstore.py); the host checks it and names it <deploys>/<slug>-<sha12>
 #   <service> <sha|main>       the release's own deploy.sh switches on the host (a lost connection does not stop it); a live one is tagged here
 #   status                     the host's answer, against HEAD here: this checkout's tools and hooks are sent to a temporary directory and removed
@@ -58,7 +58,7 @@ if [ "$prepare" = 1 ]; then
     at_host "$h"
     tree=$work/$h
     mkdir -p "$tree" && tar -xf "$work/commit.tar" -C "$tree" || { say "git archive failed"; exit 1; }
-    if [ -n "$pack" ] && ! (cd "$tree" && SHIP_REPO=$repo SHIP_HOST=$h && export SHIP_REPO SHIP_HOST && eval "$pack"); then
+    if [ -n "$pack" ] && ! (cd "$tree" && SHIP_REPO=$repo SHIP_HOST=$h SHIP_SHA=$sha && export SHIP_REPO SHIP_HOST SHIP_SHA && eval "$pack"); then
       say "the pack step refused: $pack"
       exit 4
     fi
