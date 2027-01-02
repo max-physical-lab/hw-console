@@ -24,6 +24,7 @@ const WANTED: &[(&str, &str, &str)] = &[
     ("BUSES", "FW_NB", "usize"),
     ("PER_BUS", "FW_PER_BUS", "usize"),
     ("F5_RPM", "FW_F5_RPM", "f64"),
+    ("RPM_MAX", "FW_RPM_MAX", "f64"),
     ("FAN", "FW_FAN", "bool"),
     ("LIGHT", "FW_LIGHT", "bool"),
     ("ESP", "FW_ESP", "bool"),
