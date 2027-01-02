@@ -5,13 +5,16 @@
 //! crank angle between the leg's own two read stamps — a step the command explains is motion however the gap came
 //! (lost STATUS, the leg's own missing answers), and one it does not is a relabel, a drive that restarted or lost
 //! count in its silence included (#1985). When the command over the span is not known, the step is a relabel with the
-//! board On; on a board not On (braking, holding) nothing is sent and the drives move by themselves, so it is one only past
-//! what the leg can have gone from its last speed (`reach_rad`): standing, that is about nothing. With the drives off it
-//! is a relabel only past the crank's fastest times the gap. Across a gap, or the settle after a leg's first read, it is a
-//! relabel whatever the speed, except on that energised board not On, where the speed bound alone judges (a gap keeps the
-//! bound it had, widened by the acceleration over it). A stamp that went back is a relabel in every case. An endless axis is on the wire within one output
-//! turn, so where the drives were on at the frame before and the axis could have gone half a turn between two reads
-//! (`reach_rad`: from its speed, by the acceleration the board takes), the count is unknown whatever the step reads, and that is a relabel.
+//! board On; on a board not On it is one past what the leg can have gone from its last speed (`reach_rad`). Holding or
+//! braking (drives energised before and now, board not On) nothing accelerates it: it travels at most its last measured
+//! velocity times the gap, the way it was going, and at least what a brake at the acceleration limit covers (`coast_rad`), so
+//! an axis that stood explains nothing, however long the gap. A step outside that range by half a turn (or by what is left
+//! of a turn) is a relabel, and so is a range a whole turn wide: the count cannot be known, and that is never silent. With
+//! the drives off it is a relabel only past the crank's fastest times the gap. Across a gap, or the settle after a leg's
+//! first read, a sent or a released leg's step is a relabel whatever the speed. A stamp that went back is a relabel in every
+//! case. An endless axis is on the wire within one output turn, so where the drives were on at the frame before and the axis could have gone half a turn between
+//! two reads, the count is unknown whatever the step reads, and that is a relabel. An ORIGIN write moves the written axes by
+//! whole turns on purpose (`origin_written`): their next read inside the written turn is the new baseline.
 //! One read given up on is no such gap for an axis that stands or moves within its limits. The engine trips on a relabel with the drives
 //! energised (`engine/tick.rs`), and the host doubts the pose on that trip (`host/served/rtrun.py`).
 
@@ -19,6 +22,7 @@ use std::f64::consts::PI;
 
 use crate::AXES;
 use crate::fw_cfg::{ACCEL_LIM, ENDLESS, F5_RPM, RATIO};
+use crate::wire::NO_TURN;
 
 /// One motor turn of axis `i` in crank rad (`host/link/calmodel.py` TURN).
 pub const fn turn_rad(i: usize) -> f64 {
@@ -34,6 +38,28 @@ pub const fn v_max_rad_s(i: usize) -> f64 {
 fn reach_rad(i: usize, speed: f64, dt: f64) -> f64 {
     (speed * dt + 0.5 * ACCEL_LIM[i].to_radians() * dt * dt).min(v_max_rad_s(i) * dt)
 }
+/// The crank rad axis `i` can have travelled in `dt` s, lowest and highest, with no command over the whole span: never faster than
+/// its velocity at the start (`slow` to `fast` rad/s), and no shorter than a brake at the acceleration limit.
+fn coast_rad(i: usize, (slow, fast): (f64, f64), dt: f64) -> (f64, f64) {
+    let a = ACCEL_LIM[i].to_radians();
+    let braked = |u: f64| {
+        if u > a * dt {
+            u * dt - 0.5 * a * dt * dt
+        } else {
+            u * u / (2.0 * a)
+        }
+    };
+    let lo = if slow > 0.0 { braked(slow) } else { slow * dt };
+    let hi = if fast < 0.0 {
+        -braked(-fast)
+    } else {
+        fast * dt
+    };
+    let top = v_max_rad_s(i) * dt;
+    (lo.max(-top), hi.min(top))
+}
+/// Room past the written turn for a read of it: a stopped axis's noise and sag, rad.
+const WRITTEN_TOL: f64 = 0.02;
 /// G474 stamp seconds a leg stays unsettled after its first read, a gap or a stamp going back (`SETTLE`).
 pub const SETTLE_S: f64 = 1.0;
 
@@ -50,8 +76,8 @@ pub struct Relabel {
 struct Leg {
     /// The leg's last usable read: (angle rad, G474 stamp s, the same instant on the host clock, s).
     last: Option<(f64, f64, f64)>,
-    /// The fastest it can have gone at `last`, rad/s: from its last two reads; the drive's own top speed while there is one alone.
-    speed: f64,
+    /// Its velocity at `last`, lowest and highest rad/s, from its last two reads; `None` while there is one alone.
+    vel: Option<(f64, f64)>,
     /// A read came with the leg's angle unknown since `last`.
     gap: bool,
     /// The stamp the leg's unsettled stretch ends at.
@@ -151,8 +177,10 @@ impl From<bool> for Drives {
 #[derive(Debug, Clone)]
 pub struct TurnJudge {
     legs: [Leg; AXES],
-    prev_on: bool,
+    prev: Drives,
     sent: SentHist,
+    /// The turns an ORIGIN write set, until the axis is next read.
+    written: [Option<i16>; AXES],
 }
 
 impl Default for TurnJudge {
@@ -166,12 +194,22 @@ impl TurnJudge {
         Self {
             legs: [Leg {
                 last: None,
-                speed: f64::INFINITY,
+                vel: None,
                 gap: false,
                 until: f64::NEG_INFINITY,
             }; AXES],
-            prev_on: false,
+            prev: Drives::Off,
             sent: SentHist::new(),
+            written: [None; AXES],
+        }
+    }
+
+    /// The board took an ORIGIN write of `turns` (`NO_TURN`: axis not written); every frame fed after this was read after it.
+    pub fn origin_written(&mut self, turns: &[i16; AXES]) {
+        for (slot, &n) in self.written.iter_mut().zip(turns) {
+            if n != NO_TURN {
+                *slot = Some(n);
+            }
         }
     }
 
@@ -193,10 +231,12 @@ impl TurnJudge {
         th: &[f64; AXES],
     ) -> Option<Relabel> {
         let drives = drives.into();
-        let was_on = self.prev_on;
+        let prev = self.prev;
+        let was_on = prev != Drives::Off;
         let on = drives != Drives::Off;
         let driven = was_on || on;
-        self.prev_on = on;
+        let coasting = prev == Drives::Holding && drives == Drives::Holding;
+        self.prev = drives;
 
         let mut legs = 0u8;
         let mut was_rad = [0.0; AXES];
@@ -205,52 +245,97 @@ impl TurnJudge {
                 leg.gap = leg.last.is_some();
                 continue;
             }
-            let ti = t[i];
+            let (ti, turn) = (t[i], turn_rad(i));
+            if let Some(n) = self.written[i].take()
+                && let Some(last) = &mut leg.last
+            {
+                let mut off = q[i] - (f64::from(n) + 0.5) * turn;
+                if ENDLESS {
+                    off = (off + PI).rem_euclid(2.0 * PI) - PI; // (the wire holds it within one output turn)
+                }
+                if off.abs() <= turn / 2.0 + WRITTEN_TOL {
+                    last.0 = q[i];
+                }
+            }
             // A repeated stamp is no going back: the G474's 800 Hz STATUS repeats one (#943).
             let fresh = match leg.last {
                 None => true,
                 Some((_, t_prev, _)) => leg.gap || ti < t_prev,
             };
             if let Some((q_prev, t_prev, th_prev)) = leg.last {
-                let step = q[i] - q_prev;
-                let uncounted = ENDLESS && was_on && reach_rad(i, leg.speed, ti - t_prev) > PI;
+                let (step, dt) = (q[i] - q_prev, ti - t_prev);
                 // The command over the span is known only where sent entries cover both ends.
                 let cmd = self.sent.cmd_delta(i, th_prev, th[i]);
                 let unsent = driven && drives != Drives::Commanded && cmd.is_none();
+                // What a span with no command can have covered, once the velocity at its start is known.
+                let coast = leg
+                    .vel
+                    .filter(|_| coasting && cmd.is_none() && dt >= 0.0)
+                    .map(|vel| coast_rad(i, vel, dt));
+                let speed = leg
+                    .vel
+                    .map_or(f64::INFINITY, |(lo, hi)| hi.abs().max(lo.abs()));
+                let uncounted = ENDLESS
+                    && was_on
+                    && match coast {
+                        Some((lo, hi)) => hi.max(-lo) > PI,
+                        None => reach_rad(i, speed, dt) > PI,
+                    };
                 let relabel = uncounted
-                    || step.abs() >= turn_rad(i) / 2.0
-                        && if unsent {
-                            ti < t_prev || step.abs() > reach_rad(i, leg.speed, ti - t_prev)
-                        } else {
-                            fresh
-                                || ti < leg.until
-                                || if driven {
-                                    cmd.is_none_or(|c| (step - c).abs() >= turn_rad(i) / 2.0)
+                    || match coast {
+                        // (a whole turn lost or gained stands at least `turn - (hi - lo)` outside)
+                        Some((lo, hi)) => {
+                            (lo - step).max(step - hi).max(0.0)
+                                >= (turn / 2.0).min(turn - (hi - lo))
+                        }
+                        None => {
+                            step.abs() >= turn / 2.0
+                                && if unsent {
+                                    ti < t_prev || step.abs() > reach_rad(i, speed, dt)
                                 } else {
-                                    step.abs() > v_max_rad_s(i) * (ti - t_prev)
+                                    fresh
+                                        || ti < leg.until
+                                        || if driven {
+                                            cmd.is_none_or(|c| (step - c).abs() >= turn / 2.0)
+                                        } else {
+                                            step.abs() > v_max_rad_s(i) * dt
+                                        }
                                 }
-                        };
+                        }
+                    };
                 if relabel {
                     legs |= 1 << i;
                     was_rad[i] = q_prev;
                 }
             }
+            let relabelled = legs >> i & 1 != 0;
             match leg.last {
-                Some((q_prev, t_prev, _)) if !fresh && legs >> i & 1 == 0 => {
+                Some((q_prev, t_prev, _)) if !fresh && !relabelled => {
                     if ti > t_prev {
                         let (dt, step) =
                             (ti - t_prev, (q[i] - q_prev + PI).rem_euclid(2.0 * PI) - PI);
-                        leg.speed = step.abs() / dt + 0.5 * ACCEL_LIM[i].to_radians() * dt; // (the mean over dt; at its end at most this)
+                        let v = step / dt; // (a coasting axis is no faster at the end than its mean)
+                        let e = if coasting {
+                            0.0
+                        } else {
+                            0.5 * ACCEL_LIM[i].to_radians() * dt
+                        };
+                        leg.vel = Some((v - e, v + e));
                     }
                 }
-                // A gap on a holding board: the drives can only have slowed or sped up by the acceleration since.
+                // A holding board: the velocity stays a bound. One that was sent something in the span may have sped up.
                 Some((_, t_prev, _))
-                    if drives == Drives::Holding && ti >= t_prev && legs >> i & 1 == 0 =>
+                    if drives == Drives::Holding && ti >= t_prev && (coasting || !relabelled) =>
                 {
-                    leg.speed =
-                        (leg.speed + ACCEL_LIM[i].to_radians() * (ti - t_prev)).min(v_max_rad_s(i));
+                    if !coasting {
+                        let (more, top) =
+                            (ACCEL_LIM[i].to_radians() * (ti - t_prev), v_max_rad_s(i));
+                        leg.vel = leg
+                            .vel
+                            .map(|(lo, hi)| ((lo - more).max(-top), (hi + more).min(top)));
+                    }
                 }
-                _ => leg.speed = f64::INFINITY,
+                _ => leg.vel = None,
             }
             if fresh {
                 leg.until = ti + SETTLE_S;

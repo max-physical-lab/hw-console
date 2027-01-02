@@ -292,6 +292,115 @@ fn a_relabel_in_fault_keeps_the_first_cause_and_sends_no_stop() {
     }
 }
 
+/// A board that holds with no command never accelerates: an axis that stood explains nothing, however long STATUS was lost.
+#[test]
+fn a_turn_lost_while_standing_is_caught_across_any_gap() {
+    for state in [BoardState::Stopped, BoardState::Fault] {
+        for gap_s in [0.1, 0.3, 1.0] {
+            let (mut eng, mut t, mut seq) = standing_stopped();
+            let q0 = eng.q[0];
+            let held = (state, DriveState::On);
+            held_frame(&mut eng, (&mut t, &mut seq), held, DT, Some(q0));
+            let turned = Some(q0 + TURN_RAD);
+            let out = held_frame(&mut eng, (&mut t, &mut seq), held, gap_s, turned);
+            assert_eq!(
+                (out.tripped.is_some(), out.relabels[0]),
+                (true, 1),
+                "{state:?} {gap_s} s"
+            );
+            // And the same gap with nothing lost is no relabel.
+            let (mut eng, mut t, mut seq) = standing_stopped();
+            let out = held_frame(&mut eng, (&mut t, &mut seq), held, gap_s, Some(q0));
+            assert_eq!(out.relabels[0], 0, "{state:?} {gap_s} s, still");
+        }
+    }
+}
+
+/// Braking, the travel over a gap is at most the last speed times the gap and at least what a full-rate brake covers: a turn
+/// lost inside that is caught, and a gap so long that a whole turn fits between the two is told as a relabel.
+#[test]
+fn a_turn_lost_in_a_brake_is_never_silent() {
+    let speed = 420.0_f64.to_radians();
+    for (lost_s, moved_s, lost_turns) in
+        [(0.030, 0.030, -1.0), (0.060, 0.060, -1.0), (0.5, 0.05, 0.0)]
+    {
+        let (mut eng, mut t, mut seq) = standing_stopped();
+        let mut q = eng.q[0];
+        for _ in 0..40 {
+            q += speed * DT;
+            held_frame(&mut eng, (&mut t, &mut seq), HELD, DT, Some(q));
+        }
+        q += speed * moved_s + lost_turns * TURN_RAD;
+        let out = held_frame(&mut eng, (&mut t, &mut seq), HELD, lost_s, Some(q));
+        assert_eq!(out.relabels[0], 1, "{lost_s} s");
+    }
+}
+
+/// A calibration writes the origin to a stopped board: those axes' reads move by whole turns on purpose. No other axis is
+/// excused, and a read outside what was written is still a relabel.
+#[test]
+fn an_origin_write_is_a_new_baseline_for_the_written_axes_only() {
+    let mut turns = [crate::wire::NO_TURN; AXES];
+    turns[0] = 3;
+    for (moved, leg1_too, want) in [(true, false, 0), (true, true, 1 << 1), (false, false, 1)] {
+        let (mut eng, mut t, mut seq) = standing_stopped();
+        let q0 = eng.q;
+        eng.origin_written(turns);
+        let mut st = status(seq + 1, BoardState::Stopped, t + DT, q0);
+        st.drives = [HELD.1; AXES];
+        (t, seq) = (t + DT, seq + 1);
+        let frac = (q0[0] / TURN_RAD).rem_euclid(1.0);
+        // `moved`: where the write put it; else one turn past it.
+        st.q_rad[0] = (if moved { 3.0 } else { 4.0 } + frac) * TURN_RAD;
+        if leg1_too {
+            st.q_rad[1] += TURN_RAD;
+        }
+        let out = eng.step(TickInput {
+            t,
+            link_t: t,
+            link_up: true,
+            status: Some(st),
+            emergency_stop: false,
+        });
+        let got = (0..AXES).fold(0u8, |m, i| m | u8::from(out.relabels[i] != 0) << i);
+        assert_eq!(got, want, "moved {moved}, leg1 {leg1_too}, seq {seq}");
+    }
+}
+
+/// A relabel while the board is Enabling or Clearing is sent the Stop: only a board already stopped is spared it. One
+/// energised drive among released ones is a holding board.
+#[test]
+fn a_relabel_in_enabling_or_clearing_sends_the_stop_and_one_energised_drive_holds() {
+    for state in [BoardState::Enabling, BoardState::Clearing] {
+        for mixed in [false, true] {
+            let (mut eng, mut t, mut seq) = standing_stopped();
+            let mut q0 = eng.q;
+            let mut frame = |eng: &mut ControlEngine, dt: f64, q: [f64; AXES]| {
+                (t, seq) = (t + dt, seq + 1);
+                let mut st = status(seq, state, t, q);
+                st.drives = [DriveState::On; AXES];
+                if mixed {
+                    st.drives = [DriveState::Off; AXES];
+                    st.drives[5] = DriveState::On;
+                }
+                eng.step(TickInput {
+                    t,
+                    link_t: t,
+                    link_up: true,
+                    status: Some(st),
+                    emergency_stop: false,
+                })
+            };
+            frame(&mut eng, DT, q0);
+            frame(&mut eng, DT, q0);
+            q0[0] += TURN_RAD;
+            let out = frame(&mut eng, DT, q0);
+            assert!(out.tripped.is_some(), "{state:?} mixed {mixed}");
+            assert!(out.power_stop, "{state:?} mixed {mixed}");
+        }
+    }
+}
+
 /// Same reset on the non-finite-time early return.
 #[test]
 fn a_non_finite_tick_resets_the_raw_velocity_tracker() {

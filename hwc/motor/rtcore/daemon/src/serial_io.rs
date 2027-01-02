@@ -153,6 +153,8 @@ pub struct SerialToRt {
     pub status: Option<StatusSnapshot>,
     /// The board holds after a host silence (HEALTH quiet, SC3 #1199): its motion is over until a MOTION ends the hold (`resume_motion`).
     pub held: bool,
+    /// The board took an ORIGIN write of these turns; in order with the STATUS frames, as the board answered.
+    pub written: Option<[i16; AXES]>,
 }
 
 /// A STATUS as the engine and the telemetry take it: `turned` makes each read of an endless axis its total angle, here, where it is received.
@@ -251,6 +253,7 @@ pub fn run_serial_thread(
             link_up: false,
             status: None,
             held: false,
+            written: None,
         });
         let port = match PortFd::open(&cfg.device, tap.clone()) {
             Ok(p) => p,
@@ -302,6 +305,7 @@ pub fn run_serial_thread(
                     link_up: true,
                     status: Some(first_snap),
                     held: false,
+                    written: None,
                 });
                 let _ = ch.event_tx.push(IpcEvent::LinkState {
                     up: true,
@@ -371,6 +375,7 @@ pub fn run_serial_thread(
                     link_up: false,
                     status: None,
                     held: false,
+                    written: None,
                 });
                 // The loss is said before its stop's outcome, as the Python link logs them (host/link/linksup.py `lose`: `lost`, then `stop`;
                 // #1538): the stop is written first all the same, only the events are in the order of what happened to the link.

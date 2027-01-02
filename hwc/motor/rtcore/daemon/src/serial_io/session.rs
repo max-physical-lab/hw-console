@@ -96,6 +96,7 @@ pub(crate) fn handle_wire_msg(
                 link_up: true,
                 status: Some(to_snapshot(&s, &mut ch.turned)),
                 held: st.held.is_some(),
+                written: None,
             });
         }
         WireMsg::Health(h) => {
@@ -126,12 +127,19 @@ pub(crate) fn handle_wire_msg(
                         link_up: true,
                         status: None,
                         held: false,
+                        written: None,
                     });
                 }
             }
             if let Some(turns) = st.pending_origins.remove(&r.seq)
                 && r.ok
             {
+                let _ = ch.rt_tx.push(SerialToRt {
+                    link_up: true,
+                    status: None,
+                    held: st.held.is_some(),
+                    written: Some(turns),
+                });
                 for (dst, src) in cfg.turns.iter_mut().zip(turns) {
                     if src != NO_TURN {
                         *dst = src;
@@ -387,6 +395,46 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    #[test]
+    fn an_origin_write_the_board_took_is_told_to_the_rt_thread() {
+        let (mut ch, _ipc, _events) = crate::serial_io::offline_tests::channels();
+        let (to_rt, mut rt) = rtrb::RingBuffer::new(8);
+        ch.rt_tx = crate::event_tx::EventTx::new(to_rt, Default::default());
+        let mut cfg = serial([0; AXES]);
+        let turns = [3; AXES];
+        let mut st = ConnState {
+            pending: HashMap::new(),
+            pending_origins: HashMap::from([(7, turns), (8, turns)]),
+            last_rx: 0.0,
+            last_cfg_sent: f64::NEG_INFINITY,
+            board_cfg: None,
+            driving: false,
+            last_fault: None,
+            last_state: None,
+            power_seqs: HashSet::new(),
+            held: None,
+            pending_motion: None,
+            enable_seq: None,
+        };
+        for (seq, ok) in [(7, false), (8, true)] {
+            handle_wire_msg(
+                WireMsg::Reply(Reply {
+                    seq,
+                    ok,
+                    text: String::new(),
+                }),
+                &mut cfg,
+                &mut ch,
+                &mut st,
+                0.0,
+                0.0,
+                &mut StopOwed::default(),
+            );
+            let told = rt.pop().ok().and_then(|s| s.written);
+            assert_eq!(told, ok.then_some(turns), "ok {ok}");
+        }
     }
 
     fn drain(rx: &mut rtrb::Consumer<IpcEvent>) -> Vec<IpcEvent> {

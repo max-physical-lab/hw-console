@@ -517,6 +517,11 @@ impl ControlEngine {
         self.pending_relabel = self.pending_relabel.or(judged);
     }
 
+    /// The board took an ORIGIN write of `turns`: the written axes' next reads are a new baseline (`TurnJudge::origin_written`).
+    pub fn origin_written(&mut self, turns: [i16; AXES]) {
+        self.turns.origin_written(&turns);
+    }
+
     /// The turn judge on a STATUS frame it has not judged yet: `None` without a frame, or for the frame already judged.
     fn judge_turns(&mut self, status: Option<StatusSnapshot>) -> Option<Relabel> {
         let st = status?;
