@@ -239,3 +239,10 @@ def test_the_switch_installs_the_releases_unit_checks_it_and_a_rollback_puts_the
     prepare(tmp_path)
     refused = switch(tmp_path)
     assert refused.returncode == 5 and "cannot start" in refused.stdout and dest.read_text() == old, refused.stdout + refused.stderr
+
+
+def test_a_failing_build_step_refuses_the_prepare_after_it_ran_beside_the_assets(tmp_path):
+    repo(tmp_path, assets=ASSETS, deploy={"build_cmd": "echo no-daemon; false"})
+    r = prepare(tmp_path, "--build-assets")
+    assert r.returncode == 1 and "build_cmd failed" in r.stdout and "no-daemon" in r.stdout, r.stdout + r.stderr
+    assert [p["phase"] for p in log_phases(tmp_path)][-1] == "prepare_refused"

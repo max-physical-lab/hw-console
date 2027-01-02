@@ -2,6 +2,12 @@
 # ---- --prepare-only -----------------------------------------------------------------------------------------------------------------------
 # (its log lines are phases of their own, `preparing` `prepared` `prepare_refused`: a reader that counts a deploy from `staged` to `live` skips them)
 finish_prepare() {  # warm, prune, say; ends in an exit
+  if [ -n "$bpid" ] && ! wait "$bpid"; then
+    log prepare_refused gate '{"code": "build_failed", "msg": "deploy.build_cmd failed"}'
+    say "deploy.build_cmd failed: tail of $state/logs/build-$sha12.log:"
+    tail -n 20 "$state/logs/build-$sha12.log"
+    exit 1
+  fi
   # deploy.warm_cmd: the first run of a new release fills caches keyed by its directory (numba's, 25-60 s of a first check measured on felix):
   # run here, in the prepare, so the switch's check is the warm one. Its failure is said and logged, never a refusal (the switch's check judges)
   wcmd=$(tget .deploy.warm_cmd)
@@ -17,6 +23,7 @@ finish_prepare() {  # warm, prune, say; ends in an exit
   say "prepared $sha12 (assets: $assets); switch with: hwc ops deploy <service> $sha12"
   exit 0
 }
+bpid=
 fetch_resolve
 say "prepare $ref = $sha12"
 for l in "$deploys"/*; do  # a sha a service runs is prepared by being run: nothing under a running release is touched
@@ -59,6 +66,8 @@ if [ -n "$(dirty "$staging")" ]; then
   exit 7
 fi
 release_tools "$staging" || exit 1  # the tools of the environment just synced, not of whatever runs this prepare
+bcmd=$(tget .deploy.build_cmd)  # needs only the checkout and its environment: runs beside the assets
+[ -z "$bcmd" ] || { (cd "$staging" && eval "$bcmd") > "$state/logs/build-$sha12.log" 2>&1 < /dev/null & bpid=$!; }
 
 marker=$(tget .assets.marker)
 assets=none
