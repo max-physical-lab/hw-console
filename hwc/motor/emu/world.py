@@ -416,11 +416,15 @@ class World:
             )
 
     def step(self):
+        self._events()
+        self.p.step()
+
+    def _events(self) -> None:
+        """What is due by the plant's clock, before its next step: the buses' frames, the firmware, what it wrote."""
         t = self.now = self.p.t
         self.run_buses(t)
         self.fw.run(t)
         self.emit()
-        self.p.step()
 
     def run_buses(self, t: float) -> None:
         """The frames due on the wire by `t`, and the unacknowledged ones: the one bus step of both loops (`step`, CMachine's)."""
@@ -432,15 +436,19 @@ class World:
 
     def advance(self, t_end: float) -> None:
         """Steps until the plant's clock reaches t_end (`step`'s work only where something is due: a bus frame in flight, the
-        firmware's wake; the steps between are the plant's alone)."""
-        p, dt = self.p, self.p.dt
+        firmware's wake; the step after it and the idle ones that follow are one run of the plant's)."""
+        p = self.p
         while p.t < t_end:
-            due = min([b.next for b in self.buses] + [self.fw.next_wake, t_end])
-            s_stop = math.ceil(max(due, p.t) / dt - 1e-9) if math.isfinite(due) else p.s
-            if s_stop > p.s:
-                p.run_to(s_stop)
-            else:
-                self.step()
+            s_stop = self._due_step(t_end)
+            if s_stop <= p.s:
+                self._events()
+                s_stop = max(self._due_step(t_end), p.s + 1)
+            p.run_to(s_stop)
+
+    def _due_step(self, t_end: float) -> int:
+        """The first step at or after which something is due, or t_end."""
+        due = min([b.next for b in self.buses] + [self.fw.next_wake, t_end])
+        return math.ceil(max(due, self.p.t) / self.p.dt - 1e-9) if math.isfinite(due) else self.p.s
 
     def snap(self) -> dict:
         fw, g = self.fw, self.fw.get
