@@ -263,6 +263,8 @@ async def socket(request: web.Request) -> web.WebSocketResponse:
             if hub.live.command(cmd, me):  # taken: only then is the lease this page's (hwc.serve.control.lease)
                 hub.lease.take(me, cmd)
     finally:
+        if ws.close_code == WSCloseCode.ABNORMAL_CLOSURE:  # no goodbye: the network, or a page stuck past the heartbeat
+            print(f"page from {request.remote} dropped: {ws.exception() or 'no answer to a ping'}", flush=True)
         await hub.leave(ws)
     return ws
 

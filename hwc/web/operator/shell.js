@@ -44,9 +44,10 @@ export async function startOperator({ title = document.title, scenes = [], follo
     },
     onFrame: draw,
     onMessage: (m) => { if (m.type === 'refused') bar?.refused(m); else if (ctx) onMessage(m, ctx); },
-    onState: (s, ever) => {
-      if (status) status.textContent = s === 'up' ? 'connected' : 'connecting…';
-      bar?.link(s === 'up', ever);
+    onState: (s) => {
+      // one notice per state: "connecting…" until something was drawn, then the bar's "Connection lost" alone
+      if (status) status.textContent = s === 'up' || last ? 'connected' : 'connecting…';
+      bar?.link(s === 'up', !!last);
       if (ctx) onLink(s === 'up', ctx);
     },
   });

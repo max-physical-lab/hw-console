@@ -20,6 +20,10 @@ from hwc.serve.simjoint.host import SimJoints, holds, table
 from hwc.serve.simjoint.motion import Joint
 from hwc.serve.verbs import EMU, Verb
 
+# a page on a loaded computer can be stuck for many seconds and answers no ping meanwhile; dropping it costs it a redial, and a
+# simulated machine has nothing to make safe, so a page is given 30 s before it counts as gone
+HEARTBEAT = 60.0
+
 
 def make_sim_app(root: Path, *, build: Callable[..., SimJoints], joints: tuple[Joint, ...], scripts: dict[str, Any] | None = None,
                  verbs: tuple[Verb, ...] = (), ops: dict, port: int, bind: str, state_dir: Path, home: str = "control.html",
@@ -31,6 +35,7 @@ def make_sim_app(root: Path, *, build: Callable[..., SimJoints], joints: tuple[J
     state_dir.mkdir(parents=True, exist_ok=True)
     lease = Lease(rows.policy_for(EMU), table=rows, holds=holds(lambda: state_dir, f"{project.id.upper()}_HOLD"), hub="sim")
     config = session_config(lambda emit: build(emit, lease), lease=lease, on_page=on_page(lease))
+    config.heartbeat = HEARTBEAT
     app = make_app(config, allow=Allow.parse(endpoints.allow(ops), bind, siblings=hubs.siblings(ops, port)), prewarm=True)
     get = app.router.add_get
     get("/api/hubs", hubs.handler(lambda: ops))
