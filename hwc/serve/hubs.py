@@ -75,7 +75,7 @@ async def probe(session: aiohttp.ClientSession, origin: str) -> dict[str, Any]:
         "sha": d.get("sha"),
         "uptime_s": d.get("uptime_s"),
         **({"apart": True} if d.get("apart") else {}),
-        **({"speed": live["speed"]} if "speed" in live else {}),
+        **{k: live[k] for k in ("speed", "idle") if k in live},
         **({"driver": driver} if driver else {}),
         **({"host": d["host"]} if "host" in d else {}),
     }

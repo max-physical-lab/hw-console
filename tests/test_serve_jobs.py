@@ -66,10 +66,10 @@ def test_an_unused_emulated_machine_slows_and_a_claim_gives_the_rate_back():
     clock, live = Time(), SimpleNamespace(lease=SimpleNamespace(holder=None), started_by=None)
     g = RateGovernor(live, clock=lambda: clock, resting=lambda: True, idle_s=0.0)
     g.look(0.0)
-    assert clock.scale == g.k
+    assert clock.scale == g.k and live.idle_slowed
     live.lease.holder = 1
     g.look(1.0)
-    assert clock.scale == 1.0
+    assert clock.scale == 1.0 and not live.idle_slowed
 
 
 def test_a_paused_emulator_takes_a_stop_only_after_its_time_runs_again():

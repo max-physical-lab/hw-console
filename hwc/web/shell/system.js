@@ -17,6 +17,7 @@ export function facts(m) {
     hubs: hubs.map((h) => ({ id: h.name, text: name(h), state: h.up === false ? 'off' : BROKEN.includes(h.power ?? '') ? 'fault' : 'running',
       power: h.up === false || h.power == null ? null : LIT.includes(h.power) })), // null: the hub reports none
     speed: up.find((h) => h.speed != null)?.speed ?? null,
+    idle: up.some((h) => h.idle), // a simulation nobody uses rests, its time slowed on purpose
     driver: up.filter((h) => h.driver).map((h) => `${name(h)}: ${h.driver}`).join(', '),
     wrong: up.filter((h) => BROKEN.includes(h.power ?? '')).map((h) => `${name(h)}: motor power fault.`).join(' '),
     info: up.map((h) => `${name(h)} ${String(h.sha ?? '').slice(0, 7)}, up ${age(h.uptime_s)}`).join(' · '),
@@ -37,8 +38,8 @@ function tile(title, open) {
     root,
     /** @param {ReturnType<typeof facts>} f @param {string} picture */
     paint(f, picture) {
-      speed.root.hidden = f.speed === null;
-      speed.set(f.speed);
+      speed.root.hidden = f.speed === null && !f.idle;
+      speed.set(f.speed, { rest: f.idle ? 'idle' : '' });
       if (picture) {
         let img = pic.querySelector('img');
         if (!img) pic.append(img = el('img', { alt: '' }));

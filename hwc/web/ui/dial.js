@@ -36,10 +36,12 @@ export function dial({ label, unit = '', min = 0, max, warn = null, bad = null, 
   }
   const root = el('div', { class: center ? 'dial centered' : 'dial', role: 'meter', 'aria-label': label, 'aria-valuemin': String(min), 'aria-valuemax': String(max) },
     face, el('span', { class: 'dial-label', 'aria-hidden': 'true' }, label));
-  /** @type {(value: number | null | undefined, o?: { old?: boolean }) => void} */
-  const set = (value, { old = false } = {}) => {
-    const known = typeof value === 'number' && Number.isFinite(value);
-    const text = known ? value.toFixed(digits) : '—', f = known ? part(value) : 0;
+  /** `rest`: a word in place of the reading, grey: nothing is wrong and there is nothing to read.
+   * @type {(value: number | null | undefined, o?: { old?: boolean, rest?: string }) => void} */
+  const set = (value, { old = false, rest = '' } = {}) => {
+    const known = !rest && typeof value === 'number' && Number.isFinite(value);
+    const text = known ? value.toFixed(digits) : rest || '—', f = known ? part(value) : 0;
+    words.toggleAttribute('hidden', !!rest);
     put(number, center && known ? `${text} ${unit}` : text);
     fill.setAttribute('stroke-dasharray', f > 0.004 ? `${(f * 100).toFixed(1)} 200` : '0 200');
     fill.toggleAttribute('hidden', f <= 0.004); // a round end would still draw a dot
@@ -50,7 +52,7 @@ export function dial({ label, unit = '', min = 0, max, warn = null, bad = null, 
     putAttr(root, 'aria-valuemax', known ? String(max) : null);
     putAttr(root, 'aria-valuetext', known ? `${text} ${unit}`.trim() : null);
     putAttr(root, 'role', known ? 'meter' : 'img');
-    putAttr(root, 'aria-label', known ? label : `${label}: no reading`);
+    putAttr(root, 'aria-label', known ? label : `${label}: ${rest || 'no reading'}`);
   };
   set(null);
   return { root, set };

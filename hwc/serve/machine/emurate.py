@@ -59,6 +59,14 @@ class RateGovernor:
         self._halt = threading.Event()
         self._thread = threading.Thread(target=self._run, name="emu-rate", daemon=True)
 
+    @property
+    def slowed(self) -> bool:
+        return self._slowed
+
+    @slowed.setter
+    def slowed(self, on: bool) -> None:
+        self._slowed = self.live.idle_slowed = on  # (the lab's overview tells this rest from falling behind)
+
     def idle(self) -> bool:
         return self.live.lease.holder is None and self.live.started_by is None and self.resting()
 

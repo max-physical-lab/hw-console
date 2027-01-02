@@ -139,11 +139,14 @@ class Hub:
                 pass  # the page left: its handler cleans up
 
     def now(self) -> dict[str, Any]:
-        """What is going on, for the lab's overview: {speed} reached (a frame's `rt` or `rtf`) while a page watches it run, {driver}
-        while a page holds the lease."""
+        """What is going on, for the lab's overview: {idle} while an emulated machine's time is slowed because nobody uses it
+        (hwc.serve.machine.emurate), else {speed} reached (a frame's `rt` or `rtf`) while a page watches it run; {driver} while a
+        page holds the lease."""
         out: dict[str, Any] = {}
         f = self.frame
-        if f is not None and self.pages and not f.get("paused"):
+        if getattr(self.live, "idle_slowed", False):
+            out["idle"] = True
+        elif f is not None and self.pages and not f.get("paused"):
             if isinstance(speed := f.get("rt", f.get("rtf")), int | float):
                 out["speed"] = round(speed, 2)
         lease = self.lease
