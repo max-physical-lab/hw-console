@@ -4,7 +4,7 @@ import math
 
 from hwc.motor.emu.servo import Servo, load
 
-J0, FRICTION, TARGET = 1.28e-5, 0.02, 0.5  # kg m^2, N m at the shaft, rad
+J0, FRICTION, TARGET = 1.28e-5, 0.02, 0.005  # kg m^2, N m at the shaft, rad (inside the friction band of the P loop: 0.009)
 
 
 def rest(ti: float | None) -> float:
@@ -21,4 +21,4 @@ def rest(ti: float | None) -> float:
 
 
 def test_integral_takes_out_the_friction_error():
-    assert rest(None) > math.radians(0.05) and rest(0.9) < math.radians(0.01)
+    assert rest(None) > 0.9 * TARGET and rest(0.9) < 0.02 * TARGET
