@@ -10,10 +10,10 @@ sv_pid() { launchctl print "gui/$(id -u)/$1" 2>/dev/null | sed -n 's/^[[:space:]
 sv_port_pid() { lsof -tnP -iTCP:"$1" -sTCP:LISTEN 2>/dev/null | head -1; }
 # The unit file is the release's: the switch installs what its template renders to before it restarts the label (kickstart re-reads nothing).
 sv_plist() { echo "$HOME/Library/LaunchAgents/$1.plist"; }
-sv_render() {  # sv_render <release dir> <label> <svc> <out>: the release's template, else the default unit of a release that ships
-  _sv_t=$1/deploy/launchd/$2.plist.in                           # no launch hook either (service-host.sh then serves `hwc sim`); 1: neither
+sv_render() {  # sv_render <release dir> <label> <svc> <out>: the release's template, else the default unit of a shipped `hwc sim`
+  _sv_t=$1/deploy/launchd/$2.plist.in                           # machine (hwc.json `sim`, no launch hook: service-host.sh serves it); 1: neither
   if [ ! -r "$_sv_t" ]; then
-    [ ! -r "$1/deploy/hooks/launch.sh" ] && [ -r "$1/.hwc-ops/default.plist.in" ] || return 1
+    [ ! -r "$1/deploy/hooks/launch.sh" ] && [ -r "$1/.hwc-ops/default.plist.in" ] && jq -e .sim "$1/hwc.json" >/dev/null 2>&1 || return 1
     _sv_t=$1/.hwc-ops/default.plist.in
   fi
   sed -e "s|@HOME@|$HOME|g" -e "s|@SVC@|$3|g" -e "s|@LABEL@|$2|g" -e "s|@DEPLOY@|${deploys:-}|g" -e "s|@STATE@|${state:-}|g" "$_sv_t" > "$4"

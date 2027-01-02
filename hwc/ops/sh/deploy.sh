@@ -151,9 +151,11 @@ gate() {  # gate <dir>: the gate in that checkout for the services that have one
   say "refused by the gate: $out"
   exit 2
 }
-fetch_resolve() {  # fetch, then $sha, $sha12 and $staging for $ref (main: origin/main)
-  git -C "$repo" fetch -q origin || { say "git fetch failed"; exit 1; }
-  [ "$ref" = main ] && ref=origin/main
+fetch_resolve() {  # fetch, then $sha, $sha12 and $staging for $ref (main: origin/main; a repository with no remote: its own main)
+  if [ -n "$(git -C "$repo" remote)" ]; then
+    git -C "$repo" fetch -q origin || { say "git fetch failed"; exit 1; }
+    [ "$ref" != main ] || ref=origin/main
+  fi
   sha=$(git -C "$repo" rev-parse --verify -q "$ref^{commit}") || { say "no commit $ref"; exit 64; }
   sha12=$(printf '%s' "$sha" | cut -c1-12)
   staging="$deploys/$slug-$sha12"
