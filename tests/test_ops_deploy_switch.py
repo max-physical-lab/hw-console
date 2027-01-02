@@ -1,5 +1,5 @@
 """hwc/ops/sh/deploy.sh, the two halves: the switch only points a symlink at what `--prepare-only` made ready. It never syncs, builds, repairs,
-harvests or prunes (a test breaks the day it does), refuses at once with exit 3 and the prepare command when nothing is ready; the prepare does
+harvests (a test breaks the day it does), refuses at once with exit 3 and the prepare command when nothing is ready; the prepare does
 the slow work and prunes without touching the release it just made or one a service runs. Toy repo and fakes: tests/deploy_toy.py."""
 
 from __future__ import annotations
@@ -58,16 +58,6 @@ def test_a_prepared_commit_switches_and_the_switch_calls_nothing_slow(tmp_path):
     assert any(c.startswith("judge ") for c in mine) and any(c.startswith("launchctl kickstart") for c in mine)
     assert all("UV_NO_SYNC=1" in c for c in mine if c.startswith("uv ")), mine  # whatever uv a project's command runs may not sync
     assert (tmp_path / "deploy" / "sim").resolve() == (tmp_path / "deploy" / f"arm-{sha12_of(tmp_path / 'repo')}").resolve()
-
-
-def test_the_switch_prunes_nothing_and_adds_no_worktree(tmp_path):
-    repo(tmp_path, assets=ASSETS)
-    assert prepare(tmp_path, "--build-assets").returncode == 0
-    for n in "abcde":  # five old releases: a prune would remove some
-        subprocess.run(["git", "-C", str(tmp_path / "repo"), "worktree", "add", "-q", "--detach", str(tmp_path / "deploy" / f"arm-{n}")], check=True)
-    before = releases(tmp_path)
-    assert switch(tmp_path).returncode == 0
-    assert releases(tmp_path) == before
 
 
 def test_stale_assets_at_the_switch_are_exit_4_with_the_prepare_named_and_no_repair(tmp_path):
@@ -134,10 +124,39 @@ def test_the_prepare_prunes_but_not_what_it_just_made_nor_what_runs_nor_their_en
     r = prepare(tmp_path)  # prepared again: the worktree is reused, then the prune runs
     assert r.returncode == 0, r.stdout + r.stderr
     assert me.is_dir() and live.is_dir(), releases(tmp_path)
-    assert releases(tmp_path) == sorted(["arm-live", "arm-d", "arm-e", "arm-f", me.name]), releases(tmp_path)  # the newest three others
-    assert r.stdout.count("pruned arm-") == 3
+    assert releases(tmp_path) == sorted(["arm-live", "arm-e", "arm-f", me.name]), releases(tmp_path)  # the newest two others
+    assert r.stdout.count("pruned arm-") == 4
     venv = (tmp_path / "deploy").glob("venv-*")
     assert [v for v in venv if (v / "bin" / "python").exists()], "the environment the releases name was pruned"
+
+
+def test_a_healthy_switch_keeps_what_runs_one_to_go_back_to_what_is_used_and_what_was_prepared_since(tmp_path):
+    r0 = repo(tmp_path, assets=ASSETS)
+    deploy = tmp_path / "deploy"
+
+    def release(name: str) -> Path:
+        subprocess.run(["git", "-C", str(r0), "worktree", "add", "-q", "--detach", str(deploy / name)], check=True)
+        return deploy / name
+
+    assert prepare(tmp_path, "--build-assets").returncode == 0
+    old, busy, back = release("arm-old"), release("arm-busy"), release("arm-back")
+    (deploy / "sim").symlink_to("arm-back")
+    (deploy / "venv-stray-pyany").mkdir()
+    waiting = release("arm-waiting")
+    (waiting / ".hwc-ops").mkdir()
+    (waiting / ".hwc-ops" / "prepared").touch()
+    later = time.time() + 60
+    os.utime(waiting / ".hwc-ops" / "prepared", (later, later))
+    user = subprocess.Popen(["sleep", "60"], cwd=busy)
+    try:
+        r = switch(tmp_path)
+    finally:
+        user.kill()
+        user.wait()
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (deploy / ".previous-sim").resolve() == back.resolve()
+    assert not old.exists() and not (deploy / "venv-stray-pyany").exists(), r.stdout
+    assert releases(tmp_path) == sorted(["arm-back", "arm-busy", "arm-waiting", f"arm-{sha12_of(r0)}"]), r.stdout
 
 
 def test_a_running_switch_is_not_raced_by_the_prune(tmp_path):

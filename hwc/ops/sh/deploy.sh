@@ -9,7 +9,7 @@
 # Build, release and run are apart (the Capistrano / Kamal split): the switch only points a symlink at what --prepare-only made ready, so
 # it costs the same whatever the commit changed, and a refusal says so at once and names the prepare command to run.
 #
-# THE SWITCH (one at a time: lockf on <state>/run/deploy.lock). It never syncs, builds, repairs, harvests or prunes: UV_NO_SYNC=1 holds for
+# THE SWITCH (one at a time: lockf on <state>/run/deploy.lock). It never syncs, builds, repairs or harvests: UV_NO_SYNC=1 holds for
 # every uv call it makes, the freshness judge runs without its repair, and a worktree or environment that is missing is exit 3.
 #   1 fetch, resolve the sha                          (the service's host only: the services run there, not on this machine)
 #   2 `not_ahead_of`: refused when the sha is neither the named service's commit (what it serves) nor an ancestor of it (real lags sim)
@@ -29,7 +29,8 @@
 #     (a failed tag is logged as tag "none" and the deploy stays live); otherwise roll back to prev_dir and kickstart, polled for the previous
 #     sha the same way (logged as live true|false); with no prev_dir stop the label (bootout: a failed first version is not left serving).
 #     Once live, `deploy.live_cmd` (the project's own step) runs in the staged checkout: its output is printed; a failure is said and
-#     logged (live_cmd rc), never a rollback. Then the post_deploy restart.
+#     logged (live_cmd rc), never a rollback. Then the post_deploy restart, and the prune (prune-deploys.sh): what runs,
+#     one release to go back to per service and the ones prepared since stay; the rest and their environments go
 #
 # --PREPARE-ONLY (deploy-prepare.sh, sourced; helpers below) (one at a time: lockf on <state>/run/prepare.lock; the switch is never blocked by it; no service is named, nothing is restarted)
 #   1 fetch, resolve the sha                          2 the worktree (reused if there), uv sync --frozen into the shared environment of its uv.lock,

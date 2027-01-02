@@ -182,6 +182,7 @@ tag_live() {  # the name a rollback takes (a shipped release is tagged by the ma
 }
 if [ -n "$ok" ] && answers "$sha12"; then
   tag_live
+  [ -z "$prev_dir" ] || [ "$prev_dir" = "$slug-$sha12" ] || ln -sfn "$prev_dir" "$deploys/.previous-$link"  # the one to go back to
   lab_register "$tbl" || say "the lab file was not written: the app shell does not list this deploy"
   if [ -n "$fcmd" ]; then
     files_list "$ftree" > "$state/$svc.files"
@@ -200,6 +201,8 @@ if [ -n "$ok" ] && answers "$sha12"; then
   fi
   after=$(ops_svc "$svc" post_deploy)
   [ -z "$after" ] || restart_after "$after" "$sha12"
+  HWC_DEPLOY_SINCE="$staging/.hwc-ops/prepared" HWC_DEPLOY_KEEP=0 HWC_DEPLOY_LEGACY=$(tget '(.deploy.legacy // {}) | [.[]] | join("|")') \
+    sh "$here/prune-deploys.sh" "$deploys" | while IFS= read -r line; do say "$line"; done  # (after the restarts: nothing old is in use)
   exit 0
 fi
 [ -z "$pcmd" ] || (cd "$staging" && eval "$pcmd \"\$sha12\"") >/dev/null  # what is wrong, said on stderr

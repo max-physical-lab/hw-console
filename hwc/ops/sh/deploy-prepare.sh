@@ -68,6 +68,7 @@ if [ -n "$shipped" ]; then  # the files arrived: checked whole, then they take t
     ln -sfn "$venv" "$staging/.venv"
   fi
   log synced
+  : > "$staging/.hwc-ops/prepared"  # a prune leaves it for its switch
   mkdir -p "$state/logs"
   start_build
   finish_prepare
@@ -87,6 +88,7 @@ if [ -n "$(dirty "$staging")" ]; then
   exit 7
 fi
 release_tools "$staging" || exit 1  # the tools of the environment just synced, not of whatever runs this prepare
+touch "$staging" "$staging/.hwc-ops/prepared"  # the newest release: a prune leaves it for its switch
 start_build  # beside the assets
 
 marker=$(tget .assets.marker)

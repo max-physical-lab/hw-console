@@ -109,6 +109,17 @@ plat_tree() {  # breadth first from <pid>: a parent before its children (a stop 
       seen[root] = 1  # a pid-reuse cycle in a non-atomic /proc scan must not loop
       while (h < t) { n = split(kid[q[h++]], c, " "); for (i = 1; i <= n; i++) if (!(c[i] in seen)) { seen[c[i]] = 1; q[t++] = c[i]; print c[i], rss[c[i]] } } }'
 }
+plat_used() {  # plat_used <dir>: the names directly under <dir> that a running process works in, has mapped, or was started with
+  _pu=$(cd "$1" 2>/dev/null && pwd -P) || return 0
+  { if [ "$_plat" = darwin ]; then lsof -nP -d cwd,txt -Fn 2>/dev/null | sed -n 's/^n//p'
+    else
+      readlink /proc/[0-9]*/cwd /proc/[0-9]*/exe 2>/dev/null
+      cat /proc/[0-9]*/maps 2>/dev/null | awk '$6 ~ /^\// { print $6 }'
+    fi
+    ps -axo args= | tr ' =:' '\n\n\n'
+  } | A="$_pu/" B="$1/" awk '{ for (i = 0; i < 2; i++) { p = i ? ENVIRON["B"] : ENVIRON["A"]
+      if (index($0, p) == 1) { r = substr($0, length(p) + 1); sub(/\/.*/, "", r); print r } } }' | sort -u
+}
 plat_machine() {
   _pm=$(hwc_env PLAT_MACHINE); if [ -n "$_pm" ]; then echo "$_pm"; return; fi
   [ -n "$hwc_ops" ] || { echo unknown; return; }  # no table: no names to match (a table that is named but unreadable was refused at the source)
