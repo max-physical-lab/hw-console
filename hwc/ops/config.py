@@ -36,7 +36,7 @@ HOST_KEYS: dict[str, type] = {"ip": str, "ssh": str, "role": str, "lane_slots_ca
 SUPERVISORS = ("launchd", "systemd")  # hwc/ops/sh/sv-<name>.sh
 SERVICE_KEYS: dict[str, type] = {
     "host": str, "port": int, "bind": str, "label": str, "page": str, "views": dict, "probe": str, "state_subdir": str, "not_ahead_of": str, "post_deploy": str,
-    "units": list, "optional_units": list, "link": str,  # units switched together, those restarted only if they ran, the release symlink's name
+    "units": list, "optional_units": list, "link": str, "run": str,  # units switched together, those restarted only if they ran, the release symlink's name
 }  # fmt: skip
 SECTIONS: dict[str, dict[str, type]] = {  # the insides of the sections the shell tools (hwc/ops/sh/) read; the others are their layers' own
     "assets": {"dirs": list, "marker": str, "fresh_cmd": str, "repair_cmd": str, "build_cmd": str, "clone_from": list},

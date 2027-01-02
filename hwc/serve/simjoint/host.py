@@ -8,6 +8,7 @@ from __future__ import annotations
 import math
 import threading
 import time
+from collections import deque
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -148,6 +149,17 @@ def reset(live: "SimJoints", page: Any, msg: dict) -> None:
         live.hold_here()
 
 
+def scene(live: "SimJoints", page: Any, msg: dict) -> None:
+    name = msg.get("scene")
+    if name not in live.scenes:
+        raise ValueError(f"scene: one of {', '.join(live.scenes)}, not {name!r}")
+    with live.lock:
+        live.set_scene(name)
+        live.scene = name
+        reset(live, page, msg)
+    live._out(live.greeting())  # pages draw the new scene's static parts (robot.js setScene)
+
+
 def pause(live: "SimJoints", page: Any, msg: dict) -> None:
     live.paused = bool(msg.get("on"))
 
@@ -169,8 +181,10 @@ def record(live: "SimJoints", page: Any, msg: dict) -> None:
 class SimJoints(Live):
     name = "simjoint"
     handlers = {"power": power, "move": move, "park": park, "script": script, "stream": stream, "reset": reset,
-                "pause": pause, "timescale": timescale, "record": record}
+                "pause": pause, "timescale": timescale, "record": record, "scene": scene}
     restops_after_enable = False
+    scenes: Sequence[str] = ()  # the MJCF scenes the machine can stand in: its `scene` verb (a row of the machine's) calls set_scene
+    modes: Mapping[str, str] = {"idle": "Idle"}  # name -> label; two or more make the bar's mode buttons (the `mode` verb is the machine's)
 
     def __init__(self, emit: Callable[[dict], None], lease: Lease, *, robot: Mapping[str, Any], joints: Sequence[Joint],
                  plant: Plant, rate: Mapping[str, float], scripts: Mapping[str, Any] | None = None,
@@ -191,6 +205,7 @@ class SimJoints(Live):
         self.path_end, self._cues, self._cue_t0 = 0.0, [], 0.0
         self.t = 0.0  # s of the plant's own time
         self.pinned: str | None = None
+        self._ticks: deque[tuple[float, float]] = deque(maxlen=100)  # (wall, plant s) of the last ticks: the real-time factor
         assert lease.table is not None
         super().__init__(emit, lease, lease.table.policy_for(EMU), kind=EMU, gate=Gate(watched=False),
                          waiting=Waiting(5.0, lease.table.only_ends), frame_hz=self.rate["frame_hz"])
@@ -221,6 +236,7 @@ class SimJoints(Live):
             if self.paused:
                 return
             self.t += dt
+            self._ticks.append((time.monotonic(), self.t))
             while self._cues and self.t - self._cue_t0 >= self._cues[0][0]:
                 self.cue(self._cues.pop(0)[1])
             self.commanded = self.setpoint(dt)
@@ -236,8 +252,27 @@ class SimJoints(Live):
                     self.power = "off"
                     self.hold_here()
 
+    def set_scene(self, name: str) -> None:
+        """Put the plant in another scene of `scenes` (it is reset afterwards)."""
+        raise NotImplementedError
+
     def cue(self, values: Mapping[str, float]) -> None:
         """A script's non-joint values at their segment's start."""
+
+    def mode_name(self) -> str:
+        """Which of `modes` the machine is in."""
+        return "idle"
+
+    def phase(self) -> str:
+        """A word for what it is doing now."""
+        return self.script_name or self.activity
+
+    def rtf(self) -> float | None:
+        """Plant seconds per wall second over the last ticks, as a share of the rate asked; None: paused or just started."""
+        if len(self._ticks) < 2 or self.paused:
+            return None
+        (w0, t0), (w1, t1) = self._ticks[0], self._ticks[-1]
+        return round((t1 - t0) / (w1 - w0) / self.k, 3) if w1 > w0 else None
 
     def extras(self) -> dict[str, Any]:
         """A machine's own frame fields."""
@@ -260,11 +295,11 @@ class SimJoints(Live):
 
     def greeting(self) -> dict:
         return wire.hello(
-            self.robot, rate=self.rate, mode="idle", modes=["idle"], power=self.power, kind="sim",
+            self.robot, rate=self.rate, mode=self.mode_name(), modes=[{"name": n, "label": v} for n, v in self.modes.items()], power=self.power, kind="sim",
             machine=f"sim:{self.robot['id']}", verbs=self.table.hello_verbs(EMU), leaseRenewS=LEASE_RENEW_S,
             powerWords=POWER_WORDS, scripts=list(self.scripts),
             driven=[{"name": j.name, "label": j.label or j.name, "min": j.lo, "max": j.hi, "park": j.park}
-                    for j in self.joints], **self.hello_extra)
+                    for j in self.joints], **({"scene": self.scene, "scenes": list(self.scenes)} if self.scenes else {}), **self.hello_extra)
 
     def frame(self) -> dict:
         with self.lock:
@@ -272,9 +307,10 @@ class SimJoints(Live):
             stream_state = mode.state(self.t) if isinstance(mode, Stream) else None
             target, power = self.commanded.tolist(), self.power
             activity, name, extras = self.activity, self.script_name, self.extras()
+            mode_name, phase, rtf = self.mode_name(), self.phase(), self.rtf()
         fields = {k: v for k, v in state.items() if k not in ("q", "at", "base")}
         frame = {
-            "type": "frame", "t": round(self.t, 4), "w": round(time.monotonic(), 3), "q": state["q"], "mode": "idle",
+            "type": "frame", "t": round(self.t, 4), "w": round(time.monotonic(), 3), "q": state["q"], "mode": mode_name, "phase": phase, **({} if rtf is None else {"rtf": rtf}),
             "paused": self.paused, "k": self.k, "power": "on" if power == "on" else "off", "machine": {"link": "connected"},
             "host": {"qTarget": [round(v, 5) for v in target], "activity": activity, "script": name,
                      "power": {"state": power, "drives": ["off" if power == "off" else "on"] * len(self.joints), "fault": None}},

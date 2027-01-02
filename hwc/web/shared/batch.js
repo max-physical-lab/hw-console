@@ -162,5 +162,15 @@ export function batchModel(THREE, byId, sets) {
 
   const stats = () => ({ batches: batches.length, drawn: batches.filter((b) => b.on).length,
     parts: batches.reduce((s, b) => s + b.members.length, 0) });
-  return { sync, refill, batches, stats, holder };
+  // the parts draw themselves again and the merged copies are dropped
+  function dispose() {
+    for (const b of batches) {
+      if (b.on) for (const m of b.members) m.layers.mask = /** @type {number} */ (b.layers.get(m));
+      b.mesh.geometry.dispose();
+      /** @type {import('three').Material} */ (b.mesh.material).dispose();
+    }
+    holder.removeFromParent();
+  }
+
+  return { sync, refill, dispose, batches, stats, holder };
 }

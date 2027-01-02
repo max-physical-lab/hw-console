@@ -15,6 +15,7 @@
 #      (the liveness probe below: status 70, a crash; before the TERM, where `sample` exists, one picture of its stacks goes to
 #      <state>/logs/<service>-silent-<utc>.txt, the newest 5 kept, and <svc>.run names it). What runs is the project's
 #      deploy/hooks/launch.sh, sourced with $svc, $ip, $port and $state set: it sets `module` (run as `uv run --frozen python -m $module`) and the arguments with `set --`.
+#      A release with no hook runs the table's `services.<svc>.run` module (else `hwc.cli sim`) as `--port P --bind IP --state-dir DIR`.
 #      Exit status: 128+N with N a stop signal (1, 2, 15) = a stop, logged by crashreport.sh, never filed; any other non-zero status without a
 #      stop from launchd is a crash (a crash signal such as 134 or 139 included): crashreport.sh counts it and reports it to GitHub (crash /
 #      severity:high); 137 (KILLed after the stop grace) and 70 (stopped by the liveness probe) are crashes too. The status itself is passed
@@ -74,7 +75,11 @@ done
 
 module=
 if [ -r "$hook" ]; then . "$hook"  # it sets `module` and the arguments (set --) from $svc $ip $port $state
-else module=hwc.cli; eval "set -- sim --port \"\$port\" --bind \"\$ip\" --state-dir \"\$${_hwc_pfx}_STATE_DIR\""; fi
+else
+  eval "set -- --port \"\$port\" --bind \"\$ip\" --state-dir \"\$${_hwc_pfx}_STATE_DIR\""
+  module=$(ops_svc "$svc" run)
+  [ -n "$module" ] || { module=hwc.cli; set -- sim "$@"; }
+fi
 [ -n "$module" ] || { echo "service-host: $hook did not set \`module\`" >&2; exit 78; }
 probe=$(ops_probe "$svc")
 child= py= stopping= wedged= answered= fails=0

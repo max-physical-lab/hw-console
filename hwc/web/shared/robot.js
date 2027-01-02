@@ -9,11 +9,20 @@ import { batchModel } from './batch.js';
 export function attachRobot(viewer, byId, robot, { scene = 'default', followCentre = null } = {}) {
   for (const m of byId.values()) m.matrixAutoUpdate = false; // parents are identity
   // the model holds every scene's props: the ones this scene does not place are not drawn
-  const placed = new Set(placeParts(robot, null, undefined, scene).place.keys());
-  for (const [id, m] of byId) if (!placed.has(id)) m.visible = false;
+  const offScene = new Map(); // mesh -> was it drawn before the scene took it away
+  const showScene = () => {
+    const placed = new Set(placeParts(robot, null, undefined, scene).place.keys());
+    for (const [id, m] of byId) {
+      if (!placed.has(id)) {
+        if (!offScene.has(m)) offScene.set(m, m.visible);
+        m.visible = false;
+      } else if (offScene.has(m)) { m.visible = offScene.get(m); offScene.delete(m); }
+    }
+  };
+  showScene();
   // a rigid set's alike parts drawn as one mesh, checked before every draw (batch.js)
-  const batches = batchModel(viewer.THREE, byId, rigidSets(robot, scene));
-  viewer.addPass(batches.sync, true);
+  let batches = batchModel(viewer.THREE, byId, rigidSets(robot, scene));
+  viewer.addPass(() => batches.sync(), true);
   viewer.warm(); // the model is complete: its shaders compile while the page loads on
 
   const put = (m, { R, t }) => {
@@ -43,5 +52,15 @@ export function attachRobot(viewer, byId, robot, { scene = 'default', followCent
     last = { q: q ? [...q] : null, base };
   }
 
-  return { place, fk, show: applyState, last: () => last, batches, robot, scene };
+  // another MJCF scene's static parts in place of this one's: the model holds them all, so nothing is fetched
+  function setScene(name = 'default') {
+    if (name === scene) return;
+    batches.dispose();
+    scene = name;
+    showScene();
+    batches = batchModel(viewer.THREE, byId, rigidSets(robot, scene));
+    if (last) place(last.q, last.base); else { viewer.moved(); viewer.render(); }
+  }
+
+  return { place, fk, show: applyState, last: () => last, get batches() { return batches; }, setScene, robot, get scene() { return scene; } };
 }
