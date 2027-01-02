@@ -12,11 +12,12 @@ finish_prepare() {  # warm, prune, say; ends in an exit
     tail -n 20 "$state/logs/build-$sha12.log"
     exit 1
   fi
+  [ -z "$bpid" ] || log built
   # deploy.warm_cmd: the first run of a new release fills caches keyed by its directory (numba's, 25-60 s of a first check measured on felix):
   # run here, in the prepare, so the switch's check is the warm one. Its failure is said and logged, never a refusal (the switch's check judges)
   wcmd=$(tget .deploy.warm_cmd)
   if [ -n "$wcmd" ]; then
-    if wout=$(cd "$staging" && eval "$wcmd" 2>&1); then say "warmed: $wcmd"; else wrc=$?; say "warm_cmd exited $wrc (the switch's check will say more): $(printf '%s' "$wout" | tail -n 3 | cut -c1-200)"; log warm_failed rc "$wrc"; fi
+    if wout=$(cd "$staging" && eval "$wcmd" 2>&1); then say "warmed: $wcmd"; log warmed; else wrc=$?; say "warm_cmd exited $wrc (the switch's check will say more): $(printf '%s' "$wout" | tail -n 3 | cut -c1-200)"; log warm_failed rc "$wrc"; fi
   fi
   log prepared assets "\"$assets\""
 
@@ -54,6 +55,7 @@ if [ -n "$shipped" ]; then  # the files arrived: checked whole, then they take t
       { say "uv sync failed in $venv"; rm -rf -- "${staging:?}"; exit 1; }
     ln -sfn "$venv" "$staging/.venv"
   fi
+  log synced
   mkdir -p "$state/logs"
   start_build
   finish_prepare
@@ -66,6 +68,7 @@ venv=$(venv_dir "$staging" "$deploys") || { say "no uv.lock in $staging"; exit 1
 export UV_PROJECT_ENVIRONMENT=$venv  # every uv call of this prepare (the sync, the judge, the build) uses the shared environment
 log preparing
 (cd "$staging" && uv sync --frozen -q) || { say "uv sync failed in $venv"; exit 1; }
+log synced
 if [ -n "$(dirty "$staging")" ]; then
   say "$staging is not clean (git status): it would serve a -dirty commit"
   git -C "$staging" status --short -- . ':(exclude).hwc-ops' | head -n 20

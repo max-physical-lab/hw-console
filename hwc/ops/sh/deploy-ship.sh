@@ -62,6 +62,7 @@ if [ "$prepare" = 1 ]; then
       say "the pack step refused: $pack"
       exit 4
     fi
+    say "packed for $hname: $(( $(date +%s) - t0 )) s"
     echo "$sha" > "$tree/COMMIT"
     cp -R "$here" "$tree/.hwc-ops" || exit 1
     incoming=$hdeploys/.incoming-$sha12-$$ store=$hdeploys/.store
