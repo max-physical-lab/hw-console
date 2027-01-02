@@ -57,6 +57,9 @@ impl ControlEngine {
             self.stream.expired = true;
             return self.brake_pose_stream();
         }
+        if self.turns_left.spent() {
+            return self.brake_pose_stream();
+        }
         let dt = self.filter_dt();
         let x = self.machine.stream_step(
             &self.ik,

@@ -22,9 +22,7 @@
 
 #include "fw_log.h"
 
-#define FOLD_AT (FW_F5_TURNS / 2.0 * FW_TWO_PI) /* motor rad of target from the drive's zero */
-#define FOLD_DWELL 0.5                          /* s the target has stood still */
-#define FOLD_STILL 0.01                         /* motor rad a target may wander and still stand */
+#define FOLD_AT (FW_FOLD_AT_TURNS * FW_TWO_PI) /* motor rad of target from the drive's zero */
 enum { FD_NONE, FD_RAW, FD_POS, FD_RAW_AFTER, FD_POS_AFTER };
 
 static double counts_rad(int64_t counts) { return (double)counts / (FW_ABS_AXIS / FW_TWO_PI); }
@@ -40,12 +38,12 @@ static void leg_tick(fw_t *f, int i) {
     if (!(f->qok_mask >> i & 1)) fw_fold_end(l); /* no angle to keep: its next boot zeroes the drive anyway */
     if (fw_fold_holds(l)) return;                /* the 0x92 is out: only the second pair ends it */
     bool stands = f->state == FW_ON && (f->qok_mask >> i & 1) && l->drive == DV_ON && !l->adopted && !l->diag &&
-                  fabs(l->target) > FOLD_AT && fabs(l->target - l->fold_target) <= FOLD_STILL && !fw_moving_legs(f, 1u << i);
+                  fabs(l->target) > FOLD_AT && fabs(l->target - l->fold_target) <= FW_FOLD_STILL && !fw_moving_legs(f, 1u << i);
     if (!stands) {
         fw_fold_end(l);
         l->fold_target = l->target;
         l->fold_since = f->now;
-    } else if (l->fold == FD_NONE && f->now - l->fold_since >= FOLD_DWELL) {
+    } else if (l->fold == FD_NONE && f->now - l->fold_since >= FW_FOLD_DWELL) {
         l->fold = FD_RAW;
     }
 }

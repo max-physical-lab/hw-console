@@ -26,6 +26,7 @@ use super::trim::TrimState;
 
 mod brake;
 mod stream;
+mod turns;
 
 /// A commanded crank slower than this (deg/s) is at rest: a Hold needs no brake (`hwc/serve/machine/brake.py` STILL).
 const STILL_DEG_S: f64 = 0.05;
@@ -76,6 +77,9 @@ pub struct ControlEngine {
     switch: SourceSwitch,
     pose_filter: PoseFilter,
     stream: stream::Stream,
+    /// An endless axis' range since its last rest, and the rate an uploaded path's time base runs at while it rests (`turns.rs`).
+    turns_left: turns::Turns,
+    traj_rate: f64,
     /// The turn judge (`safety::turnjump`) and the sequence number of the last STATUS frame it judged.
     turns: TurnJudge,
     judged_seq: Option<u16>,
@@ -146,6 +150,8 @@ impl ControlEngine {
                 PoseFilter::with_spacing_window(least, greatest)
             },
             stream: stream::Stream::default(),
+            turns_left: turns::Turns::default(),
+            traj_rate: 1.0,
             turns: TurnJudge::new(),
             judged_seq: None,
             pending_relabel: None,
@@ -181,6 +187,7 @@ impl ControlEngine {
         self.last_sent = None;
         self.accel.reset();
         self.switch.reset();
+        self.turns_left.forget();
     }
 
     pub fn apply_cmd(&mut self, cmd: EngineCmd) -> bool {
@@ -211,6 +218,7 @@ impl ControlEngine {
                 {
                     return false;
                 }
+                self.traj_rate = 1.0;
                 self.trim.frozen = false;
                 self.stream.expired = false;
                 self.machine.end_region();
@@ -478,6 +486,12 @@ impl ControlEngine {
             self.accel.reset();
         }
 
+        if crate::fw_cfg::ENDLESS {
+            let read = self.enc.last_measured();
+            self.turns_left
+                .observe(t, send_q.as_ref(), &read, &self.raw_vel);
+        }
+
         self.was_on = is_on && !self.halting;
         self.state = MachineState::from_board(input.link_up, board, qok, self.halting);
         self.output(send_q, power_stop, input.status)
@@ -633,6 +647,7 @@ impl ControlEngine {
             }
             ControlMode::Trajectory { start_t, .. } => {
                 self.pose_filter.note_spacing(self.filter_dt());
+                let start_t = self.slow_path(t, start_t);
                 let (pose, done) = self.traj.eval(t - start_t);
                 if done {
                     self.mode = ControlMode::Hold { pose };
