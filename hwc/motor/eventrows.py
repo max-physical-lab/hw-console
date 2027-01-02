@@ -79,6 +79,8 @@ class EventRows:
     def raw(self, kind: str, ev: dict[str, Any]) -> None:
         """The daemon's raw link log (rtcore rawlog.rs): a segment's anchor, silence and its end, records dropped, a log that stopped. Every
         `raw_` event is logged; one this host does not know is logged as unlisted, never dropped (rule 13)."""
+        if kind in ("raw_dropped", "raw_failed") and (total := measured(ev.get("dropped"), int)) is not None:
+            self.log.raw_dropped = total
         if kind == "raw_segment":
             self._on_raw_segment(ev)
         elif kind in ("raw_silent", "raw_resumed"):

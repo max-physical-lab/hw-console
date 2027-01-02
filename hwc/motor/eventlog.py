@@ -105,6 +105,7 @@ class EventLog:
     has no room for, or the file could not take, is counted (`errors`), as are all lines after a write error. `close()` writes what is queued."""
 
     calib_rev: int | None = None  # the rev its last `calibration` line named
+    raw_dropped = 0  # raw records the daemon, their one writer, dropped: its total as it last told it
 
     def __init__(
         self,
@@ -169,10 +170,10 @@ class EventLog:
         return ev
 
     def health(self) -> dict:
-        """What the logs lost: events not in the file after a write error. `raw_dropped` is always 0: the daemon's drops are `raw_dropped` lines."""
+        """What the logs lost: events not in the file after a write error, and the raw records the daemon dropped."""
         with self.lock:
             log_errors = self.errors
-        return {"log_errors": log_errors, "raw_dropped": 0}
+        return {"log_errors": log_errors, "raw_dropped": self.raw_dropped}
 
     def events(self, kind: str | None = None) -> list[dict[str, Any]]:
         with self.lock:
