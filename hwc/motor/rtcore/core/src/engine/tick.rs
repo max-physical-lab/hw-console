@@ -591,11 +591,17 @@ impl ControlEngine {
     }
 
     fn follow_truth(&mut self, t: f64, link_t: f64, is_on: bool, was_on: bool) -> [f64; AXES] {
-        let now_q = if self.sample_reseat {
-            self.enc.last_measured()
+        let measured = self.enc.last_measured();
+        let mut now_q = if self.sample_reseat {
+            measured
         } else {
             self.enc.at(self.clock.local(link_t))
         };
+        // The first command after a reset is judged against the reads: an axis still at speed extrapolates past that
+        if self.last_sent.is_none() && check_jump(&now_q, None, &measured, t, self.rate_hz).is_err()
+        {
+            now_q = measured;
+        }
         match self.solve_fk(t, &now_q) {
             Some(pose) => {
                 self.lost_pose = false;

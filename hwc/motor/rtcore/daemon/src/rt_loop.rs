@@ -138,7 +138,9 @@ fn intake(
     let mut interrupted = false;
     while let Ok(s) = ch.serial_rx.pop() {
         interrupted |= flags.up && !s.link_up;
-        interrupted |= s.link_up && s.held && !flags.held;
+        // Its end too: the board holds where it measured as the hold began, the command here was seeded while the axes still moved, and
+        // a first TARGET far from the board's held pose is refused until it calls the host silent again
+        interrupted |= s.link_up && s.held != flags.held;
         flags.up = s.link_up;
         flags.held = s.link_up && s.held;
         if let Some(st) = s.status.filter(|_| flags.up) {
@@ -1402,6 +1404,9 @@ mod tests {
     fn a_board_hold_abandons_the_motion_and_refuses_a_start_until_it_ends() {
         let ik = symmetric_ik();
         let q0 = ik.solve(&ZERO_POSE, None, None).unwrap();
+        let mut high = ZERO_POSE;
+        high[2] = 0.5;
+        let moved = ik.solve(&high, None, None).unwrap();
         let mut bench = Bench::new(ControlEngine::new(ik, None, 800.0, 4096));
         let mut t = 0.0;
         bench.bring_on(q0, &mut t);
@@ -1450,6 +1455,16 @@ mod tests {
         assert!(!matches!(bench.engine.mode, ControlMode::Trajectory { .. }));
         assert_eq!(bench.engine.state, MachineState::On);
 
+        // At its end the command is where the axes stand then, not where they stood as it began.
+        t += DT;
+        bench.tick(t, Some(status(13, BoardState::On, t, moved)));
+        assert!((bench.engine.setpoint[2] - high[2]).abs() < 0.05);
+        t += DT;
+        bench.tick_held(t, Some(status(14, BoardState::On, t, q0)), true);
+        t += DT;
+        bench.tick(t, Some(status(15, BoardState::On, t, q0)));
+        let _ = bench.replies();
+
         // The hold ended (a MOTION): a fresh load and start run.
         t += DT;
         bench.load(5);
@@ -1460,7 +1475,7 @@ mod tests {
                 start_t: 0.0,
             },
         );
-        bench.tick(t, Some(status(13, BoardState::On, t, q0)));
+        bench.tick(t, Some(status(16, BoardState::On, t, q0)));
         assert!(matches!(
             bench.replies().as_slice(),
             [
