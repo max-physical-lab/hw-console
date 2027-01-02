@@ -42,6 +42,7 @@ from pathlib import Path
 
 import numpy as np
 
+from hwc.serve import qos
 from hwc.motor import wire
 from hwc.motor.clock import HOLD_MAX, Clock
 from hwc.motor.linkvocab import LinkClosed
@@ -569,6 +570,7 @@ def main(argv=None) -> None:
         help="the host's shared clock file: its link time, its pauses",
     )
     args = ap.parse_args(argv)
+    qos.follow_parent()  # a live hub's emulator runs ahead of batch work, as the hub does
     build, sim = machine_build(args.machine.resolve(), tuple(x.resolve() for x in args.include))
     board = build_board(build, sim, args.mjcf, args.seed, keep=KEEP, powered=args.powered)
     tp, device, slave = open_pty()

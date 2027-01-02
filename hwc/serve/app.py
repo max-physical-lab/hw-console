@@ -32,6 +32,7 @@ from aiohttp import WSCloseCode, WSMsgType, web
 
 from hwc import serve
 from hwc.serve.access import STOP_PATH, ALLOW, HINT, Allow, guard, preflight, sibling_cors
+from hwc.serve import qos
 from hwc.serve.gate import Gate
 from hwc.serve.inbox import refusal
 from hwc.serve.control.lease import Lease, on_page
@@ -304,6 +305,7 @@ def make_app(config: Config, *, allow: str | Allow | None = None, bind: str | No
 def run_app(app: web.Application, **kwargs: Any) -> None:
     """aiohttp's web.run_app for an app from make_app, with `shutdown_timeout` = the app's `Config.shutdown` unless given: the
     pages' handlers end within what the Config says (a launchd ExitTimeOut must be longer). Calling web.run_app directly
-    waits aiohttp's own default, not this."""
+    waits aiohttp's own default, not this. The process's threads are raised ahead of batch work (hwc.serve.qos)."""
+    qos.live_process()
     kwargs.setdefault("shutdown_timeout", app[HUB].config.shutdown)
     web.run_app(app, **kwargs)
