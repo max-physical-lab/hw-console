@@ -183,6 +183,7 @@ typedef struct fw {
 #if FW_ENDLESS
     uint32_t range_quiet;              /* the quiet_n of a hold begun at an axis' range end: the board's own, ended by itself once folded */
 #endif
+    bool resumed;                      /* a hold has just ended: the next TARGET taken must start where the axes are held */
     uint32_t quiet_n;                  /* host silences begun: the count a MOTION names to end the one under way (HEALTH quiet) */
     uint32_t usb_held;                 /* TARGETs refused while held after a host silence (SC3, #1199): the old stream, until a MOTION */
     uint16_t quiet_max_ms;             /* the longest host silence seen, ended by the host's return (ms, saturated) */

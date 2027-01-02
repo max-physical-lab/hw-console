@@ -515,8 +515,10 @@ void fw_boot_done(fw_t *f, int i, int kind, const fw_reply *r, double tr) {
         }
     } else if (kind == RQ_CFGW && s >= 0) {
         l->boot_wr = false;
-        /* 2: 0x83 saved nowhere; 0x01 (auto-report) answers [01, code, status] */
-        if (s == B_AUTO || s == B_AUTO35 ? (r->dlc >= 4 && r->body[1] == 1) : (r->val == 1 || r->val == 2)) {
+        bool report = s == B_AUTO || s == B_AUTO35; /* 0x01 (auto-report) answers [01, code, status] */
+        if (report && r->dlc >= 4 && r->body[0] != CFG[s].wr[1]) return; /* the other report's late answer: this one is asked again */
+        /* 2: 0x83 saved nowhere */
+        if (report ? (r->dlc >= 4 && r->body[1] == 1) : (r->val == 1 || r->val == 2)) {
             next_step(f, i, 1);
         } else {
             char m[96];

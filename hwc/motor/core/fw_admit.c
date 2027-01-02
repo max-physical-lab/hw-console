@@ -37,6 +37,7 @@ static void accel_reset(fw_t *f) {
 void fw_admit_reset(fw_t *f) {
     for (int i = 0; i < FW_N; i++) f->leg[i].cmd = f->leg[i].q;
     f->last_tag = f->last_arr = NAN;
+    f->resumed = false;
     accel_reset(f);
 }
 
@@ -107,6 +108,8 @@ static void host_back(fw_t *f, double now) {
     f->host_quiet = false;
     fw_play_reset(&f->play);
     accel_reset(f);
+    for (int i = 0; i < FW_N; i++) f->leg[i].cmd = f->leg[i].q; /* the slew limiter starts where the axes are held */
+    f->resumed = true;
 }
 
 #if FW_ENDLESS
@@ -222,6 +225,14 @@ static bool admitted_pose(fw_t *f, const double *q, double *at) {
     return true;
 }
 
+/* The first TARGET after a hold is no further from the held pose than one TARGET may step: the time since the last one spans the
+ * hold, and a velocity over it would pass any jump */
+static bool near_the_hold(const fw_t *f, const double *q) {
+    for (int i = 0; f->resumed && i < FW_N; i++)
+        if (fabs(q[i] - f->leg[i].cmd) > FW_SLEW(i) * FW_SLEW_DT) return false;
+    return true;
+}
+
 /* true: the frame is counted (STATUS tgt): taken into the trajectory, or in a state that ignores the host (the host's deaf check
  * runs in every state). false: not taken (late, replayed, held after a host silence, not a pose, outside the envelope, or over crank acceleration limit: a fault) */
 bool fw_usb(fw_t *f, double now, const double *q, double tag, bool tagged) {
@@ -238,12 +249,17 @@ bool fw_usb(fw_t *f, double now, const double *q, double tag, bool tagged) {
     double at[FW_N];
     if (!admitted_pose(f, q, at)) return false;
     q = at;
+    if (!near_the_hold(f, q)) {
+        rejected(f, &f->usb_rejected, "refused: too far from the pose held");
+        return false;
+    }
     double dt = chained ? tag - f->last_tag : !isnan(f->last_arr) ? now - f->last_arr : FW_SLEW_DT;
     double a[FW_N], v[FW_N] = {0};
     if (!accel_check(f, q, dt, v)) return false;
     bool cut = slew_clip(f, q, dt, a);
     if (cut) f->usb_slewed++;
     accel_commit(f, q, dt, v);
+    f->resumed = false;
     f->usb_t = now;
     f->last_tag = tagged ? tag : NAN;
     f->last_arr = now;
