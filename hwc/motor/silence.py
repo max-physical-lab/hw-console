@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from hwc.motor.fwcfg import const
-from hwc.motor.wirehealth import HEALTH_STALE_S
+from hwc.motor.wirehealth import HEALTH_STALE_S as HEALTH_STALE_S
 
 QUIET_S = const("USB_QUIET")  # s of host silence the G474 reports host_quiet at
 # HEALTH's period and staleness bound: hwc/motor/wirehealth.py (the link reads them too, below this layer).
