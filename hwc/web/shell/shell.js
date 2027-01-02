@@ -95,8 +95,6 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
   const fold = () => { for (const nav of [machinesNav.root, viewsNav.root]) compact?.matches ? nav.setAttribute('popover', 'auto') : nav.removeAttribute('popover'); };
   compact?.addEventListener('change', fold);
   fold();
-  // a tap on the machine's page does not reach this one: the focus leaving is how an open list hears of it
-  window.addEventListener('blur', () => { for (const nav of [machinesNav.root, viewsNav.root]) if (nav.hasAttribute('popover')) nav.hidePopover(); });
   const stage = el('main', { class: 'sh-stage' });
   const empty = el('p', { class: 'sh-empty' });
   const system = systemView((m, h) => { at = { m, hub: h, view: 'control' }; history.pushState(null, '', address(m, h, 'control')); paint(); });
