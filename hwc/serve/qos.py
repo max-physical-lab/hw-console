@@ -1,10 +1,10 @@
 """A live hub's threads ahead of batch work (macOS). A thread starts in the default class (scheduling priority 31) whatever its creator's, and a
-launchd `ProcessType` does not raise it; a computer that also runs a user's builds and test suites (at 37-47) then starves the hub: a SIM's
+launchd `ProcessType` does not raise it; a computer that also runs a user's builds and test suites then starves the hub: a SIM's
 emulator fell to 0.3-0.6x real time and a dragged target took 160-240 ms to show (M3 Air, macOS 26, load 15-20, 2027-01-02; raised: 0.65x, 110 ms,
 interleaved A/B).
 
 `live_process()` raises the calling thread and every thread started after it (hwc.serve.app.run_app does: every hwc hub, real or simulated)
-to user-initiated (priority 37) and says so to the children (`follow_parent()`, a hub's emulator). A thread that means to stay behind sets its
+to user-initiated (priority 37 against 31 for an ordinary process) and says so to the children (`follow_parent()`, a hub's emulator). A thread that means to stay behind sets its
 class itself (`set_class(DEFAULT)`). A no-op off macOS, or where the call is refused."""
 
 from __future__ import annotations

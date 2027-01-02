@@ -38,8 +38,12 @@ def handler(root: Path, *, min_size: int = MIN_SIZE, keep: int | None = None):
     cache: OrderedDict[Path, tuple[tuple[int, int], str, bytes]] = OrderedDict()
 
     async def get(request: web.Request) -> web.StreamResponse:
-        path = (root / request.match_info["name"]).resolve()
-        if not path.is_relative_to(root) or not path.is_file():
+        try:
+            path = (root / request.match_info["name"]).resolve()
+            ok = path.is_relative_to(root) and path.is_file()
+        except (ValueError, OSError):  # (a name no file can have: a null byte, an over-long part)
+            ok = False
+        if not ok:
             raise web.HTTPNotFound()
         st = path.stat()
         if st.st_size < min_size or "gzip" not in request.headers.get("Accept-Encoding", ""):
