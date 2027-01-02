@@ -25,11 +25,12 @@ case $verb in
   enable) mkdir -p "$BENCH/enabled"; for u; do : > "$BENCH/enabled/$u"; done ;;
   disable) for u; do rm -f "$BENCH/enabled/$u"; done ;;
   stop) for u; do rm -f "$BENCH/units/$u"; done ;;
-  start) for u; do if [ -e "$BENCH/deploy/current/BROKEN" ]; then echo broken; else cat "$BENCH/deploy/current/COMMIT"; fi > "$BENCH/units/$u"; done ;;
+  start) for u; do d="$BENCH/deploy/current"; [ "$u" != twin.service ] || d="$BENCH/mac-deploy/twin"
+             if [ -e "$d/BROKEN" ]; then echo broken; else cat "$d/COMMIT"; fi > "$BENCH/units/$u"; done ;;
 esac
 """
 # healthy when the unit runs the expected commit (a release carrying BROKEN starts its units on none)
-PROBE = """got=$(cut -c1-12 "$BENCH/units/api.service" 2>/dev/null) && { [ -z "$1" ] || [ "$got" = "$1" ]; } && echo "{\\"sha\\": \\"$got\\"}"
+PROBE = """u="$BENCH/units/api.service"; [ -e "$u" ] || u="$BENCH/units/twin.service"; got=$(cut -c1-12 "$u" 2>/dev/null) && { [ -z "$1" ] || [ "$got" = "$1" ]; } && echo "{\\"sha\\": \\"$got\\"}"
 """
 GATE = """[ ! -e "$BENCH/powered" ] || { echo '{"ok": false, "code": "powered"}'; exit 2; }
 """
@@ -171,6 +172,7 @@ def test_a_second_host_gets_its_own_pack_under_its_own_directories(bench):
     assert (bench.deploy / f"toy-{sha}/packed").read_text() == "pi\n"
     assert (bench.tmp / "mac-deploy" / f"toy-{sha}/packed").read_text() == "mac\n"
     r = bench.run("twin", sha)
+    assert r.returncode == 0, r.stdout + r.stderr
     assert os.readlink(bench.tmp / "mac-deploy/twin") == f"toy-{sha}", r.stdout + r.stderr
     assert not (bench.deploy / "current").exists()
 
