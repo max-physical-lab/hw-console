@@ -188,12 +188,9 @@ def test_a_port_that_dies_with_the_supply_on_comes_back_holding_with_its_angles(
     assert host.health.mpwr.on, (
         "the supply is the host's switch: it did not go off with the port"
     )
-    host.configure()  # (no reference: the controller kept its own)
-    host.until("fault", 20)
-    assert "Enable goes on" in host.status.fault, host.status.fault
+    host.configure()  # (no reference: the controller kept its own, and goes on by itself)
+    host.until("on", 20)
     np.testing.assert_allclose(host.q(), q, atol=0.005)
-    host.send(wire.PowerCmd(5, "enable", None))
-    host.until("on", 15)
 
 
 def test_a_computer_that_stands_still_comes_back_without_a_restart(host):
@@ -219,16 +216,14 @@ def test_a_loaded_axis_does_not_sag_while_its_controller_is_killed_and_goes_on_w
     host.fail("kill")
     host.pump(lambda: host.health.up_ms < born, 30)
     host.configure()
-    host.until("fault", 20)
-    assert "Enable goes on" in host.status.fault, host.status.fault
+    host.until("on", 20)
+    host.rest(0.5)  # (the load swings back: the sag is measured below)
     np.testing.assert_allclose(
         host.q(),
         q,
         atol=math.radians(0.2),
         err_msg="the angle it stands at, from the kept one",
     )
-    host.send(wire.PowerCmd(5, "enable", None))
-    host.until("on", 15)
     goal = host.move([0.0, math.radians(1)], 1.0)
     host.rest(1.0)
     lo, hi = host.span()
@@ -244,6 +239,7 @@ def test_a_loaded_axis_does_not_sag_while_its_controller_is_killed_and_goes_on_w
 def test_a_released_machine_left_alone_takes_the_next_enable_where_it_stood(host):
     host.switch_on_and_enable()
     host.move([0.3, 0.0], 2.0)
+    host.rest(1.0)  # (a release is refused while it moves)
     host.send(wire.PowerCmd(5, "release", None))
     host.until("off", 10)
     host.rest(3.0)  # (past plants.REST_S: the model's physics rests)

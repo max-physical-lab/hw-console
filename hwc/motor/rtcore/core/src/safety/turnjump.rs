@@ -7,14 +7,15 @@
 //! count in its silence included (#1985). When the command over the span is not known, the step is a relabel. With
 //! the drives off it is a relabel only past the crank's fastest times the gap. Across a gap, a stamp that went
 //! back, or the settle after a leg's first read it is a relabel too. An endless axis is on the wire within one output
-//! turn, so where the drives were on at the frame before and the time between two reads lets it have gone half a
-//! turn, the count is unknown whatever the step reads, and that is a relabel. The engine trips on a relabel with the drives
+//! turn, so where the drives were on at the frame before and the axis could have gone half a turn between two reads
+//! (`reach_rad`: from its speed, by the acceleration the board takes), the count is unknown whatever the step reads, and that is a relabel.
+//! One read given up on is no such gap for an axis that stands or moves within its limits. The engine trips on a relabel with the drives
 //! on (`engine/tick.rs`), and the host doubts the pose on that trip (`host/served/rtrun.py`).
 
 use std::f64::consts::PI;
 
 use crate::AXES;
-use crate::fw_cfg::{ENDLESS, F5_RPM, RATIO};
+use crate::fw_cfg::{ACCEL_LIM, ENDLESS, F5_RPM, RATIO};
 
 /// One motor turn of axis `i` in crank rad (`host/link/calmodel.py` TURN).
 pub const fn turn_rad(i: usize) -> f64 {
@@ -25,6 +26,10 @@ pub const fn turn_rad(i: usize) -> f64 {
 /// `tests/fixtures/f5_limits.json` pins the Stewart's RPM, and one Rust and one Python test read it.
 pub const fn v_max_rad_s(i: usize) -> f64 {
     F5_RPM * 2.0 * PI / 60.0 / RATIO[i]
+}
+/// How far axis `i` can have gone in `dt` s, rad, from `speed` rad/s: no command accelerates it past `ACCEL_LIM`, nothing turns it past its top speed.
+fn reach_rad(i: usize, speed: f64, dt: f64) -> f64 {
+    (speed * dt + 0.5 * ACCEL_LIM[i].to_radians() * dt * dt).min(v_max_rad_s(i) * dt)
 }
 /// G474 stamp seconds a leg stays unsettled after its first read, a gap or a stamp going back (`SETTLE`).
 pub const SETTLE_S: f64 = 1.0;
@@ -42,6 +47,8 @@ pub struct Relabel {
 struct Leg {
     /// The leg's last usable read: (angle rad, G474 stamp s, the same instant on the host clock, s).
     last: Option<(f64, f64, f64)>,
+    /// The fastest it can have gone at `last`, rad/s: from its last two reads; the drive's own top speed while there is one alone.
+    speed: f64,
     /// A read came with the leg's angle unknown since `last`.
     gap: bool,
     /// The stamp the leg's unsettled stretch ends at.
@@ -138,6 +145,7 @@ impl TurnJudge {
         Self {
             legs: [Leg {
                 last: None,
+                speed: f64::INFINITY,
                 gap: false,
                 until: f64::NEG_INFINITY,
             }; AXES],
@@ -182,7 +190,7 @@ impl TurnJudge {
             };
             if let Some((q_prev, t_prev, th_prev)) = leg.last {
                 let step = q[i] - q_prev;
-                let uncounted = ENDLESS && was_on && ti - t_prev > PI / v_max_rad_s(i);
+                let uncounted = ENDLESS && was_on && reach_rad(i, leg.speed, ti - t_prev) > PI;
                 let relabel = uncounted
                     || step.abs() >= turn_rad(i) / 2.0
                         && (fresh
@@ -200,6 +208,16 @@ impl TurnJudge {
                     legs |= 1 << i;
                     was_rad[i] = q_prev;
                 }
+            }
+            match leg.last {
+                Some((q_prev, t_prev, _)) if !fresh && legs >> i & 1 == 0 => {
+                    if ti > t_prev {
+                        let (dt, step) =
+                            (ti - t_prev, (q[i] - q_prev + PI).rem_euclid(2.0 * PI) - PI);
+                        leg.speed = step.abs() / dt + 0.5 * ACCEL_LIM[i].to_radians() * dt; // (the mean over dt; at its end at most this)
+                    }
+                }
+                _ => leg.speed = f64::INFINITY,
             }
             if fresh {
                 leg.until = ti + SETTLE_S;
