@@ -16,6 +16,7 @@ FASTENER = re.compile(r"screw|bolt(?!_circle)|(?<![a-z])nut(?![a-z])|washer|inse
 ROTOR = re.compile(r"shaft|axle|pulley|gear|hub|wheel|horn|spindle")
 SPACER = re.compile(r"spacer|space_|distance|(?<![a-z])ring|shim")
 GAP_MM = 1.0  # parts of one line closer than this along it turn together
+RIM_MM = 0.2  # a part this much over a bearing's outside is still within it
 SAME = 0.05  # two principal values this close (relative) are one: the part looks alike all around the third
 FULL = 0.75  # least reach in any direction over the largest radius: a square (0.71) is not round, a D shaft is
 LINE_MM = 0.5  # centres this near a line lie on it
@@ -83,17 +84,25 @@ def _pattern(name: str, names: Iterable[str]) -> str:
     return name
 
 
-def _runs(names: list[str], parts: dict[str, Round], axis: np.ndarray) -> list[list[str]]:
-    """The parts of one line, split where they leave a gap along it: two joints can share a line."""
-    runs: list[list[str]] = []
-    end = -np.inf
-    for n in sorted(names, key=lambda n: float(parts[n].centre @ axis) - parts[n].half):
-        at = float(parts[n].centre @ axis)
-        if at - parts[n].half > end + GAP_MM:
-            runs.append([])
-        runs[-1].append(n)
-        end = max(end, at + parts[n].half)
-    return runs
+def _apart(a: Round, b: Round, bearings: list[Round], axis: np.ndarray) -> bool:
+    """A bearing lies between them: one is within its outside, the other reaches around it."""
+    inner, outer = sorted((a, b), key=lambda r: r.radius)
+    return any(inner.radius <= x.radius + RIM_MM < outer.radius
+               and all(abs(float((x.centre - r.centre) @ axis)) < x.half + r.half for r in (inner, outer)) for x in bearings)
+
+
+def _runs(names: list[str], parts: dict[str, Round], axis: np.ndarray, bearings: list[Round]) -> list[list[str]]:
+    """The parts of one line, split where they leave a gap along it or turn on a bearing against each other: two joints
+    can share a line."""
+    run = {n: {n} for n in names}
+    for i, a in enumerate(names):
+        for b in names[i + 1:]:
+            p, q = parts[a], parts[b]
+            if abs(float((p.centre - q.centre) @ axis)) <= p.half + q.half + GAP_MM and not _apart(p, q, bearings, axis):
+                joined = run[a] | run[b]
+                for n in joined:
+                    run[n] = joined
+    return [[n for n in names if n in group] for group in {id(g): g for g in run.values()}.values()]
 
 
 def suggest(found: dict[str, Round | None], labels: dict[str, str], motors: set[str]) -> dict[str, dict]:
@@ -107,7 +116,8 @@ def suggest(found: dict[str, Round | None], labels: dict[str, str], motors: set[
     ranked = []
     for line in lines:
         held = [n for n in line if n in motors or BEARING.search(labels[n])]
-        for run in _runs([n for n in line if n not in held], parts, parts[line[0]].axis):
+        bearings = [parts[n] for n in held if BEARING.search(labels[n])]
+        for run in _runs([n for n in line if n not in held], parts, parts[line[0]].axis, bearings):
             turning = [n for n in run if not SPACER.search(labels[n])]
             named = [n for n in turning if ROTOR.search(labels[n])]
             if turning and (held or named):
