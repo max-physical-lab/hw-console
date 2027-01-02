@@ -9,6 +9,9 @@
 const { chromium } = await import(process.env.PLAYWRIGHT ? `${process.env.PLAYWRIGHT}/index.mjs` : 'playwright-core');
 const [url, secs = '6'] = process.argv.slice(2);
 
+const address = new URL(url);
+address.searchParams.set('embed', '1'); // the machine's own page: without it the host answers with the shell, whose frames this tap does not see
+
 const tap = () => {
   const log = window.__probe = { pointer: [], send: [], draw: [], frames: [], asks: [], types: {} };
   const now = () => performance.now();
@@ -62,7 +65,7 @@ const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 await page.addInitScript(tap);
-await page.goto(url);
+await page.goto(address.href);
 await page.waitForFunction(() => window.__probe.frames.length > 20, null, { timeout: 180000 });
 await page.getByRole('button', { name: /^stream/i }).or(page.getByRole('radio', { name: /^stream/i })).first().click({ timeout: 60000 });
 await page.waitForTimeout(2500);
