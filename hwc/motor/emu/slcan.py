@@ -238,6 +238,8 @@ def fail(line: str, port: Port, adapter: Adapter, span: Span) -> float:
         span.say_f5()
     elif word == "modes":
         span.say_modes()
+    elif word == "pid":
+        span.say_pid()
     elif word == "lag":
         adapter.held = adapter.t() + float(arg[0])
     elif word == "cut":
@@ -298,6 +300,12 @@ class Span:
     def say_modes(self) -> None:
         modes = [regs[(0x82, None)][0] for regs in self.world.regs]
         print(f"SIM modes {json.dumps(modes)}", flush=True)
+
+    def say_pid(self) -> None:
+        kept = [
+            regs[(0x96, 0)].hex() + regs[(0x96, 1)].hex() for regs in self.world.regs
+        ]
+        print(f"SIM pid {json.dumps(kept)}", flush=True)
 
 
 def send(fd: int, buf: bytearray) -> None:

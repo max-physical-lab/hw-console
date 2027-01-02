@@ -170,6 +170,17 @@ static const double fw_ft_t[9] = {FW_FT(0), FW_FT(1), FW_FT(2), FW_FT(3), FW_FT(
 #ifndef FW_WORKMODE_OF
 #define FW_WORKMODE_OF(i) FW_WORKMODE
 #endif
+/* the rest of what FW_PID_WRITE writes beside the machine's FW_KP: 0x96's Ki, Kd, Kv (SR_vFOC's position loop). A machine that
+ * names none has a pure proportional loop */
+#ifndef FW_KI
+#define FW_KI 0
+#endif
+#ifndef FW_KD
+#define FW_KD 0
+#endif
+#ifndef FW_KV
+#define FW_KV 0
+#endif
 /* ms a moving leg's F5 aims ahead, its speed field the one that gets there then (fw_f5_match, fw_send.c); 0: it aims at the pose of its own hold at
  * FW_F5_RPM, a dash and a stop per frame. On the gimbal (2026-10-07, SR_CLOSE) the dashes were a speed ripple of 106 % of the planned peak, the
  * matched speed 12-16 %, and frames up to 8.9 ms apart did not show from 20 ms on. At most FW_HOLD less FW_LAG: the playout is followed no further */

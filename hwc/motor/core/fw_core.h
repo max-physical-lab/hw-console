@@ -69,7 +69,7 @@ typedef struct {
     int64_t asks, epoch, since, k_en;
     int misses, rot, boot, rewrites, drive, want, req_kind;
     int64_t req_k, req_ep;
-    bool enabled, tripped, suspect, acq_hold, boot_wr;
+    bool enabled, tripped, suspect, acq_hold, boot_wr, pid_write /* this boot writes 0x96 */;
     uint8_t diag;     /* a follow fault reads the drive's 0x39, 0x35, 0x32, 0x3E, 0x34, 0x90 (DG_*) one after another; what came is kept in fw_t.dg */
     double hold_to;   /* hold_wait: the target the hold sets, taken at the fault from the leg's stored read (its command when that read was already older than FW_READ_FRESH: hold_stale) */
     bool hold_stale;

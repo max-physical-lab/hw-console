@@ -180,6 +180,7 @@ class World:
         self.regs = regs if regs is not None else [dict(FACTORY) for _ in range(self.m.n)]
         self.unsolicited = [0] * self.m.n  # frames a drive sent that no request of the firmware asked for
         self.writes = [0] * self.m.n  # settings written, by leg
+        self.pid_held: dict[int, bytes] = {}  # a 0x96 Kp/Ki no Kd/Kv write has followed, by leg
 
     # ---- the buses: what the firmware sent reaches the drive; what it answers goes back ----
     def emit(self) -> None:
@@ -354,7 +355,12 @@ class World:
         else:
             if ok and dv.takes("setting"):
                 a, b = WRITES[code]
-                self.regs[leg][(code, d[1] if code == 0x96 else None)] = bytes(d[a:b])
+                if code == 0x96 and d[1] == 0:  # Kp/Ki alone is answered ok and not kept (V1.0.9): it is held for the Kd/Kv write
+                    self.pid_held[leg] = bytes(d[a:b])
+                else:
+                    self.regs[leg][(code, d[1] if code == 0x96 else None)] = bytes(d[a:b])
+                    if code == 0x96 and leg in self.pid_held:
+                        self.regs[leg][(0x96, 0)] = self.pid_held.pop(leg)
                 self.writes[leg] += 1
             dv.request(
                 ta,
@@ -396,6 +402,8 @@ class World:
         off again meanwhile ends the power-ups under way."""
         self._supply += 1
         gen = self._supply
+        if not on:
+            self.pid_held.clear()
         up_answer, up_enable, up_gap = self.m.build.up
         for dv in self.p.drives if legs is None else [self.p.drives[i] for i in legs]:
             dv.cut()

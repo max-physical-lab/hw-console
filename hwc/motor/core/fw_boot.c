@@ -26,13 +26,13 @@
 #include "fw_internal.h"
 #include "fw_log.h"
 
-enum { B_ENQ, B_VER, B_ACK, B_MODE, B_CUR, B_SUB, B_HOLD, B_PID0, B_PID1, B_REACH, B_STALLQ, B_STALL, B_SILENCE, B_SYNC, B_AUTO, B_AUTO35, B_ORIGIN, B_ADOPT };
+enum { B_ENQ, B_VER, B_ACK, B_MODE, B_CUR, B_SUB, B_HOLD, B_PID0, B_PID1, B_PID0_BACK, B_PID1_BACK, B_REACH, B_STALLQ, B_STALL, B_SILENCE, B_SYNC, B_AUTO, B_AUTO35, B_ORIGIN, B_ADOPT };
 static const uint8_t FULL[] = {B_ENQ, B_VER, B_ACK, B_MODE, B_CUR,
 #if FW_SUBDIV
     B_SUB, B_HOLD,
 #endif
 #if FW_PID_WRITE
-    B_PID0, B_PID1,
+    B_PID0, B_PID1, B_PID0_BACK, B_PID1_BACK,
 #endif
     B_REACH, B_STALLQ, B_STALL, B_SILENCE, B_SYNC, B_AUTO,
 #if FW_AUTO35_OFF
@@ -55,8 +55,8 @@ static const cfgstep CFG[] = {
     [B_HOLD] = {0x9B, -1, 1, {FW_HOLD_CUR}, 2, {0x9B, FW_HOLD_CUR}},
 #endif
 #if FW_PID_WRITE
-    [B_PID0] = {0x96, 0, 4, {FW_KP >> 8, FW_KP & 255, 0, 0}, 6, {0x96, 0, FW_KP >> 8, FW_KP & 255, 0, 0}},
-    [B_PID1] = {0x96, 1, 4, {0, 0, 0, 0}, 6, {0x96, 1, 0, 0, 0, 0}},
+    [B_PID0] = {0x96, 0, 4, {FW_KP >> 8, FW_KP & 255, FW_KI >> 8, FW_KI & 255}, 6, {0x96, 0, FW_KP >> 8, FW_KP & 255, FW_KI >> 8, FW_KI & 255}},
+    [B_PID1] = {0x96, 1, 4, {FW_KD >> 8, FW_KD & 255, FW_KV >> 8, FW_KV & 255}, 6, {0x96, 1, FW_KD >> 8, FW_KD & 255, FW_KV >> 8, FW_KV & 255}},
 #endif
     [B_REACH] = {0x95, -1, 3, {1, 0, 200}, 4, {0x95, 1, 0, 200}},
     [B_SYNC] = {0x4A, -1, 1, {0}, 2, {0x4A, 0}},
@@ -66,6 +66,10 @@ static const cfgstep CFG[] = {
 #endif
 };
 
+/* 0x96 is written in two halves, Kp/Ki and Kd/Kv, and Kp/Ki is kept only when a Kd/Kv write follows it: alone it is answered ok and
+ * dropped (SERVO42D V1.0.9, measured 2027-01-02, hw-console#43). So whenever either half differs, Kd/Kv is written, and after any write
+ * both are read back: a drive that still reads otherwise is a fault. */
+
 /* the step's setting for leg i: B_MODE its work mode, B_CUR its working current (the host's CONFIG: host/cal/calib.py current_ma) */
 static const cfgstep *cfg_of(const fw_t *f, int i, int s, cfgstep *tmp) {
     if (s == B_MODE) {
@@ -73,6 +77,9 @@ static const cfgstep *cfg_of(const fw_t *f, int i, int s, cfgstep *tmp) {
         tmp->exp[0] = tmp->wr[1] = FW_WORKMODE_OF(i);
         return tmp;
     }
+#if FW_PID_WRITE
+    if (s == B_PID0_BACK || s == B_PID1_BACK) return &CFG[s == B_PID0_BACK ? B_PID0 : B_PID1];
+#endif
     if (s != B_CUR) return &CFG[s];
     *tmp = CFG[s];
     tmp->exp[0] = tmp->wr[1] = (uint8_t)(f->current_ma[i] >> 8);
@@ -390,6 +397,20 @@ void fw_boot_done(fw_t *f, int i, int kind, const fw_reply *r, double tr) {
         const cfgstep *c = cfg_of(f, i, s, &tmp);
         unsigned have = r->dlc >= 2 ? (unsigned)r->dlc - 2 : 0;
         bool same = s == B_VER || (c->ne <= have && memcmp(r->body + have - c->ne, c->exp, c->ne) == 0);
+#if FW_PID_WRITE
+        if (s == B_PID0) l->pid_write = !same;
+        if (s == B_PID1) {
+            if (same && !l->pid_write) { next_step(f, i, 3); return; } /* nothing written: nothing to read back */
+            same = false;
+        }
+        if ((s == B_PID0_BACK || s == B_PID1_BACK) && !same) {
+            char m[96];
+            snprintf(m, sizeof m, "leg %d: 0x96 written, reads back otherwise (the drive did not take it)", i);
+            f->reboot_mask &= ~(1u << i);
+            fw_fail(f, m, false);
+            return;
+        }
+#endif
         if (same) {
             next_step(f, i, 1);
         } else {

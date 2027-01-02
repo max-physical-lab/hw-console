@@ -35,7 +35,11 @@
 #define FW_SILENCE_MS 300
 #define FW_WORKMODE 4
 #define FW_WORKMODE_OF(i) ((i) ? 5 : FW_WORKMODE) /* (a mode of its own for one axis) */
-#define FW_PID_WRITE 0
+#define FW_PID_WRITE 1 /* (the emulated drive's factory Kd, Kv with another Ki: only the Kp/Ki half differs) */
+#define FW_KP 220
+#define FW_KI 30
+#define FW_KD 270
+#define FW_KV 320
 #define FW_CURRENT_MA_CAP 1600
 #define FW_CURRENT_MA_DEFAULT 1000
 #define FW_AUTO35_OFF 1
