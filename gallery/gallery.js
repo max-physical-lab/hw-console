@@ -55,7 +55,7 @@ function kit() {
       ui.slider({ label: { text: 'time', hidden: true }, min: 0, max: 1, step: 0.01, value: 0.3, readout: 'none' }).root,
       ui.numberField({ label: word('gain'), value: 1234567.5 }).root, ui.textField({ label: word('name'), value: '' }).root),
     section('Tables', table.root),
-    section('Status', meter.root, el('div', { class: 'cells three panel' }, ...dials), ui.note(2).root, ui.progressRow().root, el('p', { class: 'note warn' }, word('Not possible now: power is off')),
+    section('Status', meter.root, el('div', { class: 'cells three panel' }, ...dials), ui.stick({ label: word('drive'), onInput: () => {} }).root, ui.note(2).root, ui.progressRow().root, el('p', { class: 'note warn' }, word('Not possible now: power is off')),
       el('p', { class: 'note bad' }, word('No answer. Press again.'))));
   document.body.append(main);
 }

@@ -1,8 +1,8 @@
 /* Design tokens: the single source of every color, radius, shadow, space and
    font on both pages and in the 3D stage (look/stage.js reads the --stage-*
    ones). Theme: follows the system unless <html data-theme="light|dark"> pins
-   it. Three surfaces, one per kind of component (look/kinds.css): light "cards"
-   (controls), dark "panels" (instruments), frosted "sys" (the page itself).
+   it. Three surfaces, one per kind of component (look/kinds.css): "cards"
+   (controls) and "panels" (instruments), which look alike, frosted "sys" (the page itself).
    Type: one monospace face throughout — the charts (canvas) too; two
    weights (regular, strong); one size scale. JetBrains Mono where installed,
    else the system's: nothing is fetched, a bench has no internet.
@@ -37,7 +37,7 @@
   --gap: var(--space-4);
   --fold-time: 220ms;   /* a fold opening or closing (components.css .fold) */
   --fold-ease: cubic-bezier(0.4, 0, 0.2, 1);
-  --disabled-opacity: 0.45;
+  --disabled-opacity: 0.65;  /* a locked control stays readable: 4:1 on a card */
   --hit: 24px;          /* the smallest pointer target (WCAG 2.2, 2.5.8) */
   --text-input: 1rem;   /* a phone's field: under 16 px iOS zooms the whole page on focus */
   --mark-size: 7px;     /* a title's mark (kinds.css) */
@@ -80,7 +80,7 @@
   --ink: #26272a;
   --ink-muted: #5c5d61;
   --field: #f2f2f0;
-  --field-line: #dcdcd8;
+  --field-line: #c4c4bf;
   --control-line: #76797f;      /* a control's boundary: 3:1 or more on --card (light) and --panel (dark) */
   --accent: #8f5516;            /* a command (amber-brown): targets, the primary button */
   --accent-ink: #ffffff;
@@ -94,22 +94,22 @@
   --pill-on: #27282b;           /* a state that is on: the chosen segment, a pressed toggle */
   --pill-on-ink: #ffffff;
 
-  /* panels (dark instruments): the same in both themes */
-  --panel: rgba(28, 29, 32, 0.94);
-  --panel-line: #3a3c41;
-  --panel-grid: #2f3136;
-  --panel-track: #575a62;   /* empty meter track: 3:1 on the panel */
-  --panel-ink: #e6e6e3;
-  --panel-muted: #a9abb0;
-  --amber: #f1b35b;             /* target / command */
-  --sky: #7cc3ee;               /* actual / measured */
-  --red: #f66a61;               /* limit, collision */
-  --green: #6cc995;             /* ok */
-  --panel-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  /* panels (instruments) look as cards do, light or dark with the page: their names are the cards' */
+  --panel: var(--card);
+  --panel-line: var(--card-line);
+  --panel-grid: var(--field-line);
+  --panel-track: var(--control-line); /* empty meter track: 3:1 on the panel */
+  --panel-ink: var(--ink);
+  --panel-muted: var(--ink-muted);
+  --amber: var(--accent);       /* target / command */
+  --sky: var(--soft-ink);       /* actual / measured */
+  --red: var(--bad-ink);        /* limit, collision */
+  --green: var(--ok-ink);       /* ok */
+  --panel-shadow: var(--card-shadow);
   /* the six pose axes, one hue each (charts: target dashed, actual solid);
-     on the dark panels, then the same hues deep enough for the light cards */
-  --pose-x: #ef6b62; --pose-y: #5cc46a; --pose-z: #5b9cf0;
-  --pose-roll: #e8b23a; --pose-pitch: #d77bd0; --pose-yaw: #3cc2bb;
+     deep enough for light; the dark theme's are brighter */
+  --pose-x: var(--pose-x-ink); --pose-y: var(--pose-y-ink); --pose-z: var(--pose-z-ink);
+  --pose-roll: var(--pose-roll-ink); --pose-pitch: var(--pose-pitch-ink); --pose-yaw: var(--pose-yaw-ink);
   --pose-x-ink: #d64541; --pose-y-ink: #2f9e44; --pose-z-ink: #2f6fd6;
   --pose-roll-ink: #b8860b; --pose-pitch-ink: #a8479f; --pose-yaw-ink: #178f89;
   /* six series hues for charts of parallel channels (a robot's drives or limbs); a consumer aliases its own names */
@@ -203,6 +203,7 @@
     --axis-x: #ef6b62;
     --axis-y: #5cc46a;
     --axis-z: #5b9cf0;
+    --pose-x: #ef6b62; --pose-y: #5cc46a; --pose-z: #5b9cf0; --pose-roll: #e8b23a; --pose-pitch: #d77bd0; --pose-yaw: #3cc2bb;
   }
 }
 
@@ -248,17 +249,7 @@
   --axis-x: #ef6b62;
   --axis-y: #5cc46a;
   --axis-z: #5b9cf0;
-}
-
-/* A panel is a dark instrument in both themes: the names its controls, fields and status words read are the dark ones inside it,
-   so no component needs a panel variant of its own */
-.panel {
-  color-scheme: dark;
-  color: var(--ink);
-  --ink: var(--panel-ink); --ink-muted: var(--panel-muted); --card-line: var(--panel-line); --hover: rgba(255, 255, 255, 0.08);
-  --card: rgba(38, 39, 43, 0.92); --field: #303135; --field-line: #45474c; --control-line: #8d8f95;
-  --accent: #dc9650; --accent-ink: #1d1e21; --ok-ink: #6cc995; --bad-ink: #ff7a70; --warn-ink: #f1b35b;
-  --danger: #ef5b52; --danger-ink: #1d1e21; --soft: #23384b; --soft-ink: #a9d1f3; --pill-on: #f0f0ec; --pill-on-ink: #1d1e21;
+  --pose-x: #ef6b62; --pose-y: #5cc46a; --pose-z: #5b9cf0; --pose-roll: #e8b23a; --pose-pitch: #d77bd0; --pose-yaw: #3cc2bb;
 }
 
 html, body {

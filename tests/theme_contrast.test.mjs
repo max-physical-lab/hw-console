@@ -20,14 +20,18 @@ const LIGHT = block(':root {');
 const DARK_PIN = block(':root[data-theme="dark"] {');
 const DARK_SYSTEM = block(':root:not([data-theme="light"]) {');
 const DARK = { ...LIGHT, ...DARK_PIN };
-const THEMES = { light: LIGHT, dark: DARK };
+// a token may name another (the panel's names are the card's): read through, in that theme
+const through = (/** @type {Record<string, string>} */ t) => {
+  const value = (/** @type {string} */ v) => { const m = v.match(/^var\((--[\w-]+)\)$/); return m ? value(t[m[1]]) : v; };
+  return Object.fromEntries(Object.entries(t).map(([k, v]) => [k, value(v)]));
+};
+const THEMES = { light: through(LIGHT), dark: through(DARK) };
 
-// colour tokens the dark block does not redefine, each on purpose: the dark instrument panels and their hues (the same in both themes: tokens.css
-// says so), the pose/series hues, the heat map, the pose-ink hues that only the light-pinned monitor page reads
-const SAME_IN_BOTH = new Set(['--well', '--panel', '--panel-line', '--panel-grid', '--panel-track', '--panel-ink', '--panel-muted', '--amber', '--sky',
-  '--red', '--green', '--pose-x', '--pose-y', '--pose-z', '--pose-roll', '--pose-pitch', '--pose-yaw', '--pose-x-ink', '--pose-y-ink', '--pose-z-ink',
-  '--pose-roll-ink', '--pose-pitch-ink', '--pose-yaw-ink', '--series0', '--series1', '--series2', '--series3', '--series4', '--series5', '--guide',
-  '--heat-in', '--heat-hot', '--heat-warm', '--heat-cool', '--heat-line', '--float-shadow', '--float-shadow-drag', '--panel-shadow']);
+// colour tokens the dark block does not redefine, each on purpose: the recessed strip, the series hues, the guides, the heat map, the pose-ink
+// hues (the light theme's pose hues, and what the light-pinned monitor page reads) and the shadows
+const SAME_IN_BOTH = new Set(['--well', '--pose-x-ink', '--pose-y-ink', '--pose-z-ink', '--pose-roll-ink', '--pose-pitch-ink', '--pose-yaw-ink',
+  '--series0', '--series1', '--series2', '--series3', '--series4', '--series5', '--guide',
+  '--heat-in', '--heat-hot', '--heat-warm', '--heat-cool', '--heat-line', '--float-shadow', '--float-shadow-drag']);
 
 const isColor = (/** @type {string} */ v) => /^(#[0-9a-f]{3,8}|rgba?\(|color-mix\()/i.test(v);
 const rgba = (/** @type {string} */ v) => {
@@ -58,8 +62,8 @@ const PAIRS = [
   ['--ok-ink', ['--card', '--field', '--sys']], ['--bad-ink', ['--card', '--field', '--sys']], ['--warn-ink', ['--card', '--field', '--sys', '--hover@--sys']],
   ['--soft-ink', ['--card', '--field', '--soft', '--sys']],
   ['--accent', ['--card', '--field', '--sys']], // as text: the capped rate, a hovered list row
-  ['--panel-ink', ['--panel', '--panel-line']],
-  ['--panel-muted', ['--panel', '--panel-line', '--hover@--panel']],
+  ['--panel-ink', ['--panel', '--panel-line@--panel']],
+  ['--panel-muted', ['--panel', '--panel-line@--panel', '--hover@--panel']],
   ['--amber', ['--panel']], ['--sky', ['--panel']], ['--red', ['--panel']], ['--green', ['--panel']],
 ];
 // a fill and the ink it carries (the ink is the second)

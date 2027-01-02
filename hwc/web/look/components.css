@@ -69,7 +69,7 @@
 /* ---------- cards (light controls) and panels (dark instruments) ---------- */
 .card { background: var(--card); border: 1px solid var(--card-line); border-radius: var(--radius-card);
   padding: var(--space-4) var(--space-5); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); } /* its rail and shadow: look/kinds.css */
-.panel { background: var(--panel); border: 1px solid var(--panel-line); border-radius: var(--radius-panel);
+.panel { background: var(--panel); border: 1px solid var(--panel-line); border-radius: var(--radius-card); box-shadow: var(--panel-shadow);
   color: var(--panel-ink); font: var(--text-data)/1.5 var(--font-mono); padding: var(--space-3) var(--space-4); }
 .panel > h2 { color: var(--panel-muted); }
 .panel .muted { color: var(--panel-muted); }
@@ -105,6 +105,7 @@
 :where(.btn, .seg button, .seg-b, .opt, input[type=number], input[type=range], select, input[type=checkbox], .field > input[type=text], .field > input[type=search]):disabled,
 :where(.btn, .seg button, .seg-b, .opt)[aria-disabled="true"] {
   opacity: var(--disabled-opacity); cursor: default; }
+.btn:disabled, .btn[aria-disabled="true"] { --btn-line: var(--field-line); } /* its outline says it is a button still */
 /* busy (ui/busy.js): a command in flight. The pointer says "wait" on an enabled control only (a locked one keeps its default cursor; the
    :enabled:not([aria-disabled]) makes this rule (0,3,0), past the pointer rule (0,2,0)). The cue: a 2px bar in the text's own colour along
    the foot (currentColor follows the label on every fill, so no colour is defined here) and an underline on the label, which forced colours
