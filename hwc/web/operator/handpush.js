@@ -2,11 +2,14 @@
 // (a short push away from the camera). The orbit camera keeps every press that misses the robot. onPush(force [x,y,z] N, seconds)
 // is sent at most every PERIOD ms while held; seconds is how long the host may hold it without another, so a lost release ends.
 //   handPush(v, { meshes: () => [...], controls, onPush, newtonsPerMetre? })  -> { pushing: () => boolean, dispose }
+import { BATCHED } from '../shared/batch.js';
+
 const PERIOD = 50, HOLD_S = 0.15, TAP_MS = 250, SLOP = 6, TAP_N = 6, TAP_S = 0.1, MAX_N = 12;
 
 export function handPush(v, { meshes, controls, onPush, newtonsPerMetre = 60 }) {
   const { THREE, camera } = v, el = v.renderer.domElement;
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane();
+  ray.layers.enable(BATCHED); // a part its batch draws is still the one hit (shared/batch.js)
   let grab = null;
   const aim = (e) => {
     const r = el.getBoundingClientRect();
