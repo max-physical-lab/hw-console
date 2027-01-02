@@ -20,6 +20,8 @@ from hwc.serve.simjoint.motion import Joint, Track
 
 AXIS_MM = 60.0  # nearer the yaw axis than this, the bearing counts for less
 MISS_MM = 10.0  # farther than this from the target, the tip has not reached it
+TURN = 0.15  # rad, the most the yaw turns for one move of the hand
+ELBOW = 0.8  # rad, the bend the other branch is tried from
 
 
 def _wrap(a: float) -> float:
@@ -74,18 +76,33 @@ class Reach:
         turn = _wrap(math.atan2(rel[1], rel[0]) - self.ahead - self.sense * q[i])
         if abs(turn) > math.pi / 2:
             turn -= math.copysign(math.pi, turn)  # past the axis: lean back instead
-        turn *= min(1.0, float(np.linalg.norm(rel)) / AXIS_MM)
-        for option in (turn, turn - math.copysign(math.pi, turn)):
-            if lo[i] <= q[i] + self.sense * option <= hi[i]:
-                return float(q[i] + self.sense * option)
-        return float(np.clip(q[i] + self.sense * turn, lo[i], hi[i]))
+        turn *= min(1.0, float(np.linalg.norm(rel)) / AXIS_MM) ** 3
+        # a yaw at its limit stops there (a miss is better than a half turn the hand did not ask for), and never leaps
+        return float(np.clip(q[i] + self.sense * np.clip(turn, -TURN, TURN), lo[i], hi[i]))
+
+    def miss(self, q: np.ndarray, target: np.ndarray) -> float:
+        return float(np.linalg.norm(self.at(q) - target))
 
     def solve(self, start: np.ndarray, target: np.ndarray, pitch: float | None = None,
               lo: np.ndarray | None = None, hi: np.ndarray | None = None) -> np.ndarray:
-        """From `start` to the nearest pose with the tip at `target` (mm) inside the limits; out of reach gives the closest."""
+        """From `start` to the nearest pose with the tip at `target` (mm) inside the limits; out of reach gives the closest.
+        Where the branch it is on cannot get there and the other elbow can, it takes the other."""
         lo, hi = self.lo if lo is None else lo, self.hi if hi is None else hi
-        q = np.array(start, float)
-        pitch = self.pitch(q) if pitch is None else pitch
+        start = np.array(start, float)
+        pitch = self.pitch(start) if pitch is None else pitch
+        q = self._descend(start, target, pitch, lo, hi)
+        if len(self.drive) > 1 and self.miss(q, target) > MISS_MM:
+            elbow = self.drive[-1]
+            for bend in (-ELBOW, ELBOW):
+                seed = start.copy()
+                seed[elbow] = np.clip(bend, lo[elbow], hi[elbow])
+                other = self._descend(seed, target, pitch, lo, hi)
+                if self.miss(other, target) <= MISS_MM:
+                    return other
+        return q
+
+    def _descend(self, start: np.ndarray, target: np.ndarray, pitch: float, lo: np.ndarray, hi: np.ndarray) -> np.ndarray:
+        q = start.copy()
 
         def keep(p: np.ndarray) -> np.ndarray:
             if self.level is not None:
@@ -124,9 +141,13 @@ class Reach:
                 live.end_path()
                 live.mode = self._mode = Stream(Track(self.joints, live.commanded), live.t)
                 self._pitch = self.pitch(live.commanded)
+                self._from = None if self.yaw is None else float(live.commanded[self.yaw])
             target = np.array(p, float)
+            lo, hi = self.lo.copy() if lo is None else lo.copy(), self.hi.copy() if hi is None else hi.copy()
+            if self.yaw is not None:
+                lo[self.yaw], hi[self.yaw] = max(lo[self.yaw], self._from - math.pi), min(hi[self.yaw], self._from + math.pi)
             goal = self.solve(live.mode.filter.goal, target, self._pitch, lo, hi)
             live.mode.set(goal)
             live.started_by = page
             self.last = {"p": [round(float(v), 1) for v in target],
-                         "miss": round(float(np.linalg.norm(self.at(goal) - target)), 1)}
+                         "miss": round(self.miss(goal, target), 1)}
