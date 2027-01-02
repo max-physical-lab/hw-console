@@ -6,7 +6,7 @@
 //
 // Options: display, draw the display model (hwc/display.mjs: model_display.glb), its coarse preview (model_preview.glb) first: boot
 // resolves with the preview drawn, and the display model's geometry replaces it when it arrives (`parts.detail` resolves then; a
-// copy made from a part's geometry is made again there). Off: the model as built (captures stay exact). robotId, the id a legacy v1 rig is called (kin/rigv1.js; default rig_v1); assets, the directory the files are in (a URL ending in /); files, the names when they are not hwc
+// copy made from a part's geometry is made again there). No preview there: the model as built. Off: the model as built (captures stay exact). robotId, the id a legacy v1 rig is called (kin/rigv1.js; default rig_v1); assets, the directory the files are in (a URL ending in /); files, the names when they are not hwc
 // build's ({catalog, robot, model}); scene, the MJCF scene whose static parts are drawn; ground, 'pedestal' (a
 // disc under a bounded model) or 'endless' (a walker's grid floor; default: endless for a free base); attach(drawn, ctx)
 // -> kin, a consumer's own handle on the drawn robot (`drawn` is attachRobot's; default kin = drawn); extend(ctx),
@@ -39,8 +39,16 @@ export async function boot(container, status, { coalesce = false, simplify = 0, 
   const tally = makeTally(urls.map((url) => url.split('/').pop()), (loaded, total, done, waiting) =>
     progress.bytes('download', loaded, total,
       `${done}/${urls.length} files${waiting.length ? ` · waiting for ${waiting.join(', ')}` : ''}`));
-  const [cat, rigBytes, glb] = await Promise.all(urls.map((url, i) =>
-    fetchBytes(url, tally.part(i)).then((b) => { tally.end(i); return b; })));
+  // an assets directory without a preview (a model pinned as files, no `hwc build` there) draws the model as built
+  let coarse = !!names.preview;
+  const [cat, rigBytes, glb] = await Promise.all(urls.map((url, i) => fetchBytes(url, tally.part(i))
+    .catch((e) => {
+      if (i !== 2 || !coarse) throw e;
+      coarse = false;
+      console.warn(`no display preview (${e.message}): the model as built is drawn`);
+      return fetchBytes(`${assets}${/** @type {{model?: string}} */ (files).model ?? NAMES.model}`, tally.part(i));
+    })
+    .then((b) => { tally.end(i); return b; })));
   progress.end('download');
   progress.begin('parse');
   const meshes = await v.load(glb.buffer, { simplify });
@@ -65,7 +73,7 @@ export async function boot(container, status, { coalesce = false, simplify = 0, 
   const more = extend({ v, parts, kin, drawn, robot, raw, catalog, status });
   if (embedded) report({ picture: portrait(v, parts.root) }); // the shell's machine switcher
   progress.end('scene');
-  if (names.preview) parts.detail = sharpen(v, parts, drawn, `${assets}${names.model}`);
+  if (coarse) parts.detail = sharpen(v, parts, drawn, `${assets}${names.model}`);
   return { v, parts, kin, drawn, robot, raw, catalog, robotHash: await hash, ...more };
 }
 
