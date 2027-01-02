@@ -63,25 +63,23 @@ hwc parity diff a.json b.json [--json]           # exit 1, names the first diffe
 
 Exit code 0 = ok, 1 = problems, 2 = bad usage. With `--json` stdout is one object: `{"ok", "errors": [{"where", "message", "fix"}], "warnings", "placeholders", "summary"}`.
 
-## A new machine: from a design to a page
+## A new machine in ten minutes
 
-For a machine with nothing special: no python, no web, one settings file (`hwc.json`), generated once and kept.
+No python and no web of its own: `hwc.json` (generated once, kept) is the only settings file.
 
-1. Get the source. A 3D Builds design: export it to a `.json` (`$cad model.export <project dir> '{"file":"x.json","minutes":20}'`).
-   Or take an MJCF / URDF with its meshes beside it.
-2. `uv run hwc new <name> --from <file> --port <port> --like ../<another machine>` (`--like` copies its hosts and allowed
-   addresses; without it the machine is local only). It prints each joint, its range and servo; `(assumed)` marks a servo it
-   could not tell from the design, and a joint without a motor is listed as held.
-3. `uv run hwc sim <dir>` and open the address it prints.
-4. To a host: `git add -A && git commit`, then `uv run hwc ops deploy --prepare-only main` and `uv run hwc ops deploy sim main`.
+1. **From a 3D Builds link**, fetch into one folder `F`, with the artifact tools: `list_files`, then `read_file` with `paths` (32 files,
+   4 MiB a call; send the calls together): `project/main.asm.txt`, `manifest.txt`, `design.json`, every `*.part.txt` and `*.step*.txt`.
+   Skip `*.mesh.txt`, `*.stress.txt`, `*.test.txt`. Also the type's `artifact-type/cli.mjs`; set up `$cad` as its `SKILL.md` says.
+2. Export (one long kernel run; start it at once, in the background): `$cad model.export F '{"file":"x.json","minutes":20}'`.
+   **From URDF / MJCF** instead: skip 1 and 2; the meshes lie beside the file. A GLB alone has no joints: write an MJCF for it.
+3. `uv run --project <hw-console> hwc new <name> --from F/x.json --port <port> --like ../<another machine>`
+   (`--like`: its hosts and allowed addresses). It prints every joint, range and servo; `(assumed)` = servo unknown, held = no motor.
+4. `cd <name> && uv run hwc sim` then open `http://127.0.0.1:<port>/control.html`: dials and drag move the joints.
+5. To the host: `git add -A && git commit -m import && uv run hwc ops deploy --prepare-only main && uv run hwc ops deploy sim main`.
 
-The design changed: run step 2 again (same command); `hwc.json` is kept and it says which joints changed.
-
-What the design cannot know goes in `hwc.json` `sim` (all optional): `omit` (part name patterns left out), `stand_mm`, `title`,
-and `joints.<name>`: `servo` (a key of `hwc/sim/servos.json`), `gear`, `park`, `home`, `vmax`, `limits` (deg or mm), `label`,
-`passive`. A machine that needs its own panel adds `web/control.html` calling `startMachinePage({ windows, panels })`.
-
-A machine on wheels is held on a stand: balancing is not simulated. Closed chains are not imported.
+Design changed: repeat 1 to 3; `hwc.json` is kept and the changed joints are listed. Optional in `hwc.json` `sim`: `omit`, `stand_mm`,
+`title`, `joints.<name>.{servo (hwc/sim/servos.json), gear, park, home, vmax, limits, label, passive}`. Own panels:
+`web/control.html` calling `startMachinePage({ windows, panels })`. Wheels are held on a stand (no balancing); closed chains are refused.
 
 ## `hwc build`
 
