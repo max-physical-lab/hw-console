@@ -32,3 +32,7 @@ body.phone:has(.hubs:not([hidden])) .console:not(.open) > .foot { grid-row: 1; g
   body.phone .console { right: auto; width: min(420px, calc(100vw - min(360px, 46vw) - 2 * var(--space-3))); }
 }
 
+/* inside the app shell (its bar names the machine): closed, the status and ⋯ on one row */
+html[data-embed] body.phone .console:not(.open) { grid-template-columns: minmax(0, 1fr) auto; }
+html[data-embed] body.phone .console:not(.open) > .foot { grid-row: 1; grid-column: 1; align-self: center; border: 0; }
+html[data-embed] body.phone .console > .more { grid-column: 2; }

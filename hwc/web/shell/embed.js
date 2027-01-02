@@ -39,7 +39,25 @@ export function embed({ stop } = {}) {
   return { report };
 }
 
+/** A page behind another one draws next to nothing: its animation frames come once a second (not never: a model still loads and a page
+ * started out of sight finishes starting). */
+function throttleHidden() {
+  const raf = window.requestAnimationFrame.bind(window);
+  const waiting = /** @type {Map<number, FrameRequestCallback>} */ (new Map());
+  let next = -1;
+  window.requestAnimationFrame = (fn) => {
+    if (visible) return raf(fn);
+    const id = next--;
+    waiting.set(id, fn);
+    setTimeout(() => { const f = waiting.get(id); if (f && waiting.delete(id)) raf(f); }, 1000);
+    return id;
+  };
+  const cancel = window.cancelAnimationFrame.bind(window);
+  window.cancelAnimationFrame = (id) => { if (!waiting.delete(id)) cancel(id); };
+}
+
 if (embedded) {
+  throttleHidden();
   document.documentElement.dataset.embed = '';
   window.addEventListener('message', (e) => {
     if (e.source !== window.parent || e.data?.hwc !== 'shell') return;

@@ -32,6 +32,7 @@ LOCAL = {"127.0.0.1", "localhost", "::1"}  # the names this computer's pages rea
 LOGIN = "Tailscale-User-Login"
 FORWARDED = ("X-Forwarded-For", "Forwarded", LOGIN)  # set by a proxy in front (tailscale serve)
 HINT = "HWC_ALLOW"
+STOP_PATH = "/api/stop"  # the one request a page of another hub of the lab may make: a Stop moves nothing
 
 
 @dataclass(frozen=True)
@@ -83,6 +84,11 @@ class Allow:
         except ValueError:
             return False
 
+    def _stop_from_lab(self, request: web.Request, origin: str) -> bool:
+        """A Stop from a page whose own address this server would let in (the app shell, served by another hub of the lab)."""
+        host = _hostname(origin)
+        return request.path == STOP_PATH and (_loopback(host) or self._listed(host))
+
     def why(self, request: web.Request) -> str | None:
         """Why `request` is refused, or None."""
         try:
@@ -92,7 +98,7 @@ class Allow:
         if host not in self.hosts:
             return f"host {request.host} is not this computer"
         origin = request.headers.get("Origin")
-        if origin is not None and not self.own(request) and _hostname(origin) not in self.names:
+        if origin is not None and not self.own(request) and _hostname(origin) not in self.names and not self._stop_from_lab(request, origin):
             return f"origin {origin} is not this server's"
         peer = request.remote
         if _loopback(peer):

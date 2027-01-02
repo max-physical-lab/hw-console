@@ -21,7 +21,7 @@ LISTENER = re.compile(rf"""addEventListener\(\s*['"]{INPUT_EVENT}['"]""")
 HANDLER = re.compile(rf"""(?:\.|\s)on{INPUT_EVENT}\s*=""")  # el.onclick = f, <b onclick="...">
 IK_NAMES = re.compile(r"inverseKin|solveIK|\bikSolve|\bik\(", re.IGNORECASE)
 WEB = ROOT / "hwc" / "web"
-PAGE_DIRS = {"control", "operator", "replay", "ui"}  # the top-level directories of the input and operator code
+PAGE_DIRS = {"control", "operator", "replay", "shell", "ui"}  # the top-level directories of the input and operator code
 
 
 def tracked(*suffixes: str) -> list[str]:

@@ -31,7 +31,7 @@ from typing import Any, Protocol
 from aiohttp import WSCloseCode, WSMsgType, web
 
 from hwc import serve
-from hwc.serve.access import ALLOW, HINT, Allow, guard, preflight, sibling_cors
+from hwc.serve.access import STOP_PATH, ALLOW, HINT, Allow, guard, preflight, sibling_cors
 from hwc.serve.gate import Gate
 from hwc.serve.inbox import refusal
 from hwc.serve.control.lease import Lease, on_page
@@ -80,7 +80,8 @@ class Config:
 @web.middleware
 async def no_cache(request: web.Request, handler):
     resp = await handler(request)
-    resp.headers["Cache-Control"] = "no-cache"
+    if "immutable" not in resp.headers.get("Cache-Control", ""):  # (a build's module: hwc.serve.built)
+        resp.headers["Cache-Control"] = "no-cache"
     return resp
 
 
@@ -267,6 +268,15 @@ async def socket(request: web.Request) -> web.WebSocketResponse:
     return ws
 
 
+async def stop(request: web.Request) -> web.Response:
+    """POST /api/stop: the machine's Stop without a socket (the app shell's button, when a page's line is down or not loaded). Nobody's
+    lease holds it back, and a page on the tailnet may press it on any hub (hwc.serve.access). {ok}: the session took it."""
+    live = request.app[HUB].live
+    ok = bool(live is not None and live.thread.is_alive() and live.command({"type": "power", "action": "stop"}, 0))
+    origin = request.headers.get("Origin")
+    return web.json_response({"ok": ok}, status=200 if ok else 503, headers={"Access-Control-Allow-Origin": origin} if origin else {})
+
+
 async def _prewarm(app: web.Application) -> None:
     app[HUB]._spawn(app[HUB].prewarm())
 
@@ -286,6 +296,7 @@ def make_app(config: Config, *, allow: str | Allow | None = None, bind: str | No
     app.on_shutdown.append(lambda a: a[HUB].going())
     app.on_cleanup.append(lambda a: a[HUB].shutdown())
     app.router.add_get("/ws", socket)
+    app.router.add_post(STOP_PATH, stop)
     serve.mount(app, prefix)
     return app
 

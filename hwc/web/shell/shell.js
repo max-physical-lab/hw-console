@@ -7,6 +7,9 @@ import { getTheme, initTheme } from '../shared/theme.js';
 import { address, frameUrl, resolve, VIEWS } from './route.js';
 
 const POLL_MS = 2000;
+const STOP_MS = 1500; // a Stop not confirmed by then is said to be unconfirmed
+const SAID_MS = 5000;
+const WARM_MS = 1500; // the other machines' pages start this long after the one on screen, so it has the line first
 
 /** One choice of a few, each a link to a place. @param {string} label */
 function choices(label) {
@@ -39,12 +42,13 @@ function choices(label) {
   };
 }
 
-/** @param {{ get: () => Promise<{ machines: import('./route.js').Machine[] }>, root?: HTMLElement, poll?: number }} o */
-export function startShell({ get, root = document.body, poll = POLL_MS }) {
+/** @param {{ get: () => Promise<{ machines: import('./route.js').Machine[] }>, root?: HTMLElement, poll?: number, post?: (url: string) => Promise<Response> }} o */
+export function startShell({ get, root = document.body, poll = POLL_MS, post = (url) => fetch(url, { method: 'POST', signal: AbortSignal.timeout(STOP_MS) }) }) {
   const machinesNav = choices('Machine'), hubsNav = choices('Simulated or real'), viewsNav = choices('View');
   const state = el('span', { class: 'sh-state', role: 'status' }), driver = el('span', { class: 'sh-driver' });
-  const stop = button('Stop', () => send(current(), { type: 'stop' }), { variant: 'danger', title: 'stop this machine now' });
-  const bar = el('header', { class: 'sh-bar' }, machinesNav.root, hubsNav.root, viewsNav.root, el('div', { class: 'sh-end' }, state, driver, stop));
+  const stop = button('Stop', () => press(), { variant: 'danger', title: 'stop this machine now' });
+  const unsure = el('span', { class: 'sh-unsure', role: 'alert' });
+  const bar = el('header', { class: 'sh-bar' }, machinesNav.root, hubsNav.root, viewsNav.root, el('div', { class: 'sh-end' }, unsure, state, driver, stop));
   const stage = el('main', { class: 'sh-stage' });
   const empty = el('p', { class: 'sh-empty' });
   stage.append(empty);
@@ -59,41 +63,83 @@ export function startShell({ get, root = document.body, poll = POLL_MS }) {
   /** @param {{ node: HTMLIFrameElement } | undefined} f @param {Record<string, unknown>} message */
   const send = (f, message) => f?.node.contentWindow?.postMessage({ hwc: 'shell', ...message }, '*');
 
+  let hub = /** @type {import('./route.js').Hub | null} */ (null), shownName = '', timer = /** @type {any} */ (0), warmed = false;
+  // Stop goes two ways at once: straight to the hub (no socket, no page needed) and into the page (one built before /api/stop).
+  // Only the hub's own yes counts; anything else is said.
+  function press() {
+    send(current(), { type: 'stop' });
+    if (!hub) return;
+    const name = shownName;
+    const say = (/** @type {string} */ text) => {
+      unsure.textContent = text;
+      clearTimeout(timer);
+      if (text) timer = setTimeout(() => say(''), SAID_MS);
+    };
+    say('');
+    post(new URL('/api/stop', hub.url).href).then((r) => { if (!r.ok) throw new Error(); },
+    ).catch(() => say(`${name}: Stop not confirmed. Use the power switch`));
+  }
   const paintEnd = () => {
     const said = current()?.said ?? {};
     state.textContent = said.state ?? '';
     state.dataset.tone = said.tone ?? '';
     driver.textContent = said.driver ? `Driver: ${said.driver}` : '';
-    stop.hidden = !said.stop;
+    stop.hidden = !hub || hub.up === false;
   };
 
-  /** @param {NonNullable<ReturnType<typeof resolve>>} place */
-  function show({ machine, hub, view }) {
-    const next = `${machine.id}/${hub.name}/${view}`;
-    let f = frames.get(next);
+  /** The frame of a place, made once. @param {NonNullable<ReturnType<typeof resolve>>} place */
+  function frameOf({ machine, hub: h, view }) {
+    const id = `${machine.id}/${h.name}/${view}`;
+    let f = frames.get(id);
     // a hub that does not run gets no frame (a browser's error page is not a view of the app); one that came back is loaded then
-    if (!f && hub.up !== false) {
-      const node = el('iframe', { title: `${machine.title} ${hub.name} ${view}`, allow: 'clipboard-write; fullscreen' });
-      f = { node, said: {}, url: frameUrl(hub, view) };
-      node.addEventListener('load', () => {
-        send(f, { type: 'theme', theme: getTheme() });
-        send(f, { type: 'show', on: key === next });
-      });
-      node.src = f.url;
-      frames.set(next, f);
-      stage.append(node);
+    if (f || h.up === false) return f;
+    const node = el('iframe', { class: 'off', title: `${machine.title} ${h.name} ${view}`, allow: 'clipboard-write; fullscreen' });
+    f = { node, said: {}, url: frameUrl(h, view) };
+    node.addEventListener('load', () => {
+      send(f, { type: 'theme', theme: getTheme() });
+      send(f, { type: 'show', on: key === id });
+      if (key === id) node.focus();
+    });
+    node.src = f.url;
+    frames.set(id, f);
+    stage.append(node);
+    return f;
+  }
+
+  /** The other machines' simulated pages, started out of sight: a switch to one shows its model at once. */
+  function warm() {
+    const at_ = resolve(machines, at);
+    for (const m of machines) {
+      if (m.id === at_?.machine.id) continue;
+      const place = resolve(machines, { m: m.id, hub: m.hubs.find((h) => h.name === 'sim')?.name, view: 'control' });
+      if (place && place.hub.name === 'sim' && place.hub.up !== false) frameOf(place);
     }
+  }
+
+  /** @param {NonNullable<ReturnType<typeof resolve>>} place */
+  function show(place) {
+    const { machine, view } = place;
+    const next = `${machine.id}/${place.hub.name}/${view}`;
+    const f = frameOf(place);
+    hub = place.hub;
+    shownName = `${machine.title} ${place.hub.name.toUpperCase()}`;
     if (next !== key) {
       send(current(), { type: 'show', on: false });
       key = next;
+      unsure.textContent = '';
       send(f, { type: 'show', on: true });
+      f?.node.focus();
     }
     for (const [k, o] of frames) o.node.classList.toggle('off', k !== key);
-    empty.textContent = f ? '' : `${machine.title} ${hub.name.toUpperCase()} is not running`;
+    empty.textContent = f ? '' : `${shownName} is not running`;
     empty.hidden = !!f;
-    document.title = `${machine.title} ${hub.name.toUpperCase()}`;
-    document.documentElement.dataset.hub = hub.name;
+    document.title = shownName;
+    document.documentElement.dataset.hub = place.hub.name;
     paintEnd();
+    if (!warmed && f) {
+      warmed = true;
+      f.node.addEventListener('load', () => setTimeout(warm, WARM_MS), { once: true });
+    }
   }
 
   function paint() {
@@ -136,7 +182,7 @@ export function startShell({ get, root = document.body, poll = POLL_MS }) {
     paint();
   });
   window.addEventListener('keydown', (e) => { // a key pressed with the bar focused; the frame's keys are its own
-    if (e.key === 'Escape') send(current(), { type: 'stop' });
+    if (e.key === 'Escape') press();
   });
   initTheme(() => frames.forEach((f) => send(f, { type: 'theme', theme: getTheme() })));
 

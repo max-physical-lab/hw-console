@@ -33,6 +33,9 @@
 
 /* inside the app shell (web/shell/): its bar says which machine and holds the page's top edge */
 html[data-embed] .console .head, html[data-embed] .machine-edge { display: none; }
+/* the shell's bar holds the one Stop (it presses this one too): visibility keeps the card's grid, and click() still works */
+html[data-embed] [data-stop] { visibility: hidden; }
+html[data-embed] .stopdock { display: none; }
 
 /* DRIVER (lease.js) */
 .console .driver { padding-left: 14px; }
