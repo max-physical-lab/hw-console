@@ -12,7 +12,7 @@ export function holdKeys(map, onChange, { target = window } = {}) {
   target.addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
     if (k === 'meta') { letGo(); return; }
-    if (!(k in map) || typing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (!(k in map) || e.defaultPrevented || typing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
     e.preventDefault();
     if (!held.has(k)) { held.add(k); push(); }
   });
