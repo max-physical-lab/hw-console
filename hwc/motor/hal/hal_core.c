@@ -6,6 +6,7 @@
 
 #include "app_priv.h"
 #include "fw_cfg.h" /* FW_CAN_RATE */
+#include "fw_internal.h" /* the core functions the port reads: fw_amin, fw_bus_of, fw_acquiring */
 #include "fw_log.h"
 #include "hal_can.h"
 #include "hal_port.h"

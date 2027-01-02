@@ -3,6 +3,7 @@
 #include <stdio.h>
 
 #include "app_priv.h"
+#include "fw_internal.h"
 #include "hal_port.h"
 #include "hal_skip.h"
 
