@@ -137,7 +137,7 @@ class Reach:
             raise ValueError("reach: p is x y z in mm")
         with live.lock:
             if live.power != "on":
-                raise Refused(f"motors_off: press Enable first (the machine is {live.power})")
+                raise Refused(f"motors_off: press Power on first (the machine is {live.power})")
             if not isinstance(live.mode, Stream) or live.mode is not self._mode:
                 live.end_path()
                 live.mode = self._mode = Stream(Track(self.joints, live.commanded), live.t)

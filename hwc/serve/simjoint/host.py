@@ -81,7 +81,7 @@ def _target(live: "SimJoints", msg: dict) -> list[float]:
 
 def _must_be_on(live: "SimJoints") -> None:
     if live.power != "on":
-        raise Refused(f"motors_off: press Enable first (the machine is {live.power})")
+        raise Refused(f"motors_off: press Power on first (the machine is {live.power})")
 
 
 def power(live: "SimJoints", page: Any, msg: dict) -> None:
