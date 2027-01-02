@@ -66,7 +66,8 @@ def _thin(path: Path) -> None:
     corners = np.frombuffer(data, facet, count, 84)["v"].reshape(-1, 3)
     found = np.unique(corners, axis=0, return_inverse=True)
     points, at = np.asarray(found[0]), np.asarray(found[1])
-    points, faces = fast_simplification.simplify(points, at.reshape(-1, 3).astype(np.int32), target_count=STL_FACES * 3 // 4)
+    made = fast_simplification.simplify(np.asarray(points, np.float64), at.reshape(-1, 3).astype(np.int32), target_count=STL_FACES * 3 // 4)
+    points, faces = np.asarray(made[0]), np.asarray(made[1])
     out = np.zeros(len(faces), facet)
     out["v"] = points[faces]
     path.write_bytes(data[:80] + len(faces).to_bytes(4, "little") + out.tobytes())

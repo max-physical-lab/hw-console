@@ -206,7 +206,8 @@ def _welded(tris: np.ndarray, keep: float) -> tuple[np.ndarray, np.ndarray]:
     f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]
     want = max(600, int(keep * len(f)))
     if len(f) > want:
-        v, f = fast_simplification.simplify(v.astype(np.float32), f.astype(np.int32), target_count=want, agg=5)
+        out = fast_simplification.simplify(np.asarray(v, np.float64), f.astype(np.int32), target_count=want, agg=5)
+        v, f = np.asarray(out[0]), np.asarray(out[1])
     return v, f
 
 
