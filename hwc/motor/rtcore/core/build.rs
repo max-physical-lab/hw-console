@@ -51,8 +51,8 @@ const WANTED: &[(&str, &str, &str)] = &[
     ("MAX_TEXT", "FW_MAX_TEXT", "usize"),
     ("AUX_TEXT", "FW_AUX_TEXT", "usize"),
     ("ENDLESS", "FW_ENDLESS", "bool"),
-    ("FOLD_DWELL", "FW_FOLD_DWELL", "f64"),
-    ("FOLD_STILL", "FW_FOLD_STILL", "f64"),
+    ("FOLD_DWELL", "FOLD_DWELL", "f64"),
+    ("FOLD_STILL", "FOLD_STILL", "f64"),
     ("REST_MOTOR", "FW_REST_MOTOR", "f64"),
 ];
 
@@ -60,7 +60,7 @@ const WANTED: &[(&str, &str, &str)] = &[
 /// coordinate is zero (`c`) is read at `c = 0`.
 const PER_AXIS: &[(&str, &str)] = &[
     ("RATIO", "FW_RATIO_OF(i)"),
-    ("TURN_BUDGET", "FW_TURN_BUDGET_OF(i)"),
+    ("TURN_BUDGET", "TURN_BUDGET_OF(i)"),
     ("SLEW", "FW_SLEW(i)"),
     ("ACCEL_LIM", "FW_ACCEL_LIM_OF(i)"),
     ("Q_LO", "FW_Q_LO_OF(i, 0.0)"),
@@ -223,6 +223,20 @@ fn main() -> Result<(), String> {
     let app = texts.get("fw_app.h").ok_or("fw_app.h was not read")?;
     let resets = enum_members(app, "FW_RESET_POWER")?;
 
+    // The fold's own numbers stay in fw_fold.c (the firmware's identity hashes its text): their lines are compiled here too.
+    let fold = core.join("fw_fold.c");
+    let fold = std::fs::read_to_string(&fold).map_err(|e| format!("{}: {e}", fold.display()))?;
+    for line in fold.lines().filter(|l| l.starts_with("#define FOLD_")) {
+        writeln!(source, "{line}").map_err(|e| e.to_string())?;
+    }
+    // An endless axis' travel after a rest before the end of its drive's range, a motor turn kept (rad of the axis); 0: none ends.
+    source.push_str(
+        "#if FW_ENDLESS\n\
+         #define TURN_BUDGET_OF(i) ((FW_F5_TURNS * FW_TWO_PI - FOLD_AT - FW_TWO_PI) / FW_RATIO_OF(i))\n\
+         #else\n\
+         #define TURN_BUDGET_OF(i) 0.0\n\
+         #endif\n",
+    );
     source.push_str(
         "#define IS_FLOAT(x) _Generic((x), float: 1, double: 1, default: 0)\n\
          #define SHOW(label, x) do { if (IS_FLOAT(x)) printf(\"%s f %.17g\\n\", label, (double)(x)); \\\n\

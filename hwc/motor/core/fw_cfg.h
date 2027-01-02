@@ -95,17 +95,6 @@ static const double fw_ft_t[9] = {FW_FT(0), FW_FT(1), FW_FT(2), FW_FT(3), FW_FT(
 
 #define FW_REST_MOTOR 0.32 /* motor rad/s: a drive's speed read is coarse in motor counts */
 #define FW_REST_OF(i) (FW_REST_MOTOR / FW_RATIO_OF(i)) /* crank rad/s */
-/* The fold of an endless axis (fw_fold.c): a target that has stood FW_FOLD_STILL (motor rad) for FW_FOLD_DWELL, at rest and past
- * FW_FOLD_AT_TURNS motor turns, is zeroed. So after a rest an axis has FW_TURN_BUDGET_OF (crank rad) to go either way, a turn of margin
- * kept: what the host's player rests before using up (rtcore engine/tick/turns.rs) */
-#define FW_FOLD_DWELL 0.5
-#define FW_FOLD_STILL 0.01
-#if FW_ENDLESS
-#define FW_FOLD_AT_TURNS (FW_F5_TURNS / 2.0)
-#define FW_TURN_BUDGET_OF(i) ((FW_F5_TURNS - FW_FOLD_AT_TURNS - 1.0) * FW_TWO_PI / FW_RATIO_OF(i))
-#else
-#define FW_TURN_BUDGET_OF(i) 0.0
-#endif
 #define FW_SETTLE 0.05
 #define FW_ENABLE_TRIES 2 /* a drive that did not take F3 1 gets it again this many times (FW_SETTLE apart) before the Enable faults: a frame lost on a loaded bus (docs/hardware/controller-g474.md) */
 #define FW_QUIET 2e-3
