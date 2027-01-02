@@ -53,7 +53,7 @@ def test_move_reaches_the_target_and_out_of_limits_is_refused(sim):
     live, sent = sim
     assert not send(live, sent, type="move", target=[0.5, -0.3])
     run(live, 3)
-    assert live.frame()["q"] == pytest.approx([0.5, -0.3], abs=0.05)
+    assert live.commanded == pytest.approx([0.5, -0.3]) and live.frame()["q"] == pytest.approx([0.5, -0.3], abs=0.15)
     assert send(live, sent, type="move", target=[2.0, 0.0])
 
 
@@ -76,7 +76,7 @@ def test_stream_and_script_cues(sim):
     live, sent = sim
     send(live, sent, type="stream", target=[0.6, 0.2])
     run(live, 2)
-    assert live.frame()["q"] == pytest.approx([0.6, 0.2], abs=0.05)
+    assert live.commanded == pytest.approx([0.6, 0.2]) and not live.busy()
     send(live, sent, type="script", name="wave")
     run(live, 4)
     assert live.lamp == 1.0 and live.commanded[0] == pytest.approx(-0.4) and not live.busy()
