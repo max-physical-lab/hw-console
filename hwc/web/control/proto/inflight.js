@@ -45,7 +45,7 @@ export function endWord(...keys) {
 }
 
 /** @typedef {{ now: () => number, after: (ms: number, fn: () => void) => (() => void) }} Clock */
-/** @typedef {'asking' | 'shown' | 'refused' | 'timeout' | 'dropped'} State */
+/** @typedef {'asking' | 'shown' | 'refused' | 'timeout' | 'lapsed' | 'dropped'} State  timeout: an answer was due and none came; lapsed: none was due */
 /** @typedef {{ state: State, values: any, ask: number, t0: number, stop: (() => void) | null, seen: number, ran: boolean, pre: Run | null, why?: string | null, answered?: string }} Entry */
 /** @typedef {{ name: string, elapsed: number, T: number }} Run */
 /** @typedef {import('./confirm.js').Confirm} Confirm */
@@ -82,12 +82,14 @@ export function makeInflight(clock = realClock) {
     changed(key);
     return true;
   };
+  // the wait ran out. Only a command something can confirm was left unanswered: any other just stops asking
+  const lapse = (/** @type {string} */ key) => end(key, confirmOf(key).by === 'none' ? 'lapsed' : 'timeout');
   // a Stop whose certification is winding down (the frame shows it): its wait runs to the planning wait from its press, not the ask wait
   const windTo = (/** @type {string} */ key, /** @type {Entry} */ e) => {
     e.stop?.();
     e.stop = clk.after(Math.max(0, policy.inflight.planning - (clk.now() - e.t0)), () => {
       if (map.get(key) === e)
-      end(key, 'timeout');
+      lapse(key);
     });
   };
   const get = (/** @type {string} */ key) => {
@@ -110,7 +112,7 @@ export function makeInflight(clock = realClock) {
       const ms = policy.inflight[confirmOf(key).timeout];
       e.stop = clk.after(ms, () => {
         if (map.get(key) === e)
-        end(key, 'timeout');
+        lapse(key);
       });
       map.set(key, e);
       changed(key);
@@ -125,7 +127,7 @@ export function makeInflight(clock = realClock) {
       e.stop?.();
       e.stop = clk.after(policy.inflight[confirmOf(key).timeout], () => {
         if (map.get(key) === e)
-        end(key, 'timeout');
+        lapse(key);
       });
     },
     /** A frame is received (hwc/web/control/link.js, before playout holds it): stamped with the receipt order, so a frame older than a press confirms nothing. */

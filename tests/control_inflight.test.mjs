@@ -32,7 +32,6 @@ const CASE = {
   ranges: { values: { pose: [0, 30], box: [] } },
   'power.stop': { values: {} }, // the board's reply identifies the Stop
   'calrun.job.stop': { values: {}, shows: { host: { recalibrate: { running: false } } }, notYet: { host: { recalibrate: { running: true } } } }, // by: 'frame' (a job view no longer running: hwc/web/control/proto/confirm.js)
-  'sim.preview': { values: { shot: [1, 2] } },
   'routines.compile': { values: { gen: 'sweep', params: {}, req: 1 } }, // by: 'reply' (the host's compiled, superseded or interrupted: hwc/web/control/script/compileloop.js message)
   'routines.get': { values: { name: 'wobble' } },
   'routines.save': { values: { name: 'wobble', compiled: 'a' } },
@@ -52,6 +51,13 @@ test('every command the confirm table names has a case here, and the table names
     if (c.by === 'frame') assert.equal(typeof c.shown, 'function', `${key}: a frame confirms it`);
   }
   assert.deepEqual(confirmOf('some.unlisted'), { by: 'none', timeout: 'ask' }, 'an unlisted command waits for a refusal or the lapse');
+});
+
+test('a command nobody registered never says it was not answered: its busy just ends at the ask wait', () => {
+  const clk = fakeClock(), s = makeInflight(clk);
+  s.begin('some.unlisted', {});
+  clk.advance(policy.inflight.ask);
+  assert.equal(s.get('some.unlisted').state, 'lapsed');
 });
 
 test('setConfirmTable refuses a frame entry with no shown test', () => {
@@ -103,7 +109,7 @@ test('asking → timeout on the policy wait of its command (fake clock): the sho
     clk.advance(ms - 1);
     assert.equal(s.get(key).state, 'asking', `${key}: still asking one ms before the lapse`);
     clk.advance(1);
-    assert.equal(s.get(key).state, 'timeout', `${key}: lapsed at ${ms} ms`);
+    assert.equal(s.get(key).state, confirmOf(key).by === 'none' ? 'lapsed' : 'timeout', `${key}: lapsed at ${ms} ms`);
     assert.equal(s.askedValues(key), null, `${key}: the page shows the host's again`);
   }
 });

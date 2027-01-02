@@ -7,12 +7,11 @@ import { setAxes } from '../hwc/web/control/axes.js';
 import { setVerbs } from '../hwc/web/control/verbmsg.js';
 import { plainRefusal, setPlainWords } from '../hwc/web/control/plain.js';
 import { setEndedWords } from '../hwc/web/control/routinefacts.js';
-import { BUILT_IN_CONFIRM, keyOf, setConfirmTable } from '../hwc/web/control/proto/confirm.js';
+import { BUILT_IN_CONFIRM, keyOf } from '../hwc/web/control/proto/confirm.js';
 import { inflight } from '../hwc/web/control/proto/inflight.js';
 import { makeRegistry } from '../hwc/web/control/window/registry.js';
 import { makeBinder } from '../hwc/web/control/window/defineWindow.js';
 import { makeRefusals } from '../hwc/web/control/refusals.js';
-import { OFF, stateOf } from '../hwc/web/control/gate/powerstate.js';
 import { reasonSlot } from '../hwc/web/control/notice.js';
 import { num } from '../hwc/web/control/ui.js';
 
@@ -24,38 +23,8 @@ export const HOME = [0, 12];
 export const VERB_ROWS = JSON.parse(readFileSync(new URL('./fixtures/toy_verbs.json', import.meta.url), 'utf8'));
 export function useVerbRows() { setVerbs(VERB_ROWS); }
 
-// ---- the confirmation table (proto/confirm.js) ----
-export const CONFIRM_TABLE = Object.freeze({
-  ...BUILT_IN_CONFIRM,
-  mode: { by: 'frame', timeout: 'planning', shown: (f, v) => f.host.mode === v.mode },
-  'sim.pause': { by: 'frame', timeout: 'ask', shown: (f, v) => !!f.paused === v.on },
-  'sim.timescale': { by: 'frame', timeout: 'ask', shown: (f, v) => Math.abs(f.k - v.k) < 1e-9 },
-  script: { by: 'frame', timeout: 'planning', shown: (f, v, e, now) => {
-    const s = f.host.script;
-    if (s?.name === v.name) {
-      if (e.pre?.name === v.name && s.elapsed > (now - e.t0) / 1000)
-        return false;
-      e.ran = true;
-      return s.elapsed < s.T;
-    }
-    return e.ran === true && !s;
-  } },
-  'calrun.recalibrate': { by: 'reply', timeout: 'ask' },
-  'calrun.job.stop': { by: 'frame', timeout: 'ask', rearm: true, stop: true, shown: (f) => (f.host?.recalibrate ? !f.host.recalibrate.running : undefined) },
-  'claim.take': { by: 'frame', timeout: 'ask', shown: (f, v) => f.lease?.holder != null && f.lease.holder === v.you },
-  'fan.set': { by: 'reply', timeout: 'ask', rearm: true },
-  'fan.get': { by: 'reply', timeout: 'ask', rearm: true },
-  'light.set': { by: 'reply', timeout: 'ask', rearm: true },
-  'light.get': { by: 'reply', timeout: 'ask', rearm: true },
-  move: { by: 'reply', timeout: 'planning' },
-  job: { by: 'reply', timeout: 'ask', rearm: true },
-  park: { by: 'frame', timeout: 'planning', shown: (f) => f.host?.mode === 'move' || stateOf(f) === OFF },
-  claim: { by: 'none', timeout: 'ask', rearm: true },
-  stream: { by: 'none', timeout: 'ask', rearm: true },
-  ranges: { by: 'none', timeout: 'ask', rearm: true },
-  'sim.preview': { by: 'none', timeout: 'ask', rearm: true },
-});
-setConfirmTable(CONFIRM_TABLE);
+// ---- the confirmation table (proto/confirm.js): the shared commands are built in, and this machine has none of its own ----
+export const CONFIRM_TABLE = BUILT_IN_CONFIRM;
 
 // ---- plain words ----
 export const PLAIN_WORDS = {
