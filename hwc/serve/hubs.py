@@ -70,7 +70,11 @@ async def probe(session: aiohttp.ClientSession, origin: str) -> dict[str, Any]:
             if r.status != 200:
                 return {"up": False, "why": f"HTTP {r.status}"}
             d: dict[str, Any] = await r.json()
-    except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as e:
+    except asyncio.TimeoutError:
+        return {"up": False, "why": "timeout"}
+    except aiohttp.ClientConnectorError as e:  # refused: the computer answers, nothing listens
+        return {"up": False, "why": "refused" if isinstance(e.os_error, ConnectionRefusedError) else "unreachable"}
+    except (aiohttp.ClientError, ValueError) as e:
         return {"up": False, "why": type(e).__name__}
     m: dict[str, Any] = d.get("machine") or {}
     power: dict[str, Any] = d.get("power") or {}

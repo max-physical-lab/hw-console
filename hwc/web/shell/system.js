@@ -1,6 +1,7 @@
 // The System view, the shell's own: the lab at a glance. One tile per machine (its model, SIM and REAL as the buttons that open it,
 // what is going on), then the computers that run them. Drawn from the server's list alone: nothing here asks a machine anything.
 import { card, dial, el, meter } from '../ui/index.js';
+import { whyDown } from './route.js';
 
 const LIT = ['on', 'clearing']; // a hub's power words: the motors are powered
 const BROKEN = ['fault', 'tripped'];
@@ -19,7 +20,7 @@ export function facts(m) {
     speed: up.find((h) => h.speed != null)?.speed ?? null,
     idle: up.some((h) => h.idle), // a simulation nobody uses rests, its time slowed on purpose
     driver: up.filter((h) => h.driver).map((h) => `${name(h)}: ${h.driver}`).join(', '),
-    wrong: up.filter((h) => BROKEN.includes(h.power ?? '')).map((h) => `${name(h)}: motor power fault.`).join(' '),
+    wrong: hubs.flatMap((h) => (h.up === false ? [`${name(h)}: ${whyDown(h)}.`] : BROKEN.includes(h.power ?? '') ? [`${name(h)}: motor power fault.`] : [])).join(' '),
     info: up.map((h) => `${name(h)} ${String(h.sha ?? '').slice(0, 7)}, up ${age(h.uptime_s)}`).join(' · '),
   };
 }

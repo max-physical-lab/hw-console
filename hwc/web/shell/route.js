@@ -1,7 +1,12 @@
 // The shell's address and machine list, pure: ?m=<machine>&hub=<name>&view=<name> says where a link opens.
-/** @typedef {{ name: string, url: string, views: Record<string, string>, up?: boolean, self?: boolean, kind?: string, power?: string | null, sha?: string | null, uptime_s?: number, apart?: boolean, speed?: number, idle?: boolean, driver?: string | null }} Hub */
+/** @typedef {{ name: string, url: string, views: Record<string, string>, up?: boolean, self?: boolean, kind?: string, power?: string | null, sha?: string | null, uptime_s?: number, why?: string, apart?: boolean, speed?: number, idle?: boolean, driver?: string | null }} Hub */
 /** @typedef {{ id: string, title: string, self?: boolean, hubs: Hub[] }} Machine */
 export const VIEWS = Object.freeze([['control', 'Control'], ['motions', 'Motions'], ['recordings', 'Recordings'], ['system', 'System']]);
+
+const DOWN = /** @type {Record<string, string>} */ ({ refused: 'its service is stopped', unreachable: 'its computer does not answer', timeout: 'its computer does not answer' });
+
+/** Why a hub that is down is, in plain words ('' while it runs). @param {Hub} hub */
+export const whyDown = (hub) => (hub.up !== false ? '' : DOWN[hub.why ?? ''] ?? (hub.why?.startsWith('HTTP') ? 'its service answers with an error' : 'not running'));
 
 /** The place the address asks for, made one that exists: the asked machine, else the server's own; the asked hub, else its own, else one
  * that runs; the asked view, else Control. @param {Machine[]} machines @param {{ m?: string | null, hub?: string | null, view?: string | null }} [at] */

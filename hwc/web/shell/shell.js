@@ -5,12 +5,13 @@
 import { button, el } from '../ui/index.js';
 import { getTheme, initTheme } from '../shared/theme.js';
 import { systemView } from './system.js';
-import { address, frameUrl, mapped, passed, resolve, VIEWS } from './route.js';
+import { address, frameUrl, mapped, passed, resolve, VIEWS, whyDown } from './route.js';
 
 const POLL_MS = 2000;
 const STOP_MS = 1500; // a Stop not confirmed by then is said to be unconfirmed
 const SAID_MS = 5000;
 const ROUTE_MS = 10000; // the IPv6 spelling has this long after the plain address has answered; then there is no route to it here
+const LOST_POLLS = 3; // this many unanswered lists in a row: the list on screen is old
 const WARM_MS = 1500; // the other machines' pages start this long after the one on screen, so it has the line first
 const PICTURE = 'hwc.portrait.'; // + machine id: its model's picture, as its own page last drew it (kept: a machine that is off has one)
 const COMPACT = '(max-width: 900px), (max-height: 500px)'; // a phone, either way up: the bar is one row (look/shell.css says the same)
@@ -115,7 +116,7 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
   /** @param {{ node: HTMLIFrameElement } | undefined} f @param {Record<string, unknown>} message */
   const send = (f, message) => f?.node.contentWindow?.postMessage({ hwc: 'shell', ...message }, '*');
 
-  let hub = /** @type {import('./route.js').Hub | null} */ (null), shownName = '', timer = /** @type {any} */ (0), warmed = false;
+  let hub = /** @type {import('./route.js').Hub | null} */ (null), shownName = '', timer = /** @type {any} */ (0), warmed = false, unread = 0, stopSaid = '';
   // Stop goes two ways at once: straight to the hub (no socket, no page needed) and into the page (one built before /api/stop).
   // Only the hub's own yes counts; anything else is said.
   function press() {
@@ -123,7 +124,8 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
     send(current(), { type: 'stop' });
     const name = shownName;
     const say = (/** @type {string} */ text) => {
-      unsure.textContent = text;
+      stopSaid = text;
+      paintEnd();
       clearTimeout(timer);
       if (text) timer = setTimeout(() => say(''), SAID_MS);
     };
@@ -131,11 +133,20 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
     post(new URL('/api/stop', hub.url).href).then((r) => { if (!r.ok) throw new Error(); },
     ).catch(() => say(`${name}: Stop not confirmed. Use the power switch`));
   }
+  // what is wrong, by the Stop button: a Stop nobody confirmed, else a lost server, else why the page on screen has no machine behind it
+  const wrong = () => {
+    if (stopSaid) return stopSaid;
+    if (unread >= LOST_POLLS) return 'The server does not answer';
+    return hub?.up === false && current() && at.view !== 'system' ? `${shownName}: ${whyDown(hub)}` : '';
+  };
   const paintEnd = () => {
+    const alarm = wrong();
+    if (unsure.textContent !== alarm) unsure.textContent = alarm; // (a live region: written on a change only)
     const said = current()?.said ?? {};
-    state.textContent = said.state ?? '';
+    const gone = hub?.up === false; // what its page last said is old
+    state.textContent = gone ? '' : said.state ?? '';
     state.dataset.tone = said.tone ?? '';
-    driver.textContent = said.driver ? `Driver: ${said.driver}` : '';
+    driver.textContent = !gone && said.driver ? `Driver: ${said.driver}` : '';
     stop.hidden = !hub || at.view === 'system'; // also on a hub that does not answer: the press says so, and the list may be wrong
   };
 
@@ -182,7 +193,7 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
     if (moved) {
       send(current(), { type: 'show', on: false });
       key = next;
-      unsure.textContent = '';
+      stopSaid = '';
       send(f, { type: 'show', on: true });
     }
     for (const [k, o] of frames) o.node.classList.toggle('off', k !== key);
@@ -190,7 +201,7 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
     else if (moved && document.activeElement?.tagName === 'IFRAME') /** @type {HTMLElement} */ (document.activeElement).blur(); // keys never stay with a hidden page
     system.root.hidden = !own;
     if (own) system.paint(machines, pictureOf, computers);
-    empty.textContent = f || own || spell === null ? '' : `${shownName} is not running`;
+    empty.textContent = f || own || spell === null ? '' : `${shownName}: ${whyDown(place.hub) || 'not running'}`;
     empty.hidden = !!f || own || spell === null;
     document.title = shownName;
     document.documentElement.dataset.hub = place.hub.name;
@@ -201,9 +212,16 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
     } else if (own) warm(); // the overview shows every model: their pages draw them
   }
 
-  // a page framed by the IPv6 spelling reaches only a hub that knows it (`apart`): an older one would refuse the other picture's socket
-  const both = (/** @type {import('./route.js').Machine} */ m) => current()?.said.both !== undefined && m.hubs.filter((h) => h.up !== false).length > 1
-    && (!current()?.node.src.includes('[::ffff:') || m.hubs.every((h) => h.up === false || h.apart));
+  /** BOTH, where the machine's Control page offers it: the same room in every view, so no tab moves; live where it can act. Why the
+   * other one cannot be shown (older software, gone) is that page's to say.
+   * @param {import('./route.js').Machine} m @param {string} name the hub @param {string} view */
+  const compare = (m, name, view) => {
+    const on = frames.get(`${m.id}/${name}/control`)?.said.both;
+    if (on === undefined || m.hubs.length < 2) return [];
+    const ready = view === 'control' && (on || m.hubs.filter((h) => h.up !== false).length > 1);
+    return [{ id: 'both', text: 'BOTH', on: ready && on, tone: ready ? '' : 'off', href: ready ? address(m.id, name, view) : null,
+      title: ready ? 'the other one beside this, view only' : view === 'control' ? 'only one is running' : 'on Control' }];
+  };
 
   function paint() {
     const place = resolve(machines, at);
@@ -219,7 +237,7 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
     machinesNav.paint(machines.map((m) => {
       const to = resolve(machines, { m: m.id, hub: hub.name, view });
       const up = m.hubs.some((h) => h.up !== false);
-      return { id: m.id, text: m.title, on: view !== 'system' && m.id === machine.id, tone: up ? 'up' : 'off', title: up ? '' : `${m.title} is not running`, picture: pictureOf(m.id),
+      return { id: m.id, text: m.title, on: view !== 'system' && m.id === machine.id, tone: up ? 'up' : 'off', title: up ? '' : `${m.title}: ${whyDown(m.hubs[0])}`, picture: pictureOf(m.id),
         href: to ? address(m.id, to.hub.name, to.view) : null };
     }), (id) => go({ m: id }));
     const src = view === 'system' ? '' : pictureOf(machine.id);
@@ -227,9 +245,9 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
     pickName.textContent = view === 'system' ? 'Machines' : machine.title;
     hubsNav.paint(machine.hubs.slice().sort((a, b) => Number(b.name === 'sim') - Number(a.name === 'sim')).map((h) => ({
       id: h.name, text: h.name.toUpperCase(), on: h.name === hub.name, tone: h.up === false ? 'off' : h.name,
-      title: h.up === false ? `${h.name.toUpperCase()} is not running`
+      title: h.up === false ? `${h.name.toUpperCase()}: ${whyDown(h)}`
         : h.power === 'fault' ? `${h.name.toUpperCase()}: motor power fault` : h.name === 'real' ? 'the real machine' : '', href: address(machine.id, h.name, view),
-    })).concat(both(machine) ? [{ id: 'both', text: 'BOTH', on: !!current()?.said.both, tone: '', title: 'the other one beside this, view only', href: address(machine.id, hub.name, view) }] : []),
+    })).concat(compare(machine, hub.name, view)),
     (id) => {
       if (id === 'both') return send(current(), { type: 'both', on: !current()?.said.both });
       send(current(), { type: 'both', on: false });
@@ -268,7 +286,8 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
   });
   initTheme(() => frames.forEach((f) => send(f, { type: 'theme', theme: getTheme() })));
 
-  const read = () => get().then((doc) => { machines = doc.machines; computers = doc.computers ?? []; paint(); }, () => {});
+  const read = () => get().then((doc) => { unread = 0; machines = doc.machines; computers = doc.computers ?? []; paint(); },
+    () => { unread++; paintEnd(); });
   opens().then((yes) => { spell = yes; paint(); });
   read();
   setInterval(() => { if (document.visibilityState === 'visible') read(); }, poll);

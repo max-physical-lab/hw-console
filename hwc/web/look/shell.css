@@ -61,7 +61,7 @@ html[data-hub="real"] .sh-bar { box-shadow: inset 0 3px 0 var(--red); }
   .sh-end { gap: var(--space-3); }
   .sh-end button { min-width: 68px; min-height: 40px; }
   .sh-driver { display: none; }
-  .sh-unsure { position: absolute; top: 100%; right: var(--space-3); z-index: 1; padding: var(--space-2) var(--space-3); background: var(--card); }
+  .sh-unsure { position: absolute; top: 100%; right: var(--space-3); z-index: var(--z-toast); padding: var(--space-2) var(--space-3); background: var(--card); }
 
   .sh-bar > nav[popover] { position: fixed; inset: 48px 0 auto 0; margin: 0; max-width: none; max-height: calc(100dvh - 48px); overflow: auto; box-sizing: border-box; width: auto;
     border: 0; border-bottom: 1px solid var(--card-line); padding: var(--space-3); gap: var(--space-2); background: linear-gradient(var(--card), var(--card)), var(--bg-edge); box-shadow: var(--shadow-raised); } /* solid: a card is not */
@@ -79,7 +79,7 @@ html[data-hub="real"] .sh-bar { box-shadow: inset 0 3px 0 var(--red); }
 @media (max-width: 600px) {
   .sh-bar > .sh-pick { flex: 0 1 auto; }
   .sh-bar > .sh-hubs a { padding: 0 var(--space-2); }
-  .sh-bar > .sh-hubs a[data-id="both"], .sh-state { display: none; } /* the machine's page says its state */
+  .sh-state { display: none; } /* the machine's page says its state */
 }
 
 /* the System view: one tile per machine, then the computers that run them */

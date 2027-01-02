@@ -9,7 +9,7 @@ import { arrivedAt } from '../link.js';
 import { stateOf } from '../gate/powerstate.js';
 import { getJson } from '../../shared/fetch.js';
 import { setVar } from '../style.js';
-import { slider } from '../../ui/index.js';
+import { slider, store } from '../../ui/index.js';
 import { el, put, toggle } from '../ui.js';
 import { secondBody } from './body.js';
 import { makeStrip } from './strip.js';
@@ -21,20 +21,14 @@ const KEY = 'hwc.juxtapose';
 const DEFAULT = 1.2, MAX = 1.5; // machine widths
 const OLD_MS = 1000; // no frame this long (and not paused): what is drawn is old
 
-const stored = () => {
-  try { return JSON.parse(globalThis.localStorage.getItem(KEY) ?? '{}') ?? {}; } catch { return {}; }
-};
-
 /** @param {any} app the page's app: {v, parts, drawn} (shared/boot.js)
  * @param {{ here?: Pick<typeof hubTarget, 'port' | 'origin'>, hubs?: () => Promise<any>, open?: (url: string) => WebSocket, now?: () => number, came?: (f: object) => number | undefined, changed?: () => void }} [o] */
 export function juxtapose(app, { here = hubTarget, hubs = () => getJson(`${here.origin()}/api/hubs`, { signal: AbortSignal.timeout(policy.hub.settle) }),
   open, now = () => performance.now(), came = arrivedAt, changed = () => {} } = {}) {
   const { v } = app;
-  const saved = stored();
+  const saved = store.get(KEY) ?? {};
   let myName = '', on = false, restore = !!saved.on, distance = Number.isFinite(saved.d) ? Math.min(MAX, Math.max(0, saved.d)) : DEFAULT;
-  const keep = () => {
-    try { globalThis.localStorage.setItem(KEY, JSON.stringify({ on, d: distance })); } catch { /* private window: this page only */ }
-  };
+  const keep = () => store.set(KEY, { on, d: distance });
   const ownOffset = offsets(), theirs = stream();
   let mine = /** @type {any} */ (null), ownFrame = /** @type {any} */ (null), ownAt = /** @type {{ w: number, at: number } | null} */ (null);
   let line = /** @type {ReturnType<typeof readLine> | null} */ (null), there = /** @type {any} */ (null), port = /** @type {number | null} */ (null);
@@ -45,7 +39,7 @@ export function juxtapose(app, { here = hubTarget, hubs = () => getJson(`${here.
   // ---- what is on screen ----
   const range = slider({ label: 'Spacing', min: 0, max: MAX, step: 0.01, value: distance, readout: 'output', unit: 'widths',
     format: (x) => x.toFixed(2), onInput: (x) => { distance = x; stand(); }, onChange: keep });
-  const { root: strip, note, status } = makeStrip(range.root);
+  const { root: strip, status } = makeStrip(range.root);
   const tags = [el('div', { class: 'jux-tag', hidden: '' }), el('div', { class: 'jux-tag other', hidden: '' })];
   const button = toggle({ label: 'Both machines', shape: 'pill', title: 'show the other machine beside this one (view only)', onChange: (x) => set(x) });
   document.body.append(strip, ...tags);
@@ -77,10 +71,9 @@ export function juxtapose(app, { here = hubTarget, hubs = () => getJson(`${here.
     const me = myName || (mine?.kind ?? 'this machine').toUpperCase(), it = name || 'the other machine';
     const power = stateOf(theirs.newest());
     const apart = gapNow ? (body?.marked() ? `apart by up to ${gapNow.mm.toFixed(1)} mm, ${gapNow.deg.toFixed(2)}°` : 'same pose') : '';
-    const live = [theirs.newest()?.paused ? 'paused' : 'live', power === 'fault' ? 'FAULT' : power === 'off' ? 'power off' : '', apart].filter(Boolean).join(' · ');
-    const text = { asking: 'looking for it…', none: 'not running', connecting: 'connecting…', refused: why, live,
+    const live = [theirs.newest()?.paused ? 'paused' : '', power === 'fault' ? 'FAULT' : power === 'off' ? 'power off' : '', apart].filter(Boolean).join(' · ') || 'connected';
+    const text = { asking: 'looking for it…', none: 'not running', older: 'older software, not shown', connecting: 'connecting…', refused: why, live,
       old: `old picture, no position for ${Math.round((now() - theirs.heard()) / 1000)} s`, lost: 'connection lost, picture is old' }[state] ?? '';
-    put(note, `Controls move ${me} only. ${it} is view only.`);
     put(status, `${it}: ${text}`);
     strip.dataset.state = power === 'fault' && state === 'live' ? 'fault' : state;
     put(tags[0], `${me} · you control`);
@@ -156,8 +149,10 @@ export function juxtapose(app, { here = hubTarget, hubs = () => getJson(`${here.
     const other = rows.find((/** @type {any} */ h) => h.port !== here.port());
     name = other?.name.toUpperCase() ?? '';
     myName = rows.find((/** @type {any} */ h) => h.port === here.port())?.name.toUpperCase() ?? '';
-    if (other?.up) connect(other.port);
-    else { state = 'none'; words(); }
+    // framed by the IPv6 spelling (shell/route.js frameUrl), only a hub that knows it (`apart`) lets this page read it
+    const older = !!other?.up && !other.apart && location.hostname.startsWith('[::ffff:');
+    if (other?.up && !older) connect(other.port);
+    else { state = older ? 'older' : 'none'; words(); }
   }
   function tick() {
     if (state === 'live' && now() - theirs.heard() > OLD_MS && !theirs.newest()?.paused) state = 'old';

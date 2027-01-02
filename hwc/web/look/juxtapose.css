@@ -3,8 +3,9 @@
   width: min(330px, calc(100vw - 16px)); box-sizing: border-box; padding: var(--space-3) var(--space-5); display: grid; gap: var(--space-2); }
 .jux[hidden], .jux-tag[hidden] { display: none; }
 .jux input[type="range"] { touch-action: none; } /* the thumb's drag is the slider's, never a scroll */
-.jux-note, .jux-status { font-size: var(--text-label); color: var(--ink-muted); }
-.jux[data-state="old"] .jux-status, .jux[data-state="lost"] .jux-status, .jux[data-state="refused"] .jux-status { color: var(--warn-ink); }
+.jux-status { font-size: var(--text-label); color: var(--ink-muted); }
+.jux[data-state="old"] .jux-status, .jux[data-state="lost"] .jux-status, .jux[data-state="refused"] .jux-status, .jux[data-state="older"] .jux-status { color: var(--warn-ink); }
+.jux:is([data-state="none"], [data-state="older"]) > :not(.jux-status) { display: none; } /* nothing there to space */
 .jux[data-state="fault"] .jux-status { color: var(--bad-ink); }
 /* a phone: one line in the top bar (the other machine's state), opened by a tap */
 .jux-status { padding: 0; border: 0; background: none; text-align: left; font-family: inherit; }

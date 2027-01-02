@@ -120,7 +120,7 @@ test('a lost or silent machine looks old, and comes back', async () => {
   s.say(frame(1, 0.5));
   const worn = () => [p.arm().material.userData.tint.value, p.arm().material.opacity];
   assert.deepEqual(worn(), [0, 1], 'apart: its own materials, opaque');
-  assert.match(status(), /^REAL: live/);
+  assert.match(status(), /^REAL: connected/);
   p.clock.t += 5000;
   await new Promise((r) => setTimeout(r, 700));
   assert.equal(p.both.peek().state, 'old');
@@ -134,4 +134,21 @@ test('a lost or silent machine looks old, and comes back', async () => {
   assert.match(status(), /lost/);
   assert.deepEqual(worn(), [1, 0.35]);
   p.both.set(false);
+});
+
+test('framed by the IPv6 spelling, a hub of older software is said to be one and never dialled', async () => {
+  const was = globalThis.location;
+  globalThis.location = new URL('http://[::ffff:100.1.1.1]:8730/control.html');
+  try {
+    saved.clear();
+    const p = page();
+    p.both.hello(HELLO);
+    p.both.set(true);
+    await p.tick();
+    assert.equal(p.sockets.length, 0);
+    assert.equal(p.both.strip.querySelector('.jux-status').textContent, 'REAL: older software, not shown');
+    p.both.set(false);
+  } finally {
+    globalThis.location = was;
+  }
 });
