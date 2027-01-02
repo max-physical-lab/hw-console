@@ -52,6 +52,9 @@ USB_S = (0.15e-3, 0.25e-3, 0.5e-3, 0.65e-3, 2.7e-3)
 LATE_Q = (0.0, 0.5, 0.99, 0.999, 1.0)
 LATE_S = (0.0, 10e-6, 57e-6, 203e-6, 5.3e-3)
 RESTART_S = 0.1  # the service manager's RestartSec
+# With no frame on the buses for QUIET_AFTER_S (the drives have nothing pending) the loop gathers the ttys' bytes NAP_S at a time: waking
+# for each of the port's messages is then most of its work.
+QUIET_AFTER_S, NAP_S = 0.2, 0.002
 
 
 class Adapter:
@@ -77,6 +80,7 @@ class Adapter:
         self.up: deque = deque()  # (due, bus, line): replies on their way to the port
         self.ready: list = []
         self.supply = False
+        self.heard = 0.0  # s (t()): when the port last put something on a bus
         self.refused = (
             0  # lines that are no slcan frame or command (a real adapter answers BELL)
         )
@@ -122,7 +126,8 @@ class Adapter:
                 os.write(self.masters[bus], b"\a")
                 continue
             late = float(np.interp(self.rng.random(), LATE_Q, LATE_S))
-            due = self.delay(self.down, self.t(), late)
+            self.heard = self.t()
+            due = self.delay(self.down, self.heard, late)
             self.down.append((due, bus, ident, data))
 
     def flush(self) -> None:
@@ -301,7 +306,9 @@ def serve(world: World, adapter: Adapter, host: int, port: Port, mdef) -> None:
         if fd is not None:
             reads.append(fd)
         writes = [f for f, b in ((fd, to_port), (host, to_host)) if f is not None and b]
-        ready, writable, _ = select.select(
+        if adapter.t() - adapter.heard > QUIET_AFTER_S:
+            time.sleep(NAP_S)
+        ready, _, _ = select.select(
             reads, writes, [], max(due - adapter.t(), 0.0)
         )
         if sys.stdin.fileno() in ready:
@@ -321,8 +328,9 @@ def serve(world: World, adapter: Adapter, host: int, port: Port, mdef) -> None:
         world.emit()
         span.take()
         adapter.flush()
+        # at once, not on the next round: a select per message doubled the loop (what a tty does not take waits for it to be writable)
         for f, buf in ((fd, to_port), (host, to_host)):
-            if f is not None and f in writable and buf:
+            if f is not None and buf:
                 send(f, buf)
         del to_host[:-8192]  # (no host reading: a real tty would drop them too)
 
