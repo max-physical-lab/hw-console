@@ -4,6 +4,7 @@
 //   const both = juxtapose(app);   both.toggle (a View line), both.hello(h) and both.frame(f) for its own machine's messages.
 import { policy } from '../policy.js';
 import { hubTarget } from '../hubtarget.js';
+import { offerBoth, report } from '../../shell/embed.js';
 import { arrivedAt } from '../link.js';
 import { stateOf } from '../gate/powerstate.js';
 import { getJson } from '../../shared/fetch.js';
@@ -48,6 +49,7 @@ export function juxtapose(app, { here = hubTarget, hubs = () => getJson(`${here.
   const tags = [el('div', { class: 'jux-tag', hidden: '' }), el('div', { class: 'jux-tag other', hidden: '' })];
   const button = toggle({ label: 'Both machines', shape: 'pill', title: 'show the other machine beside this one (view only)', onChange: (x) => set(x) });
   document.body.append(strip, ...tags);
+  offerBoth((x) => set(x));
 
   // ---- the camera widens to hold both, and returns ----
   // how much a width fills what the view has of the screen (v.free: operator/camera.js frameIn)
@@ -170,6 +172,7 @@ export function juxtapose(app, { here = hubTarget, hubs = () => getJson(`${here.
     if (want === on) return;
     on = want;
     button.set(on);
+    report({ both: on });
     keep();
     strip.hidden = !on;
     changed(); // the strip covers a part of the view, or no more

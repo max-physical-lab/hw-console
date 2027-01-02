@@ -1,8 +1,8 @@
 // A machine's page inside the app shell (web/shell/shell.js): `?embed=1` in a frame. The shell owns the bar (which machine, which hub,
 // the view, the state, who drives, Stop), so the page hides its own switcher and title and tells the shell what the bar shows.
 // hwc's console, lease and power card report by themselves; a page built otherwise calls embed({stop}) and report().
-//   page -> shell  {hwc:'shell', type:'report', state?, tone?, driver?, stop?}
-//   shell -> page  {hwc:'shell', type:'stop' | 'show' | 'theme', on?, theme?}
+//   page -> shell  {hwc:'shell', type:'report', state?, tone?, driver?, both?}
+//   shell -> page  {hwc:'shell', type:'stop' | 'show' | 'theme' | 'both', on?, theme?}
 import { setTheme } from '../shared/theme.js';
 
 export const embedded = !!globalThis.window && window.parent !== window && new URLSearchParams(location.search).has('embed');
@@ -12,6 +12,8 @@ let visible = true;
 let said = {};
 /** @type {(() => void) | null} */
 let stopper = null;
+/** @type {((on: boolean) => void) | null} */
+let boths = null;
 
 const post = () => window.parent.postMessage({ hwc: 'shell', type: 'report', ...said }, '*'); // state words, nothing secret
 
@@ -28,7 +30,12 @@ export function report(part) {
 /** This page's Stop, for the bar's button. @param {() => void} stop */
 export function offerStop(stop) {
   stopper = stop;
-  report({ stop: true });
+}
+
+/** This page can show the other hub's machine beside its own (control/juxtapose/): the bar's BOTH. @param {(on: boolean) => void} set */
+export function offerBoth(set) {
+  boths = set;
+  report({ both: false });
 }
 
 /** A page's whole contract in one call, for one not built on hwc's console. null outside a shell.
@@ -64,6 +71,7 @@ if (embedded) {
     if (e.data.type === 'show') visible = !!e.data.on;
     else if (e.data.type === 'theme') setTheme(e.data.theme);
     else if (e.data.type === 'stop') stopper?.();
+    else if (e.data.type === 'both') boths?.(!!e.data.on);
     if (e.data.type === 'show' && e.data.on) post(); // a frame the shell just (re)made listens from its load
   });
 }

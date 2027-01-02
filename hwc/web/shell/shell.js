@@ -142,6 +142,8 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
     }
   }
 
+  const both = (/** @type {import('./route.js').Machine} */ m) => current()?.said.both !== undefined && m.hubs.filter((h) => h.up !== false).length > 1;
+
   function paint() {
     const place = resolve(machines, at);
     if (!place) return;
@@ -161,7 +163,12 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
     hubsNav.paint(machine.hubs.slice().sort((a, b) => Number(b.name === 'sim') - Number(a.name === 'sim')).map((h) => ({
       id: h.name, text: h.name.toUpperCase(), on: h.name === hub.name, tone: h.up === false ? 'off' : h.name,
       title: h.up === false ? `${h.name.toUpperCase()} is not running` : '', href: address(machine.id, h.name, view),
-    })), (id) => go({ hub: id }));
+    })).concat(both(machine) ? [{ id: 'both', text: 'BOTH', on: !!current()?.said.both, tone: '', title: 'the other one beside this, view only', href: address(machine.id, hub.name, view) }] : []),
+    (id) => {
+      if (id === 'both') return send(current(), { type: 'both', on: !current()?.said.both });
+      send(current(), { type: 'both', on: false });
+      go({ hub: id });
+    });
     viewsNav.paint(VIEWS.filter(([v]) => hub.views[v]).map(([v, text]) => ({ id: v, text, on: v === view, href: address(machine.id, hub.name, v) })),
       (id) => go({ view: id }));
     viewsNav.root.hidden = Object.keys(hub.views).length < 2;
@@ -174,7 +181,9 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
     if (!f) return;
     const { hwc: _h, type: _t, ...said } = e.data;
     f.said = said;
-    if (f === current()) paintEnd();
+    if (f !== current()) return;
+    paintEnd();
+    paint();
   });
   window.addEventListener('popstate', () => {
     const q = new URLSearchParams(location.search);
