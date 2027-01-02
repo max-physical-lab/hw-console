@@ -130,6 +130,7 @@ class MjcfPlant:
         self.ratio, self.j0 = np.array(ratio), fixed["j0"]
         jnt = self.m.actuator_trnid[:, 0]
         self.adr, self.dof = self.m.jnt_qposadr[jnt], self.m.jnt_dofadr[jnt]
+        self._axes = [(int(q), int(v), float(n), float(n) * self.j0) for q, v, n in zip(self.adr, self.dof, ratio, strict=True)]
         self.m.jnt_limited[jnt] = 0
         self.m.dof_frictionloss[self.dof] = joints["friction_nm"]
         self.m.dof_damping[self.dof] = joints["damping_nms"]
@@ -146,8 +147,10 @@ class MjcfPlant:
 
     def step(self) -> None:
         t, d = self.t, self.d
-        for dv, n, q, v in zip(self.drives, self.ratio, self.adr, self.dof, strict=True):
-            d.qfrc_applied[v] = n * self.j0 * dv.step(t, n * d.qpos[q], n * d.qvel[v])
+        qpos, qvel, qfrc = d.qpos, d.qvel, d.qfrc_applied
+        for dv, (q, v, n, nj) in zip(self.drives, self._axes, strict=True):
+            # plain floats: numpy's scalars made this loop cost as much as MuJoCo's step
+            qfrc[v] = nj * dv.step(t, n * qpos.item(q), n * qvel.item(v))
         self._mj_step(self.m, d)
         self.s += 1
 
