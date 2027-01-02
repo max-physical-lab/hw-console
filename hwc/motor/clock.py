@@ -87,7 +87,7 @@ class Clock:
     time, is not in the file: a segment restarted there would leave every other reader ahead of the owner, and the daemon's tick, paced on its
     own monotone link time, would answer nothing until the owner's time caught up (#1841)."""
 
-    def __init__(self, scale: float = 1.0, path: str | None = None, mono: Callable[[], float] = time.monotonic, own: bool = False):
+    def __init__(self, scale: float = 1.0, path: str | None = None, mono: Callable[[], float] = time.monotonic):
         if not scale > 0:
             raise ValueError(f"clock scale {scale}: need > 0")
         self.path, self.k, self._mono = path, float(scale), mono
@@ -95,7 +95,7 @@ class Clock:
             threading.Lock()
         )  # this process's writers (set_scale, a rebase); each record still has one writer across processes
         self.recs = Records(path, _N)
-        self.owner = self.recs.owner or own  # `own`: the hub writes the segment whoever made the file (its emulator may start first)
+        self.owner = self.recs.owner
         self._last = -math.inf  # the last link time this process returned: now() never goes back
         self._published: tuple[float, float, float] | None = None  # what this object last published (the emulator's side)
         if not self.recs.owner:
