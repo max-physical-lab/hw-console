@@ -15,6 +15,9 @@ from pathlib import Path
 
 import numpy as np
 
+from hwc.project import ConfigError
+from hwc.schemas import Problem
+
 BASE, STATIC = "base", "static"
 
 
@@ -100,23 +103,33 @@ def _joints(doc: dict) -> list[Joint]:
     return out
 
 
+def _refused(message: str) -> ConfigError:
+    return ConfigError("design", [Problem("joints", message, "leave parts out with hwc.json sim.omit, or write an MJCF and name it in sim.model")])
+
+
 def _tree(moving: list, rigid: _Sets) -> tuple[int, dict[int, tuple[int, range]]]:
     """-> (the base: the unmoved group that carries the most, {child group: (parent group, its joints)} of what hangs on it)."""
-    of = {rigid.find(b): (rigid.find(a), h) for a, b, h in moving}
+    of: dict[int, tuple[int, range]] = {}
+    for a, b, h in moving:
+        edge = rigid.find(a), h
+        if of.setdefault(rigid.find(b), edge) != edge:  # two different joints carry one body: a closed chain
+            raise _refused("two different joints carry one body: closed chains are not imported")
 
     def root(g: int) -> int:
         seen = {g}
         while g in of:
             g = of[g][0]
             if g in seen:
-                raise ValueError("the design's moving joints form a loop: closed chains are not imported")
+                raise _refused("the moving joints form a loop: closed chains are not imported")
             seen.add(g)
         return g
 
     roots = {g: root(g) for g in of}
     carried = list(roots.values())
     base = max(carried, key=carried.count)
-    return base, {g: of[g] for g in of if roots[g] == base}
+    if any(r != base for r in roots.values()):
+        raise _refused("some moving joints do not hang on the base")
+    return base, dict(of)
 
 
 def _mesh(doc: dict, shapes: dict, body: dict) -> np.ndarray:
@@ -157,6 +170,8 @@ def read(path: Path, omit: tuple[str, ...] = ()) -> list[Link]:
     doc = json.loads(path.read_text())
     if not str(doc.get("format", "")).startswith("built "):
         raise ValueError(f'{path.name}: not a design export (format "built 1"); export the design to a .json')
+    if doc["plan"]["linkage"].get("closes"):
+        raise _refused("the design closes a loop of joints: closed chains are not imported")
     names = [n for n, _ in doc["plan"]["bodies"]]
     bodies = {b["id"].split("#", 1)[1]: b for b in doc["bodies"]}
     kept = {n for n in names if not any(fnmatch.fnmatch(n, p) for p in omit)}  # a plan entry may be a joint point without a body
