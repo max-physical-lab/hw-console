@@ -3,7 +3,7 @@
 use crate::AXES;
 use crate::tag_grid::{FILTER_DT_MAX_S, PD_SUBSTEP_S};
 
-use super::limits::Limits;
+use super::limits::{AxisLimits, Limits};
 
 /// Critically damped, acceleration-limited 2nd-order pose tracker for 120 Hz `PoseStream`
 /// updates so 800 Hz execution stays C1-smooth and never trips the 5,000 deg/s² crank guard.
@@ -49,6 +49,9 @@ pub struct PoseFilter {
     omega: f64,
     /// Of the stream it follows (`follow_with`).
     pub(crate) limits: Limits,
+    /// The config's limits, and the speed of the target followed under them.
+    own: Option<AxisLimits>,
+    aim_v: [f64; AXES],
 }
 
 /// Where each axis stands and how fast it goes.
@@ -80,6 +83,10 @@ pub(crate) fn shed(v: f64, a: f64, dt: f64) -> (f64, f64) {
 }
 
 const STREAM_OMEGA: f64 = 135.0; // rad/s (~21 Hz bandwidth)
+/// s the aim's own speed is averaged over: targets come at the host's rate, several ticks apart.
+const AIM_TAU_S: f64 = 0.05;
+/// s of travel at top speed past which a target that moved is a jump, not a motion.
+const AIM_JUMP_S: f64 = 0.05;
 
 impl Default for PoseFilter {
     fn default() -> Self {
@@ -108,6 +115,8 @@ impl PoseFilter {
             crank_tail: 0,
             omega: STREAM_OMEGA,
             limits: Limits::near_home(1.0),
+            own: None,
+            aim_v: [0.0; AXES],
         }
     }
 
@@ -158,11 +167,37 @@ impl PoseFilter {
         self.tgt = [f64::NAN; AXES];
         self.hist = None;
         self.plan_tgt = None;
+        self.aim_v = [0.0; AXES];
+    }
+
+    /// Holds every stream and brake from here on to `axes`.
+    pub(crate) fn hold_to(&mut self, axes: AxisLimits) {
+        self.own = Some(axes);
+        self.limits = Limits::of_axes(&axes);
+    }
+
+    /// The speed of a target that keeps moving, under the config's limits only: the stop the filter plans is then the one onto the moving
+    /// target, not onto where it stands now (that would trail it by v^2 / 2a).
+    fn follow_aim(&mut self, target: &[f64; AXES], dt: f64) {
+        let Some(own) = self.own else { return };
+        for i in 0..AXES {
+            let moved = target[i] - self.tgt[i];
+            if !moved.is_finite() || moved.abs() > own.v_max[i] * AIM_JUMP_S {
+                self.aim_v[i] = 0.0;
+                continue;
+            }
+            let v = self.aim_v[i] + (moved / dt - self.aim_v[i]) * (dt / (AIM_TAU_S + dt));
+            self.aim_v[i] = v.clamp(-own.v_max[i], own.v_max[i]);
+        }
     }
 
     /// The crank gains of the stream that starts, those of the cone it is certified in; `None`: of a stream with no region.
     pub(crate) fn follow_with(&mut self, gains: Option<[f64; AXES]>) {
-        self.limits = gains.map_or(Limits::near_home(self.rho_max()), Limits::of_cone);
+        self.limits = match (self.own, gains) {
+            (Some(own), _) => Limits::of_axes(&own),
+            (None, None) => Limits::near_home(self.rho_max()),
+            (None, Some(gains)) => Limits::of_cone(gains),
+        };
     }
 
     pub fn is_moving(&self) -> bool {
@@ -184,6 +219,7 @@ impl PoseFilter {
         }
         self.count_spacing(dt);
         let dt = dt.min(FILTER_DT_MAX_S);
+        self.follow_aim(target, dt);
         let mut tgt = self.tgt;
         let mut active = [false; AXES];
         for i in 0..AXES {
@@ -222,8 +258,9 @@ impl PoseFilter {
             }
             // The fastest speed `v'` after this step from which a stop at `a_max` still ends at the target: v'^2 / (2 a) <= |e| - (v + v') dt / 2.
             let half = 0.5 * a_max * dt;
-            let left = 2.0 * e.abs() - e.signum() * v * dt;
-            let v_env = e.signum() * ((half * half + a_max * left).sqrt() - half);
+            let carry = (self.aim_v[i] * e.signum()).max(0.0);
+            let left = 2.0 * e.abs() - (e.signum() * v - carry) * dt;
+            let v_env = e.signum() * (carry + (half * half + a_max * left).max(0.0).sqrt() - half);
             // (a step longer than `PD_SUBSTEP_S` takes the PD in equal parts: the explicit PD is stable only for `omega dt` < 1)
             let parts = (dt / PD_SUBSTEP_S).ceil().max(1.0);
             let h = dt / parts;

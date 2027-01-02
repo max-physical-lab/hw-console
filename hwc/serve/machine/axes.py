@@ -11,9 +11,10 @@ import numpy as np
 
 from hwc.motor.conn import RtError
 from hwc.motor.rate import HOST_HZ
-from hwc.serve.machine.modes import Hold
+from hwc.serve.machine.modes import Follow, Hold, Stream
 from hwc.serve.machine.orders import ANSWER_S, Orders
 from hwc.serve.machine.runner import Runner
+from hwc.serve.machine.shaper import Shaper
 
 
 class Identity:
@@ -22,6 +23,46 @@ class Identity:
     def reach(self, pose: Any, q: Any) -> tuple[np.ndarray, np.ndarray]:
         out = np.radians(np.asarray(pose, float))
         return out, np.isfinite(out)
+
+
+# How far a setpoint may lead the one the daemon says it commands before it waits: what following it takes (the telemetry's age, the
+# daemon's filter), and no more.
+LEAD = 5.0  # pose units
+LEAD_S = 0.15  # s of the speed on top
+
+
+def leads(x: Any, v: Any, followed: Any) -> bool:
+    """Whether the host's setpoint `x`, moving at `v`, has run ahead of the daemon's `followed`: it rests, catches up at its limits or
+    does not follow at all."""
+    way, d = np.sign(v), x - followed
+    return bool(np.any(np.where(way == 0, np.abs(d), d * way) > LEAD + LEAD_S * np.abs(v)))
+
+
+class AxesStream(Stream[Shaper]):
+    """A shaped stream that does not run ahead of the daemon: one that has waits, and goes on from where the daemon is."""
+
+    def pose(self, t: float, host: Any) -> np.ndarray:
+        f = self.filter
+        return f.stand(t, host.setpoint) if leads(f.x, f.v, host.setpoint) else f.at(t)
+
+
+class AxesFollow(Follow):
+    """A trajectory whose time stands while the daemon is behind it."""
+
+    _last: tuple[np.ndarray, np.ndarray, float] | None = None  # the pose last given, its velocity, when
+
+    def pose(self, t: float, host: Any) -> np.ndarray:
+        if self._last is not None:
+            x, v, then = self._last
+            if leads(x, v, host.setpoint):
+                assert self.t0 is not None
+                self.t0 += t - then
+                self._last = x, v, t
+                return x
+        pose = super().pose(t, host)
+        v = np.zeros_like(pose) if self._last is None or not t > self._last[2] else (pose - self._last[0]) / (t - self._last[2])
+        self._last = pose, v, t
+        return pose
 
 
 class _Cell:

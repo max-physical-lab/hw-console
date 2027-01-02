@@ -12,6 +12,7 @@ pub mod trajectory;
 pub mod trim;
 
 pub use cmd::EngineCmd;
+pub use limits::AxisLimits;
 pub use modes::{ControlMode, ModeKind};
 pub use pose_filter::PoseFilter;
 pub use report::{Blind, BlindNote, GyroState, TubeExit};

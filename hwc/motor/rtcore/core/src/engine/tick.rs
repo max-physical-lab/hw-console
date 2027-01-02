@@ -15,6 +15,7 @@ use crate::wire::{BoardState, QOK_ALL};
 use crate::{AXES, ZERO_POSE};
 
 use super::cmd::EngineCmd;
+use super::limits::AxisLimits;
 use super::modes::{ControlMode, ModeKind};
 use super::pose_filter::PoseFilter;
 use super::state::{
@@ -76,6 +77,8 @@ pub struct ControlEngine {
     accel: AccelGuard,
     switch: SourceSwitch,
     pose_filter: PoseFilter,
+    /// The config's acceleration limits (deg/s^2), which an uploaded path's brake keeps to as the stream does.
+    axis_a: Option<[f64; AXES]>,
     stream: stream::Stream,
     /// An endless axis' range since its last rest, and the rate an uploaded path's time base runs at while it rests (`turns.rs`).
     turns_left: turns::Turns,
@@ -149,6 +152,7 @@ impl ControlEngine {
                 let (least, greatest) = filter_spacing_window(rate_hz);
                 PoseFilter::with_spacing_window(least, greatest)
             },
+            axis_a: None,
             stream: stream::Stream::default(),
             turns_left: turns::Turns::default(),
             traj_rate: 1.0,
@@ -158,6 +162,12 @@ impl ControlEngine {
             relabels: [0; AXES],
             abandons: 0,
         }
+    }
+
+    /// Holds every stream and every brake to the config's limits from here on.
+    pub fn set_axis_limits(&mut self, limits: AxisLimits) {
+        self.pose_filter.hold_to(limits);
+        self.axis_a = Some(limits.a_max);
     }
 
     /// An IMU line from the serial thread.

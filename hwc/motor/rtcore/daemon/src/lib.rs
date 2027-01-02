@@ -37,7 +37,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use rtcore::engine::{ControlEngine, MAX_TRAJ_SAMPLES};
+use rtcore::engine::{AxisLimits, ControlEngine, MAX_TRAJ_SAMPLES};
 use rtcore::machine::{Kinematics, Lash};
 use rtrb::RingBuffer;
 
@@ -59,6 +59,8 @@ pub struct DaemonOptions {
     pub serial: SerialConfig,
     pub ik: Kinematics,
     pub lash: Option<Lash>,
+    /// The config's axis limits; None: the machine's own.
+    pub limits: Option<AxisLimits>,
     pub rate_hz: f64,
     /// The host's shared link clock file: the plant time the status freshness is judged on (`link_clock.rs`). None: the
     /// daemon's own wall clock, which is the real machine's link time (no emulator publishes a progress record).
@@ -177,7 +179,10 @@ pub fn run_daemon(opts: DaemonOptions, shutdown: Arc<AtomicBool>) -> io::Result<
     let health_ser = Arc::clone(&health);
     let (beat, beat_stream) = reader_history::channel(Arc::clone(&events_refused));
     let (target, target_stream) = reader_history::channel(Arc::clone(&events_refused));
-    let engine = ControlEngine::new(opts.ik, opts.lash, opts.rate_hz, MAX_TRAJ_SAMPLES);
+    let mut engine = ControlEngine::new(opts.ik, opts.lash, opts.rate_hz, MAX_TRAJ_SAMPLES);
+    if let Some(limits) = opts.limits {
+        engine.set_axis_limits(limits);
+    }
 
     // Started before the IPC thread: a daemon that answers a ping has its link watch running, which the host logs as the session's
     // `stall_watch` (hwc/motor/daemonmachine.py open, host/analysis/linkstall.py).

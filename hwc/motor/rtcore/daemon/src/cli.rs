@@ -212,6 +212,7 @@ fn run(args: &[String]) -> ExitCode {
     };
 
     let lash = cfg_file.as_ref().and_then(|c| c.build_lash(&ik));
+    let limits = cfg_file.as_ref().and_then(DaemonConfigFile::axis_limits);
     let serial_cfg = match cfg_file.as_ref() {
         Some(c) => c.into_serial(device, link_timeout_s),
         None => SerialConfig {
@@ -232,6 +233,7 @@ fn run(args: &[String]) -> ExitCode {
         serial: serial_cfg,
         ik,
         lash,
+        limits,
         rate_hz,
         clock,
         raw_base,

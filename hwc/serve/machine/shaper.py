@@ -118,6 +118,13 @@ class Shaper:
         self._t = t if self._t is None else max(self._t, t)
         return self.step(dt) if dt > 0.0 else self.x.copy()
 
+    def stand(self, t: float, pose: ArrayLike) -> np.ndarray:
+        """Host time `t` passes with the setpoint at rest at `pose`, to go on from there; what is wanted stays wanted."""
+        self._t = t if self._t is None else max(self._t, t)
+        self.x = np.array(pose, float)
+        self.v, self.a = np.zeros_like(self.x), np.zeros_like(self.x)
+        return self.x.copy()
+
     def moving(self) -> bool:
         if self._rates is not None and np.any(self._rates):
             return True

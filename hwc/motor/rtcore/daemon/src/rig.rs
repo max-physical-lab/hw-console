@@ -4,6 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use rtcore::AXES;
+use rtcore::engine::AxisLimits;
 use rtcore::machine::{Kinematics, Lash};
 use serde::Deserialize;
 
@@ -27,6 +28,9 @@ pub struct DaemonConfigFile {
     pub adoptable: Vec<u32>,
     pub link_timeout_s: Option<f64>,
     pub lash_deg: Option<[f64; AXES]>,
+    /// The most each axis may move (deg/s) and be accelerated (deg/s^2): both or neither (`AxisLimits`).
+    pub v_max: Option<[f64; AXES]>,
+    pub a_max: Option<[f64; AXES]>,
 }
 
 impl DaemonConfigFile {
@@ -50,7 +54,18 @@ impl DaemonConfigFile {
         {
             return Err("config lash_deg contains non-finite value".to_string());
         }
-        Ok(())
+        if self.v_max.is_some() != self.a_max.is_some() {
+            return Err("config v_max and a_max come together".to_string());
+        }
+        self.axis_limits()
+            .map_or(Ok(()), |l| l.check().map_err(|e| format!("config {e}")))
+    }
+
+    pub fn axis_limits(&self) -> Option<AxisLimits> {
+        Some(AxisLimits {
+            v_max: self.v_max?,
+            a_max: self.a_max?,
+        })
     }
 
     pub fn into_serial(&self, device: String, default_timeout_s: f64) -> SerialConfig {

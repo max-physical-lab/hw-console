@@ -5,6 +5,29 @@ use crate::AXES;
 use crate::machine::{FILTER_A_MAX, FILTER_GAINS, SPEED_MAX, filter_budget};
 use crate::tag_grid::{A_G, V_G};
 
+/// The most a machine's config lets each axis move: what a stream's filter, its catch-up and every brake keep to (deg/s, deg/s^2). Without
+/// one they keep to the machine's own (`SPEED_MAX`, `FILTER_A_MAX`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AxisLimits {
+    pub v_max: [f64; AXES],
+    pub a_max: [f64; AXES],
+}
+
+impl AxisLimits {
+    /// Why these are not limits this machine can keep to.
+    pub fn check(&self) -> Result<(), String> {
+        let within =
+            |v: &[f64; AXES], most: &[f64; AXES]| (0..AXES).all(|i| v[i] > 0.0 && v[i] <= most[i]);
+        if !within(&self.v_max, &SPEED_MAX) || !within(&self.a_max, &FILTER_A_MAX) {
+            return Err(format!(
+                "v_max {:?} and a_max {:?} must be above 0 and within what the machine follows ({SPEED_MAX:?}, {FILTER_A_MAX:?})",
+                self.v_max, self.a_max
+            ));
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Limits {
     /// The most any one crank turns per unit of each axis (deg per mm, deg per deg).
@@ -29,6 +52,16 @@ impl Limits {
             budget: filter_budget(rho_max),
             speed: f64::INFINITY,
             v_max: SPEED_MAX,
+        }
+    }
+
+    /// Of a stream held to the config's limits: each axis has the whole of its own, whatever the others do.
+    pub(crate) fn of_axes(axes: &AxisLimits) -> Self {
+        Self {
+            a_max: axes.a_max,
+            v_max: axes.v_max,
+            budget: (0..AXES).map(|i| FILTER_GAINS[i] * axes.a_max[i]).sum(),
+            ..Self::near_home(1.0)
         }
     }
 
