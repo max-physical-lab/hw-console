@@ -207,7 +207,7 @@ def test_only_the_files_a_host_lacks_cross_and_the_release_is_whole(bench):
     sha = bench.commit()
     r = bench.run("--prepare-only", sha)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "sending 2 of " in r.stderr, r.stderr  # the app and COMMIT
+    assert "sending 3 of " in r.stderr, r.stderr  # the app, COMMIT and release.sha256
     release = bench.deploy / f"toy-{sha}"
     assert (release / "src/app").read_text() == "app 2\n" and os.access(release / "src/run.sh", os.X_OK)
     assert os.readlink(release / "src/alias") == "app" and not (release / ".ship").exists()
