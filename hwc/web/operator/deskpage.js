@@ -34,7 +34,7 @@ export async function startDeskPage({ title, windows, shown = Object.keys(window
   const own = panels(desk, (/** @type {object} */ m) => link?.send(m) ?? false, page);
   lib = libraryMenu(desk, registry);
   const boot = /** @type {Record<string, any>} */ ({
-    extend(/** @type {any} */ ctx) { if (floor) ctx.parts.style(floor, { color: '#292c33' }); if (view) ctx.v.setHome(view); },
+    extend(/** @type {any} */ ctx) { if (floor) ctx.parts.style(floor, { color: '#292c33' }); if (view) ctx.v.setHome(view); return options.extend?.(ctx); }, // the page's own runs too
   });
   Object.assign(page, await startOperator({
     title, follow, status, view, ...options,
