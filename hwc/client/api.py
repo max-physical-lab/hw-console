@@ -16,10 +16,11 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import threading
 import time
 from collections.abc import Callable
-from typing import Any, Self
+from typing import Any, Self, cast
 
 import aiohttp
 
@@ -29,12 +30,19 @@ from hwc.serve.refused import Refused
 from .powerwait import answered, left_of, stop_answered
 
 RENEW = 1.0  # s between claims that keep the lease, when the hello does not say (hello.leaseRenewS)
+JOB_POLL_S = 0.1  # s between asks of a running job's record (the watchdog writes its end within one 50 ms pass)
 KEEPALIVE = 1.0  # s between this client's unsolicited pongs: the hub counts any received frame as a sign of life (aiohttp: a received
 # chunk resets its ping timer and cancels the pending pong deadline), and ignores a pong (no reply). The hub pings after 10 s of silence
 # (hwc.serve.app.HEARTBEAT), so 1 s is a tenth of that: a live client is never pinged, and a relayed link's late pong never closes it
 SETTLE = 0.7  # s a command waits for a refusal when nothing else says it went (a power action's REPLY_TIMEOUT is 0.5)
 POWER_S = 5.0  # s: how long a power action may take to show
 EXPECT = {"enable": "on", "stop": "stopped"}  # the machine state a power action ends in
+
+
+def saved_as(refusal: str) -> str | None:
+    """The name a refused `routines save` says this compiled routine is already under (hwc.serve.routines.store), else None."""
+    m = re.search(r"already saved as '([^']+)'", refusal)
+    return None if m is None else m.group(1)
 
 
 class Client:
@@ -70,6 +78,7 @@ class Client:
         self._ws: Any = None  # the websocket, opened by connect
         self._seq = 0
         self._refused: list[dict] = []
+        self.planned: list[dict] = []  # the server's `planned` messages (hwc.serve.machine.jobs)
         self.answers: dict[str, dict] = {}  # a verb's own reply by the id it was sent with
         self.stirred = 0.0  # monotonic s of the server's last word of work under way (`_stir`): `wait_until(stir=True)`
         self._ids = 0
@@ -117,8 +126,11 @@ class Client:
                 self._cv.notify_all()
 
     def _heard(self, kind: str | None, m: dict) -> bool:
-        """A message of the machine's own (True: taken). Under the lock."""
-        return False
+        """A message beside frames and replies (True: taken): a move's plan here, the machine's own in a subclass. Under the lock."""
+        if kind != "planned":
+            return False
+        self.planned.append(m)
+        return True
 
     def hear(self, m: dict) -> None:
         with self._cv:
@@ -164,8 +176,42 @@ class Client:
     # ---- what the machine says ----
     @property
     def job(self) -> str | None:
-        """The id of the motion the hub planned last for this client, where a hub keeps such a record."""
-        return None
+        """The id of the Move the hub planned last for this client (`job <id>` looks it up, after a restart of the hub too); None: none planned,
+        or a dry one."""
+        return self.planned[-1].get("job") if self.planned else None
+
+    def plan(self, msg: dict, timeout: float) -> dict:
+        """Send a motion the hub plans (a move, a park) and return its plan, the next `planned` message."""
+        with self._cv:
+            mark = len(self.planned)
+        self.command(msg, lambda: len(self.planned) > mark, timeout)
+        return self.planned[mark]
+
+    def _job_end(self, job: str, limit: float) -> dict:
+        """The job's record once it is not `running`; TimeoutError after `limit` s."""
+        end = time.monotonic() + limit
+        while True:
+            record = cast("dict", self.ask({"type": "job", "job": job}))
+            if record["status"] != "running":
+                return record
+            if time.monotonic() >= end:
+                raise TimeoutError(f"the move did not end within {limit:g} s: job {job}'s record still says running")
+            time.sleep(JOB_POLL_S)
+
+    def save_routine(self, prefix: str, gen: str, params: dict, timeout: float = 130.0) -> str:
+        """Compile generator `gen` with `params` on the hub (the routines verb) and save it as `<prefix>-<its id's first 10>` (a routine is its id:
+        the same one already saved, under this name or another, is that name). -> the saved routine's name."""
+        got = self.ask({"type": "routines", "action": "compile", "gen": gen, "params": params}, timeout)
+        assert isinstance(got, dict)
+        name = f"{prefix}-{got['id'][:10]}"
+        try:
+            self.ask({"type": "routines", "action": "save", "name": name, "compiled": got["id"]}, timeout)
+        except Refused as e:
+            if (twin := saved_as(str(e))) is not None:
+                return twin
+            if "is taken" not in str(e):  # (a name that carries the id: taken is this routine)
+                raise
+        return name
 
     def hello(self) -> dict:
         if self.hello_msg is None:
@@ -251,8 +297,8 @@ class Client:
                     return
 
     def needs_lease(self, msg: dict) -> bool:
-        """False: a command that is sent even when the lease is lost (a read that takes none)."""
-        return True
+        """False: a command that is sent even when the lease is lost (a read that takes none: the job journal's)."""
+        return msg.get("type") != "job"
 
     def command(
         self, msg: dict, until: Callable[[], bool] | None = None, timeout: float = 5.0, stir: bool = False

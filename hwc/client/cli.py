@@ -182,7 +182,7 @@ class Cli:
 
     def job_hint(self, job: str) -> str:
         """The command that says what became of a motion cut off."""
-        return f"; job {job}"
+        return f"; `job {job}` says what became of the move"
 
     # ---- the parser ----
     def add_arg(self, sp: argparse.ArgumentParser, a: Arg, usage: str) -> None:

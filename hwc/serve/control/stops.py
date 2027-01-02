@@ -18,6 +18,7 @@ import threading
 from collections.abc import Callable
 from typing import Any
 
+from hwc.motor import stopnote
 from hwc.serve.control.work import STOP_CAME
 
 PENDING_WHY = "a Stop is still being applied: the machine is stopping; send it again once it has stopped"
@@ -122,7 +123,8 @@ class StopAdmission:
     """`epoch`: the Stops admitted so far. `tokens`: the Stops admitted and not yet applied (a token per Stop call, given back when its state is
     applied); a driving command is refused while any is pending. `admitted`: key -> the epoch a queued command was admitted under.
 
-    `run(msg)` stops the machine. `settle()`: what a Stop also establishes on the machine, after its run (even one that raised) and before its
+    `run(msg)` stops the machine, authored by whoever the message names (`stopnote.BY`, admission.admit_common): the record of what stopped the
+    machine (#777) says who pressed it. `settle()`: what a Stop also establishes on the machine, after its run (even one that raised) and before its
     token is given back; it must not raise. `cancel()`: ends the long jobs under way, on a thread of its own after each Stop."""
 
     def __init__(
@@ -152,7 +154,8 @@ class StopAdmission:
         """One Stop call's run: the machine is stopped by it, then `settle`, then the token is given back (so a driving command is admitted at
         once), and the long jobs under way are cancelled on a thread of their own: one that does not answer for seconds delays nothing else."""
         try:
-            return self._run(msg)
+            with stopnote.author(msg.get(stopnote.BY)):
+                return self._run(msg)
         finally:
             try:
                 if self._settle is not None:
@@ -161,6 +164,12 @@ class StopAdmission:
                 self.give_token()
                 if self._cancel is not None:
                     threading.Thread(target=self._cancel, name="stop-cancel", daemon=True).start()
+
+    def bind(self, session) -> None:
+        """A session the machine opens (its start, a relink): its runner sends no drive while a Stop is pending, read without the admission
+        lock while the runner's lock is held. None: no session up."""
+        if session is not None and session.runner is not None:
+            session.runner.stop_pending = self.pending
 
     def pending(self) -> bool:
         """A Stop is admitted but its state is not applied yet: a driving command is refused (`admit`)."""

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from hwc.motor import stopnote
 from hwc.serve.control.bench import admit_claim, admit_hold, held_refusal, person_drives
 from hwc.serve.control.lease import (
     _end,
@@ -17,6 +18,8 @@ from hwc.serve.control.lease import (
     gui_refusal,
     names_hold,
     not_leading,
+    role,
+    who,
 )
 from hwc.serve.control.work import Work
 from hwc.serve.refused import Refused
@@ -84,6 +87,8 @@ def admit_common(live, msg, page, kind: str, device: Device | None = None):
     (`live.lease.table`); the verb on this kind, and not a person's alone (`gui_only`); its bounds (VerbTable.check); `device` (the machine's own,
     e.g. an absent controller refuses the rows that need one); a claim takes the lease (admit_claim); the page must lead (leads).
 
+    A power Stop gets who presses it (`stopnote.BY`, over whatever the page sent: what it says, else what its claim gave).
+
     -> None: go on (the machine's own checks next). Else the verdict: False (refused: said to its page) or "claimed"."""
     table = live.lease.table
     k = msg.get("type") if isinstance(msg, dict) else None
@@ -104,6 +109,8 @@ def admit_common(live, msg, page, kind: str, device: Device | None = None):
         table.check(v, msg)
     except ValueError as e:
         return _no(live, msg, page, kind, str(e))
+    if (k, act) == ("power", "stop"):
+        msg[stopnote.BY] = stopnote.client(role(live, page), msg.get("who") or who(live, page))
     if why := _device_refusal(live, msg, v, device):
         return _no(live, msg, page, kind, why)
     return _admit_driver(live, msg, page, kind)
