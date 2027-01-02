@@ -140,15 +140,16 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
     const f = own ? undefined : frameOf(place);
     hub = place.hub;
     shownName = `${machine.title} ${place.hub.name.toUpperCase()}`;
-    if (next !== key) {
+    const moved = next !== key;
+    if (moved) {
       send(current(), { type: 'show', on: false });
       key = next;
       unsure.textContent = '';
       send(f, { type: 'show', on: true });
-      if (f) f.node.focus();
-      else if (document.activeElement?.tagName === 'IFRAME') /** @type {HTMLElement} */ (document.activeElement).blur(); // keys never stay with a hidden page
     }
     for (const [k, o] of frames) o.node.classList.toggle('off', k !== key);
+    if (moved && f) f.node.focus(); // after it shows: a hidden frame takes no focus
+    else if (moved && document.activeElement?.tagName === 'IFRAME') /** @type {HTMLElement} */ (document.activeElement).blur(); // keys never stay with a hidden page
     system.root.hidden = !own;
     if (own) system.paint(machines);
     empty.textContent = f || own ? '' : `${shownName} is not running`;
