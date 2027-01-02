@@ -65,24 +65,36 @@ Exit code 0 = ok, 1 = problems, 2 = bad usage. With `--json` stdout is one objec
 
 ## A new machine in ten minutes
 
-No python and no web of its own: `hwc.json` (generated once, kept) is the only settings file. Needed: a design that says what moves
-(its joints), or three lines per joint that you add when asked. Run everything in the folder that holds your machines.
+No python and no web of its own: `hwc.json` (generated once, kept) is the only settings file. Needed: Node 22+, uv, and a design
+that says what moves (its joints), or a few lines per joint that `hwc new` writes for you. Run `hwc` in the folder that holds your machines.
 
-1. **From a 3D Builds link**, fetch into one folder `F`, with the artifact tools: `list_files`, then `read_file` with `paths` (32 files,
-   4 MiB a call; send the calls together): `project/main.asm.txt`, `manifest.txt`, `design.json`, every `*.part.txt` and `*.step*.txt`.
-   Skip `*.mesh.txt`, `*.stress.txt`, `*.test.txt`. Also the type's `artifact-type/cli.mjs`; set up `$cad` as its `SKILL.md` says.
-2. Export (one long kernel run, in the background): `$cad model.export F '{"file":"x.json","minutes":20}'`. `x.json` lands in the
-   directory you run it from. If it says `This needs more of the kernel`, fetch the files it names (one a call) and run again.
+1. **From a 3D Builds link**, save the files with the artifact tools (`list_files`, then `read_file` with `paths`, 32 files and 4 MiB
+   a call). The folder they are saved in is `F`; keep their paths. The whole list, the calls sent together:
+   - alone in its own call (it is over 4 MiB): `artifact-type/cli.mjs`
+   - `SKILL.md`
+   - one call each: `artifact-type/v3/kernel/` + `cad.mjs`, `piece-1.txt` to `piece-5.txt`
+   - `project/`: `main.asm.txt`, `manifest.txt`, `design.json`, every `*.part.txt` and `*.step*.txt` (no `*.mesh|stress|test.txt`)
+2. Set up `$cad` as `SKILL.md` says, then export (one long kernel run, in the background): `$cad model.export F/project
+   '{"file":"x.json","minutes":20}'`. `x.json` lands in the directory you run it from. If it says `This needs more of the kernel`, fetch
+   the files it names and run again.
    **From URDF / MJCF** instead: skip 1 and 2; the meshes lie beside the file. A GLB alone has no joints: write an MJCF for it.
 3. `uvx --refresh --from git+https://github.com/max-physical-lab/hw-console hwc new <name> --from x.json --port <port> --like <machine>`
    (`--like nododuck`: the folder of a machine already deployed, for its hosts and allowed addresses). It prints every joint, range and servo.
-4. `cd <name> && uv run hwc sim` then open `http://127.0.0.1:<port>/control.html`: dials and drag move the joints.
+4. `cd <name> && uv run hwc sim` prints `ready: http://127.0.0.1:<port>/control.html`: dials and drag move the joints.
 5. To the host: `git add -A && git commit -m import && uv run hwc ops deploy --prepare-only main && uv run hwc ops deploy sim main`.
+   The live deploy puts the machine into the console's list by itself. To take it off again: `uv run hwc ops remove <name>` (stops
+   the service, deletes the deploy folder, keeps the state under `~/.hwc/removed/`, drops it from the list; your folder stays).
 
-**"no moving joint"**: the parts are all fixed together. It lists them with their places; add to `hwc.json` `sim`
-`"joints": {"hip": {"parts": ["*.thigh*", "*.shin*"], "point": [x,y,z], "axis": [1,0,0], "limits": [-45,45]}}` and run `uv run hwc sim`.
-A joint on a joint: `"parent": "hip"`. Other keys: `slides, servo` (`hwc/sim/servos.json`)`, gear, park, home, vmax, label, passive`; beside
-`joints`: `omit, stand_mm, title`. Closed loops are held by the design's own motors. A new export: repeat 1 to 3, `hwc.json` is kept.
+**"no moving joint"** (every part fixed together): `hwc new` lists every part with its centre, and for a round one its radius and
+exact axis, then the joints its coaxial round parts suggest. Run it again with `--accept` to take those, or paste and edit them in
+`hwc.json` `sim`: `"joints": {"hip": {"parts": ["*.thigh*", "*.shin*"], "point": [x,y,z], "axis": [1,0,0], "limits": [-45,45]}}`.
+Check which side turns, add what is bolted to it to `parts`, give limits; `uv run hwc sim` rebuilds. A joint on a joint:
+`"parent": "hip"`. Other keys: `slides, servo` (`hwc/sim/servos.json`)`, gear, park, home, vmax, label, passive`; beside `joints`:
+`omit, stand_mm, title`. Closed loops are held by the design's own motors. A new export: repeat 1 to 3, `hwc.json` is kept.
+
+**`IMPORT-IN-DOUBT`** ("An imported file couldn't be read completely") is the 3D Builds kernel's word about a STEP file imported into
+the design, not hwc's: the export holds what the kernel could read, which may miss parts or have them solid or misplaced. Look at the
+machine on its page; if a part is wrong, mend it in the design and export again.
 
 ## `hwc build`
 
