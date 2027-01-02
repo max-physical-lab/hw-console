@@ -37,11 +37,14 @@ html[data-hub="real"] .sh-bar { box-shadow: inset 0 3px 0 var(--red); }
 
 .sh-bar > .sh-pick, .sh-bar > .sh-more { display: none; }
 
-/* the end (state, driver, Stop) is never squeezed off: five machines and four views do not fit one line below 1400 */
+/* the end (state, driver, Stop) is never squeezed off: the machines give way (they scroll), and below 1600, where seven do not fit one line
+   with the views, they have a line of their own */
 .sh-end { flex: none; }
-@media (max-width: 1399px) {
+.sh-bar > .sh-machines { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.sh-bar > :is(.sh-hubs, .sh-views), .sh-machines a { flex: none; }
+@media (max-width: 1599px) {
   .sh-bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; height: auto; padding: var(--space-2) var(--space-3); gap: var(--space-2) var(--space-3); }
-  .sh-bar > .sh-machines { grid-area: 1 / 1 / 2 / 3; min-width: 0; overflow-x: auto; }
+  .sh-bar > .sh-machines { grid-area: 1 / 1 / 2 / 3; }
   .sh-end { grid-area: 1 / 3; }
   .sh-bar > .sh-hubs { grid-area: 2 / 1; padding-left: 0; border-left: 0; }
   .sh-bar > .sh-views { grid-area: 2 / 2 / 3 / 4; justify-self: start; }
