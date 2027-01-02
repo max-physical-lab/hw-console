@@ -8,7 +8,7 @@ use crate::fw_cfg::{PLAY_REBASE, RISE};
 #[cfg(all(test, machine = "stewart"))]
 use crate::machine::stewart::solve_fk_seeded;
 use crate::machine::{ImuFeed, Kinematics, Lash, Plant};
-use crate::safety::turnjump::{Relabel, TurnJudge, v_max_rad_s};
+use crate::safety::turnjump::{Drives, Relabel, TurnJudge, v_max_rad_s};
 use crate::safety::{AccelGuard, GuardTrip, SourceLabel, SourceSwitch, check_jump};
 use crate::tag_grid::{A_AXIS, filter_spacing_window};
 use crate::wire::{BoardState, DriveState, QOK_ALL};
@@ -299,15 +299,15 @@ impl ControlEngine {
 
         // The turn judge sees every STATUS frame in arrival order: the daemon judges each frame it drains before this
         // tick (`judge_arrival`), and a frame that reaches `step` alone is judged here (a judged frame is skipped). A
-        // whole-turn relabel with the drives on is a trip: the drives stop, and the host doubts the pose (#1282). The
-        // first cause latches: while an earlier trip holds the drives off, a relabel is no new trip and keeps the cause,
-        // but it still re-sends the power stop. When the board goes Off, `halting` clears but the latch stays until
-        // the next driven tick (the first on-tick after an Enable); that tick's drives are set after this judge, so a relabel on it must trip.
+        // whole-turn relabel with the drives energised is a trip: the drives stop, and the host doubts the pose (#1282). The
+        // first cause latches until the next Enable: a later relabel is counted but is no new trip, whatever state the board
+        // is in by then. The latch stays on the first on-tick after an Enable; that tick's drives are set after this judge,
+        // so a relabel on it (the board On, `halting` clear) must trip.
         let latest = self.judge_turns(input.status).filter(|r| r.driven);
         let relabel = self.pending_relabel.take().or(latest);
         let relabeled = relabel.is_some();
         if let Some(r) = relabel
-            && (self.tripped.is_none() || !self.halting)
+            && (self.tripped.is_none() || !self.halting && board == Some(BoardState::On))
         {
             self.trip_on(GuardTrip::TurnRelabel {
                 legs: r.legs,
@@ -374,12 +374,15 @@ impl ControlEngine {
         let was_on = self.was_on;
         self.note_board(board);
 
-        // A relabel with the drives on stops them on this tick, a new trip or not: the output carries the power stop.
+        // A relabel with the drives energised drives nothing on this tick, a new trip or not, and the output carries the power
+        // stop, except to a board Stopped or in Fault: that one is stopped, and a Stop can turn a Fault into Stopped and wipe
+        // its text.
         if relabeled {
             self.reset_raw_tracker();
             self.was_on = false;
             self.state = MachineState::from_board(input.link_up, board, qok, self.halting);
-            return self.output(None, true, input.status);
+            let stop = !matches!(board, Some(BoardState::Stopped | BoardState::Fault));
+            return self.output(None, stop, input.status);
         }
 
         if self.halting {
@@ -522,14 +525,15 @@ impl ControlEngine {
         }
         self.judged_seq = Some(st.seq);
         let th = st.t_s.map(|x| self.clock.host(x));
-        let relabel = self.turns.frame(
-            // (energised, not "state is On": a braking or holding board's axis may still turn)
-            st.drives.contains(&DriveState::On),
-            st.qok,
-            &st.q_rad,
-            &st.t_s,
-            &th,
-        );
+        // (energised, not "state is On": a braking or holding board's axis may still turn)
+        let drives = if st.board_state == BoardState::On {
+            Drives::Commanded
+        } else if st.drives.contains(&DriveState::On) {
+            Drives::Holding
+        } else {
+            Drives::Off
+        };
+        let relabel = self.turns.frame(drives, st.qok, &st.q_rad, &st.t_s, &th);
         // Every relabel is counted, driven or not: with the drives off nothing trips, and the count is the host's only word of it (#1507).
         if let Some(r) = relabel {
             for (i, n) in self.relabels.iter_mut().enumerate() {

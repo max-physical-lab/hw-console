@@ -160,44 +160,135 @@ fn a_relabel_resets_the_raw_velocity_tracker() {
     );
 }
 
-/// A board that brakes or holds (`Stopped`) still drives its axes: a lost turn there trips as it does in `On`.
-/// A released board (drives off) judges the same step without a trip.
+/// A STATUS `dt` after the last one from a board in `state` with its drives `drive`; leg 0 reads `q0`, unknown when `None`.
+fn held_frame(
+    eng: &mut ControlEngine,
+    (t, seq): (&mut f64, &mut u16),
+    (state, drive): (BoardState, DriveState),
+    dt: f64,
+    q0: Option<f64>,
+) -> TickOutput {
+    (*t, *seq) = (*t + dt, *seq + 1);
+    let mut q = eng.q;
+    let mut st = status(*seq, state, *t, q);
+    st.drives = [drive; AXES];
+    match q0 {
+        Some(v) => q[0] = v,
+        None => st.qok &= !1,
+    }
+    st.q_rad = q;
+    eng.step(TickInput {
+        t: *t,
+        link_t: *t,
+        link_up: true,
+        status: Some(st),
+        emergency_stop: false,
+    })
+}
+
+const HELD: (BoardState, DriveState) = (BoardState::Stopped, DriveState::On);
+
+/// An engine whose board went On and then stood `Stopped`, its drives holding, past the settle of the first read.
+fn standing_stopped() -> (ControlEngine, f64, u16) {
+    let mut eng = ControlEngine::new(symmetric_ik(), None, 800.0, 16);
+    let q_zero = eng.q;
+    let (mut t, mut seq, _) = bring_on(&mut eng, q_zero);
+    for _ in 0..900 {
+        let out = held_frame(&mut eng, (&mut t, &mut seq), HELD, DT, Some(q_zero[0]));
+        assert!(out.tripped.is_none());
+    }
+    (eng, t, seq)
+}
+
+/// A fast brake moves the axis more than half a motor turn between two reads that are far apart: motion, no command needed,
+/// whether the STATUS frames were lost or the board had no angle for the leg.
 #[test]
-fn a_turn_lost_while_the_stopped_board_holds_trips_and_one_after_a_release_does_not() {
-    for (state, drive, trips) in [
-        (BoardState::Stopped, DriveState::On, true),
-        (BoardState::Off, DriveState::Off, false),
-    ] {
+fn a_fast_brake_with_status_lost_for_30_to_60_ms_does_not_trip() {
+    let speed = 420.0_f64.to_radians();
+    for (lost_s, unknown) in [(0.030, false), (0.060, false), (0.045, true)] {
+        let (mut eng, mut t, mut seq) = standing_stopped();
+        let (mut q, mut out) = (eng.q[0], None);
+        for _ in 0..40 {
+            q += speed * DT;
+            out = Some(held_frame(&mut eng, (&mut t, &mut seq), HELD, DT, Some(q)));
+        }
+        assert!(out.unwrap().tripped.is_none());
+        if unknown {
+            held_frame(&mut eng, (&mut t, &mut seq), HELD, DT, None);
+        }
+        q += speed * lost_s;
+        assert!(
+            speed * lost_s > TURN_RAD / 2.0,
+            "premise: half a turn or more"
+        );
+        let out = held_frame(&mut eng, (&mut t, &mut seq), HELD, lost_s, Some(q));
+        assert!(out.tripped.is_none(), "{lost_s} s: {:?}", out.tripped);
+        assert_eq!(out.relabels[0], 0, "{lost_s} s");
+    }
+}
+
+/// Standing, the reach is about nothing: a whole turn lost there trips, across lost STATUS and just after a gap too. A board
+/// already stopped is sent no Stop. A released board (drives off) judges the same step without a trip.
+#[test]
+fn a_turn_lost_while_standing_in_stopped_trips_and_sends_no_stop() {
+    for gap in [false, true] {
+        let (mut eng, mut t, mut seq) = standing_stopped();
+        let q0 = eng.q[0];
+        if gap {
+            held_frame(&mut eng, (&mut t, &mut seq), HELD, 0.010, None);
+            held_frame(&mut eng, (&mut t, &mut seq), HELD, 0.010, Some(q0));
+        }
+        let turned = Some(q0 + TURN_RAD);
+        let out = held_frame(&mut eng, (&mut t, &mut seq), HELD, 0.030, turned);
+        assert!(
+            matches!(out.tripped, Some(GuardTrip::TurnRelabel { legs: 1, .. })),
+            "gap {gap}: {:?}",
+            out.tripped
+        );
+        assert_eq!((out.trips, out.power_stop), (1, false), "gap {gap}");
+    }
+    let (mut eng, mut t, mut seq) = standing_stopped();
+    let q0 = eng.q[0];
+    let off = (BoardState::Off, DriveState::Off);
+    held_frame(&mut eng, (&mut t, &mut seq), off, DT, Some(q0));
+    held_frame(&mut eng, (&mut t, &mut seq), off, DT, Some(q0));
+    let out = held_frame(&mut eng, (&mut t, &mut seq), off, DT, Some(q0 + TURN_RAD));
+    assert_eq!((out.tripped.is_some(), out.relabels[0]), (false, 1));
+}
+
+/// A Fault's drives hold: a relabel there is counted and told, sends no Stop (the board's fault text is the evidence), and
+/// keeps the cause of an earlier trip. With no earlier trip it is the trip the host doubts the pose on.
+#[test]
+fn a_relabel_in_fault_keeps_the_first_cause_and_sends_no_stop() {
+    let fault = (BoardState::Fault, DriveState::On);
+    for earlier in [true, false] {
         let mut eng = ControlEngine::new(symmetric_ik(), None, 800.0, 16);
         let q_zero = eng.q;
         let (mut t, mut seq, _) = bring_on(&mut eng, q_zero);
-        let mut step = |eng: &mut ControlEngine, q: [f64; AXES]| {
-            (t, seq) = (t + DT, seq + 1);
-            let mut st = status(seq, state, t, q);
-            st.drives = [drive; AXES];
-            eng.step(TickInput {
-                t,
+        if earlier {
+            let out = eng.step(TickInput {
+                t: f64::NAN,
                 link_t: t,
                 link_up: true,
-                status: Some(st),
+                status: Some(status(seq + 1, BoardState::On, t, q_zero)),
                 emergency_stop: false,
-            })
-        };
-        // past the settle of the first read
-        for _ in 0..900 {
-            assert!(step(&mut eng, q_zero).tripped.is_none());
+            });
+            assert!(matches!(out.tripped, Some(GuardTrip::NonFiniteClock)));
+            seq += 1;
         }
-        let mut q_jump = q_zero;
-        q_jump[0] += TURN_RAD;
-        let out = step(&mut eng, q_jump);
-        assert_eq!(
-            matches!(out.tripped, Some(GuardTrip::TurnRelabel { legs: 1, .. })),
-            trips,
-            "{state:?}: {:?}",
-            out.tripped
-        );
-        assert_eq!(out.power_stop, trips, "{state:?}");
-        assert_eq!(out.relabels[0], 1, "{state:?}");
+        for _ in 0..900 {
+            held_frame(&mut eng, (&mut t, &mut seq), fault, DT, Some(q_zero[0]));
+        }
+        let turned = Some(q_zero[0] + TURN_RAD);
+        let out = held_frame(&mut eng, (&mut t, &mut seq), fault, DT, turned);
+        let kept = if earlier {
+            matches!(out.tripped, Some(GuardTrip::NonFiniteClock))
+        } else {
+            matches!(out.tripped, Some(GuardTrip::TurnRelabel { legs: 1, .. }))
+        };
+        assert!(kept, "earlier {earlier}: {:?}", out.tripped);
+        assert_eq!((out.trips, out.power_stop), (1, false), "earlier {earlier}");
+        assert_eq!(out.relabels[0], 1);
     }
 }
 

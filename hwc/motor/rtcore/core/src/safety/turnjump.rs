@@ -1,16 +1,19 @@
 //! Whole-turn relabels in the G474's reads (#1282).
 //!
 //! Per leg, every read is judged against the leg's last usable read. A step of half a turn or more is a relabel
-//! when it is not where the leg was sent: with the drives on, the step is compared with the change of the sent
+//! when it is not where the leg was sent: with the drives energised (in any board state), the step is compared with the change of the sent
 //! crank angle between the leg's own two read stamps — a step the command explains is motion however the gap came
 //! (lost STATUS, the leg's own missing answers), and one it does not is a relabel, a drive that restarted or lost
-//! count in its silence included (#1985). When the command over the span is not known, the step is a relabel. With
-//! the drives off it is a relabel only past the crank's fastest times the gap. Across a gap, a stamp that went
-//! back, or the settle after a leg's first read it is a relabel too. An endless axis is on the wire within one output
+//! count in its silence included (#1985). When the command over the span is not known, the step is a relabel with the
+//! board On; on a board not On (braking, holding) nothing is sent and the drives move by themselves, so it is one only past
+//! what the leg can have gone from its last speed (`reach_rad`): standing, that is about nothing. With the drives off it
+//! is a relabel only past the crank's fastest times the gap. Across a gap, or the settle after a leg's first read, it is a
+//! relabel whatever the speed, except on that energised board not On, where the speed bound alone judges (a gap keeps the
+//! bound it had, widened by the acceleration over it). A stamp that went back is a relabel in every case. An endless axis is on the wire within one output
 //! turn, so where the drives were on at the frame before and the axis could have gone half a turn between two reads
 //! (`reach_rad`: from its speed, by the acceleration the board takes), the count is unknown whatever the step reads, and that is a relabel.
 //! One read given up on is no such gap for an axis that stands or moves within its limits. The engine trips on a relabel with the drives
-//! on (`engine/tick.rs`), and the host doubts the pose on that trip (`host/served/rtrun.py`).
+//! energised (`engine/tick.rs`), and the host doubts the pose on that trip (`host/served/rtrun.py`).
 
 use std::f64::consts::PI;
 
@@ -126,6 +129,24 @@ impl SentHist {
     }
 }
 
+/// The drives as one STATUS reports them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Drives {
+    /// None is energised.
+    Off,
+    /// Energised on a board that is not On: braking or holding by itself, following no command.
+    Holding,
+    /// The board is On: the drives follow the sent command.
+    Commanded,
+}
+
+/// A replay that knows only whether the drives were on reads them as following the command.
+impl From<bool> for Drives {
+    fn from(on: bool) -> Self {
+        if on { Self::Commanded } else { Self::Off }
+    }
+}
+
 /// The turn judge of one engine, fed every new STATUS frame in arrival order.
 #[derive(Debug, Clone)]
 pub struct TurnJudge {
@@ -161,17 +182,19 @@ impl TurnJudge {
         }
     }
 
-    /// One STATUS frame: whether any drive is energised (`on`: in any board state), the per-leg validity bits, the reads (rad), their
+    /// One STATUS frame: its drives, the per-leg validity bits, the reads (rad), their
     /// G474 stamps (s) and the same instants on the host clock (s). `Some` when at least one leg was relabelled.
     pub fn frame(
         &mut self,
-        on: bool,
+        drives: impl Into<Drives>,
         qok: u8,
         q: &[f64; AXES],
         t: &[f64; AXES],
         th: &[f64; AXES],
     ) -> Option<Relabel> {
+        let drives = drives.into();
         let was_on = self.prev_on;
+        let on = drives != Drives::Off;
         let driven = was_on || on;
         self.prev_on = on;
 
@@ -191,19 +214,22 @@ impl TurnJudge {
             if let Some((q_prev, t_prev, th_prev)) = leg.last {
                 let step = q[i] - q_prev;
                 let uncounted = ENDLESS && was_on && reach_rad(i, leg.speed, ti - t_prev) > PI;
+                // The command over the span is known only where sent entries cover both ends.
+                let cmd = self.sent.cmd_delta(i, th_prev, th[i]);
+                let unsent = driven && drives != Drives::Commanded && cmd.is_none();
                 let relabel = uncounted
                     || step.abs() >= turn_rad(i) / 2.0
-                        && (fresh
-                            || ti < leg.until
-                            || if driven {
-                                // The command over the span is known only where sent entries cover both ends.
-                                match self.sent.cmd_delta(i, th_prev, th[i]) {
-                                    Some(cmd) => (step - cmd).abs() >= turn_rad(i) / 2.0,
-                                    None => true,
+                        && if unsent {
+                            ti < t_prev || step.abs() > reach_rad(i, leg.speed, ti - t_prev)
+                        } else {
+                            fresh
+                                || ti < leg.until
+                                || if driven {
+                                    cmd.is_none_or(|c| (step - c).abs() >= turn_rad(i) / 2.0)
+                                } else {
+                                    step.abs() > v_max_rad_s(i) * (ti - t_prev)
                                 }
-                            } else {
-                                step.abs() > v_max_rad_s(i) * (ti - t_prev)
-                            });
+                        };
                 if relabel {
                     legs |= 1 << i;
                     was_rad[i] = q_prev;
@@ -216,6 +242,13 @@ impl TurnJudge {
                             (ti - t_prev, (q[i] - q_prev + PI).rem_euclid(2.0 * PI) - PI);
                         leg.speed = step.abs() / dt + 0.5 * ACCEL_LIM[i].to_radians() * dt; // (the mean over dt; at its end at most this)
                     }
+                }
+                // A gap on a holding board: the drives can only have slowed or sped up by the acceleration since.
+                Some((_, t_prev, _))
+                    if drives == Drives::Holding && ti >= t_prev && legs >> i & 1 == 0 =>
+                {
+                    leg.speed =
+                        (leg.speed + ACCEL_LIM[i].to_radians() * (ti - t_prev)).min(v_max_rad_s(i));
                 }
                 _ => leg.speed = f64::INFINITY,
             }
@@ -393,6 +426,7 @@ mod tests {
         let mut f = Feed::new();
         f.leg0(0.0, 1.0, true);
         f.leg0(0.0, 2.1, true);
+        f.leg0(0.0, 2.101, true); // standing, its speed known closely
         let r = f.frame(
             QOK_ALL,
             [TURN_RAD / 2.0, 0.0, 0.0, 0.0, 0.0, 0.0],
