@@ -172,6 +172,7 @@ class Port:
         self.child: subprocess.Popen | None = None
         self.fd: int | None = None
         self.due = 0.0  # s (monotonic): when to start it
+        self.look = 0.0  # s (monotonic): when to ask again whether it ended (a system call, not one per loop)
         self.thaw = math.inf
 
     def tend(self) -> None:
@@ -179,10 +180,12 @@ class Port:
         if now >= self.thaw and self.child:
             self.thaw = math.inf
             self.child.send_signal(signal.SIGCONT)
-        if self.child and self.child.poll() is not None:
-            print(f"SIM port ended with {self.child.returncode}", flush=True)
-            self.close()
-            self.due = now + RESTART_S
+        if self.child and now >= self.look:
+            self.look = now + RESTART_S
+            if self.child.poll() is not None:
+                print(f"SIM port ended with {self.child.returncode}", flush=True)
+                self.close()
+                self.due = now + RESTART_S
         if not self.child and self.adapter.masters and now >= self.due:
             self.link.unlink(missing_ok=True)
             self.child = subprocess.Popen(self.command, stdin=subprocess.DEVNULL)
@@ -276,7 +279,7 @@ def send(fd: int, buf: bytearray) -> None:
 
 
 def serve(world: World, adapter: Adapter, host: int, port: Port, mdef) -> None:
-    decoder = wire.Decoder(mdef)
+    decoder = wire.Decoder(mdef, (wire.T_HEALTH, wire.T_MPWRST))  # (all that says the supply)
     to_port, to_host = bytearray(), bytearray()
     replug, span = math.inf, Span(world)
     while True:

@@ -509,10 +509,11 @@ _BY_MACHINE = (T_TARGET, T_POWER, T_CONFIG, T_ORIGIN, T_STATUS, T_HEALTH, T_FDIA
 
 class Decoder:
     """A byte stream -> messages. `feed` takes whatever arrived (any split); a frame that does not parse
-    is dropped and counted in `bad`; `frames` counts those that did."""
+    is dropped and counted in `bad`; `frames` counts those that did. `kinds`: only frames of these types are read, the others are
+    passed over unparsed and uncounted."""
 
-    def __init__(self, m: MachineDef):
-        self.m = m
+    def __init__(self, m: MachineDef, kinds: tuple[int, ...] = ()):
+        self.m, self.kinds = m, kinds
         self.buf = bytearray()
         self.frames = self.bad = 0
 
@@ -524,6 +525,8 @@ class Decoder:
             del self.buf[:del_to]
             if not raw:
                 continue  # (an empty frame: back-to-back delimiters)
+            if self.kinds and (len(raw) < 2 or raw[1] not in self.kinds):  # (a type is never 0: COBS leaves it second)
+                continue
             try:
                 out.append(decode(raw, self.m))
                 self.frames += 1
