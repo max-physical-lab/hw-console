@@ -5,7 +5,7 @@ minutes, one leg or all six went silent first, or the board had rebooted).
   `health`        a HEALTH frame whose cumulative counters moved (or tec / rec changed), at most once a second, and every
                   BASELINE s whatever happens: a quiet link logs one line a minute, a troubled one a time series
   `g474_boot`     the first HEALTH of a connection, and any HEALTH whose up_ms is lower than the last one's (a reboot the link
-                  never saw): the reset cause (wire.RESETS) and the uptime
+                  never saw): the reset cause (RESETS) and the uptime
   `follow_diag`   what the board read of the drive that stopped following F5 (#1866, #341): one row a diagnosis, every register with its status
                   and times (`diag_row`)
 On the real machine every HEALTH frame between the lines is in the raw log (the machine repo's rawread.py `read_raw`).
@@ -16,7 +16,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 
-from hwc.motor.linkvocab import DIAG_ENDS, DIAG_HOLDS, DiagRead, FollowDiag
+from hwc.motor.linkvocab import DIAG_ENDS, DIAG_HOLDS, RESETS, DiagRead, FollowDiag
 from hwc.motor import wire
 
 BASELINE, MIN_GAP = 60.0, 1.0  # s between `health` lines at least / at most
@@ -51,7 +51,7 @@ def row(m: wire.HealthMsg) -> dict:
         "skips": list(m.skips),
         "slips": list(m.slips),
         "giveups": list(m.giveups),
-        "reset": None if m.reset is None else wire.RESETS[m.reset],
+        "reset": None if m.reset is None else RESETS[m.reset],
         "up_ms": m.up_ms,
         "down": None if m.down is None else list(m.down),
         "quiet": None if m.quiet is None else list(m.quiet),
@@ -173,7 +173,7 @@ class LinkWatch:
             if prev is None or (m.up_ms is not None and prev.up_ms is not None and m.up_ms < prev.up_ms):
                 self.log.add(
                     "g474_boot",
-                    reset=None if m.reset is None else wire.RESETS[m.reset],
+                    reset=None if m.reset is None else RESETS[m.reset],
                     up_ms=m.up_ms,
                     first=prev is None,
                     was_up_ms=None if prev is None else prev.up_ms,
