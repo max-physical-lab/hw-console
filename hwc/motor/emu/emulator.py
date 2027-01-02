@@ -58,6 +58,9 @@ from .ptyio import FdTransport
 from .record import KEEP, record
 from .timing import PassTiming
 
+# wall s the serving loop waits at least once the world has caught the clock: waiting only until the next plant step was due
+# woke it every 0.1 ms (8000 passes a second). Under hwc.motor.clock.AHEAD, so the link is not held while it waits; a packet ends the wait at once.
+PACE = 0.001
 CHUNK = (
     1 / HOST_HZ
 )  # plant s the world advances between two looks at the pty: one host tick. The hub's link time follows the world while the world lags (hwc/motor/clock.py
@@ -317,7 +320,7 @@ class Emulator:
             self._ring()  # (a command taken next is answered at once: its REPLY goes into the ring as it is now)
             if behind <= 0 and not inbox:  # ahead of the clock with nothing to apply: wait for the clock, or a packet
                 t0 = time.perf_counter()
-                inbox.extend(self._take(rx, min(self.clock.wall(-behind), 0.005)))
+                inbox.extend(self._take(rx, min(max(self.clock.wall(-behind), PACE), 0.005)))
                 waited = time.perf_counter() - t0  # (waiting for the clock: not the loop's work)
                 self.window[2] += waited
                 self.timing.waited += waited
