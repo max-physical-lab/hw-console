@@ -74,6 +74,7 @@ html[data-embed] .console .head, html[data-embed] .machine-edge { display: none;
 .console .status { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--text-label);
   color: var(--ink-muted); }
 .console .status::before { content: '●'; margin-right: var(--space-2); color: var(--ok-ink); }
+.console .status:empty::before { content: none; }
 .console .status[data-tone="lock"] { color: var(--warn-ink); } .console .status[data-tone="lock"]::before { color: var(--warn-ink); }
 .console .status[data-tone="said"] { color: var(--soft-ink); } .console .status[data-tone="said"]::before { color: var(--soft-ink); }
 

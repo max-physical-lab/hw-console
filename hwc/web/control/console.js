@@ -7,7 +7,7 @@
 //   DRIVER    who drives (lease.js), Take control
 //   TIME      a sim's: Pause (pause.js), the time scale (console/rate.js)
 //   TOOL      a sim's: the tool of a press on the view (the machine's list, pointer.js). E-stop is the Machine window's (pinned: power.js); the modes are Pose control's (modeswitch.js)
-//   foot      the status (why the controls wait, else what a press was refused (say, 4 s), else ready: always there, the row's
+//   foot      the status (why the controls wait, else what a press was refused (say, 4 s), else nothing: always there, the row's
 //             room), then Components (a phone's: library.js), Ghost, View ▾ (viewmenu.js), ⌘K (palette.js)
 // (user 11-30: End loads and the status had a row each — two flat strips of equal weight; they share the rows they belong to)
 // A phone (body.phone, win/phone.js): across the top, the head, its ⋯ opens the rest under it.
@@ -20,7 +20,6 @@ import { DRAG_TOOL } from './pointer.js';
 import { notice } from './notice.js';
 import { policy } from './policy.js';
 
-const READY = 'ready';
 const WAITING = 'waiting for the machine'; // until the page's first lock(): nothing has answered, so nothing is ready
 
 // lease null: no DRIVER row; onGhost null: no Ghost toggle (a page that commands nothing). onRate(k); feed: the charts' (its window); onReset: the layout; show: Show's nodes; pause: Pause;
@@ -45,7 +44,7 @@ export function makeConsole({ onGhost = null, onRate, feed, onReset, show, pause
   const toolBox = el('div', { class: 'tools' }); // bindTools(router) fills it
   const world = row('world', 'TOOL', toolBox);
 
-  // ---- status: what was refused (say: assertive, policy.notice.say), else the lock's reason, else ready ----
+  // ---- status: what was refused (say: assertive, policy.notice.say), else the lock's reason, else empty ----
   // a refusal's words hold for their time whatever the lock says (the lock is shown again when they clear): say is never hidden by lock()
   // two nodes, one shown at a time: a role change on a live node is not reliably announced, so the lock's line is always polite and a
   // refusal's words are always assertive (the say line is its own node)
@@ -59,7 +58,7 @@ export function makeConsole({ onGhost = null, onRate, feed, onReset, show, pause
   const paintStatus = () => {
     if (said)
       return;
-    const t = why ?? READY;
+    const t = why ?? '';
     lockLine.show(t);
     lockLine.root.dataset.tone = why ? 'lock' : 'ready';
     collapse(lockLine.root, false);

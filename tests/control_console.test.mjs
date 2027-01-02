@@ -49,14 +49,14 @@ test('the console has no E-stop and no mode pills: the Power card has the one E-
   b.lock('Not connected to the host');
 });
 
-test('a refusal says its words in the status line (role=alert) and a lock does not hide them; ready when neither', () => {
+test('a refusal says its words in the status line (role=alert) and a lock does not hide them; empty when neither', () => {
   appended.length = 0;
   const b = bar();
   const lockLine = find(appended[0], (n) => cls(n, 'status') && n.getAttribute('role') === 'status');
   const sayLine = find(appended[0], (n) => cls(n, 'status') && n.getAttribute('role') === 'alert');
   assert.equal(lockLine.textContent, 'waiting for the machine', 'no ready before the machine has answered');
   b.lock(null);
-  assert.equal(lockLine.textContent, 'ready');
+  assert.equal(lockLine.textContent, '');
   assert.equal(sayLine.hasAttribute('hidden'), false, 'both live nodes are in the tree at load (no hidden attribute)');
   assert.equal(sayLine.classList.contains('collapsed'), true, 'no refusal is said yet: the say line is collapsed, not hidden');
   b.say('the host refused: out of reach');
@@ -175,7 +175,7 @@ test('a new session configures the console: a timescale ask that waits is ended 
   inflight.clear();
 });
 
-test('a refusal says for policy.notice.say, then the lock reason (or ready) shows again', (t) => {
+test('a refusal says for policy.notice.say, then the lock reason (or nothing) shows again', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   try {
     appended.length = 0;
@@ -191,7 +191,7 @@ test('a refusal says for policy.notice.say, then the lock reason (or ready) show
     assert.equal(lockLine.textContent, 'Power is off', 'the lock reason is the line again');
     assert.equal(lockLine.classList.contains('collapsed'), false);
     b.lock(null);
-    assert.equal(lockLine.textContent, 'ready');
+    assert.equal(lockLine.textContent, '');
   } finally { t.mock.timers.reset(); }
 });
 
