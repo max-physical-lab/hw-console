@@ -1,8 +1,8 @@
-"""A 3D Builds design export (`model.export` to a .json: format "built 1") as a kinematic tree at zero joint angles.
+"""A 3D Builds design export (`model.export` to a .json: format "built 1") as a kinematic tree plus the joints that close it.
 
 The export says every part's triangles, colour and grams, how the parts are joined (a joint with no hinge is rigid) and
 each hinge's line, value and limits. Rigid parts become one link, named after the joint that moves it; what no chain of
-joints reaches is static. Lengths are mm, angles deg, as in the file."""
+joints reaches is static. Everything stays where the export poses it. Lengths are mm, angles deg, as in the file."""
 
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ from hwc.project import ConfigError
 from hwc.schemas import Problem
 
 BASE, STATIC = "base", "static"
+CLOSED_MM = 0.1  # the two ends of a closing joint lie this close in the export's pose, or the design is not closed
 
 
 @dataclass(frozen=True)
@@ -43,25 +44,22 @@ class Part:
 class Link:
     name: str
     parent: str | None
-    joints: list[tuple[Joint, np.ndarray, np.ndarray]] = field(default_factory=list)  # (joint, point mm, unit axis), at zero
+    joints: list[tuple[Joint, np.ndarray, np.ndarray]] = field(default_factory=list)  # (joint, point mm, unit axis)
     parts: list[Part] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class Loop:
+    """A hinge between two links of the tree, which the tree itself cannot hold."""
+
+    a: str
+    b: str
+    point: np.ndarray  # mm
+    axis: np.ndarray  # unit
 
 
 def name_of(raw: str) -> str:
     return re.sub(r"[^a-z0-9_]+", "_", raw.lower()).strip("_")[:40]
-
-
-def _motion(point: np.ndarray, axis: np.ndarray, value: float, slides: bool) -> np.ndarray:
-    """4x4 of a joint moved by `value` (deg, or mm when it slides)."""
-    out = np.eye(4)
-    if slides:
-        out[:3, 3] = axis * value
-        return out
-    a = np.radians(value)
-    k = np.array([[0, -axis[2], axis[1]], [axis[2], 0, -axis[0]], [-axis[1], axis[0], 0]])
-    out[:3, :3] = np.eye(3) + np.sin(a) * k + (1 - np.cos(a)) * k @ k
-    out[:3, 3] = point - out[:3, :3] @ point
-    return out
 
 
 class _Sets:
@@ -141,23 +139,19 @@ def _mesh(doc: dict, shapes: dict, body: dict) -> np.ndarray:
     return shapes[body["shape"]] @ m[:3, :3].T + m[:3, 3]
 
 
-def _links(doc: dict, base: int, of: dict) -> dict[int, tuple[Link, np.ndarray]]:
-    """group -> (its link, the transform from the posed export back to zero angles), every parent before its children."""
+def _links(doc: dict, base: int, of: dict) -> dict[int, Link]:
+    """group -> its link, every parent before its children."""
     joints = _joints(doc)
-    done = {base: (Link(BASE, None), np.eye(4))}
+    done = {base: Link(BASE, None)}
 
-    def make(group: int) -> tuple[Link, np.ndarray]:
+    def make(group: int) -> Link:
         if group not in done:
             parent, hinges = of[group]
-            up, undo = make(parent)
-            link = Link(joints[hinges[-1]].name, up.name)
+            link = Link(joints[hinges[-1]].name, make(parent).name)
             for i in hinges:
                 point, axis = (np.array(v, float) for v in doc["joints"][i]["axis"])
-                point, axis = undo[:3, :3] @ point + undo[:3, 3], undo[:3, :3] @ axis
-                axis /= np.linalg.norm(axis)
-                link.joints.append((joints[i], point, axis))
-                undo = _motion(point, axis, -joints[i].value, joints[i].slides) @ undo
-            done[group] = link, undo
+                link.joints.append((joints[i], point, axis / np.linalg.norm(axis)))
+            done[group] = link
         return done[group]
 
     for child in of:
@@ -172,24 +166,51 @@ def load(path: Path) -> dict:
     return doc
 
 
-def read(source: Path | dict, omit: tuple[str, ...] = ()) -> list[Link]:
-    """The links, every parent before its children, then the static parts; `omit`: name patterns of parts left out."""
+def _end(doc: dict, end: dict) -> tuple[np.ndarray, np.ndarray]:
+    """(point mm, axis) of one end of a joint: its frame lies in the body it ends on."""
+    o, z = np.array(end["frame"]["o"], float), np.array(end["frame"]["z"], float)
+    if end["body"] is None:
+        return o, z
+    m = np.array(doc["physics"]["places"][end["body"]], float).reshape(4, 4).T
+    return m[:3, :3] @ o + m[:3, 3], m[:3, :3] @ z
+
+
+def _loops(doc: dict, names: list[str], kept: set[str], rigid: _Sets, links: dict[int, Link]) -> list[Loop]:
+    out = []
+    for joint, way in doc["plan"]["linkage"].get("closes", []):
+        ids = [len(names) if e["body"] is None else e["body"] for e in joint["ends"]]
+        if any(i < len(names) and names[i] not in kept for i in ids):
+            continue
+        what = " - ".join("ground" if i == len(names) else names[i] for i in ids)
+        if way != "Turn":
+            raise _refused(f"{what} closes with a {way!r} joint: only turning joints are closed")
+        if any(rigid.find(i) not in links for i in ids):
+            raise _refused(f"{what} closes onto a part that no joint carries")
+        (pa, za), (pb, zb) = (_end(doc, e) for e in joint["ends"])
+        if (gap := float(np.linalg.norm(pa - pb))) > CLOSED_MM or abs(float(za @ zb)) < 0.999:
+            raise _refused(f"the design's own pose does not close at {what}: {gap:.2f} mm apart", "fix the mechanism in the design")
+        a, b = (links[rigid.find(i)].name for i in ids)
+        out.append(Loop(a, b, pa, za / np.linalg.norm(za)))
+    return out
+
+
+def read(source: Path | dict, omit: tuple[str, ...] = ()) -> tuple[list[Link], list[Loop]]:
+    """(the links, every parent before its children, then the static parts; the closing joints); `omit`: name patterns of
+    parts left out."""
     doc = source if isinstance(source, dict) else load(source)
-    if doc["plan"]["linkage"].get("closes"):
-        raise _refused("the design closes a loop of joints: closed chains are not imported", "write an MJCF with `connect` equalities: hwc new --from it")
     names = [n for n, _ in doc["plan"]["bodies"]]
     bodies = {b["id"].split("#", 1)[1]: b for b in doc["bodies"]}
     kept = {n for n in names if not any(fnmatch.fnmatch(n, p) for p in omit)}  # a plan entry may be a joint point without a body
     rigid = _Sets(len(names) + 1)  # the last one: the ground
     base, of = _tree(_edges(doc, names, kept, rigid), rigid)
     links = _links(doc, base, of)
+    loops = _loops(doc, names, kept, rigid, links)
     static = Link(STATIC, None)
     shapes: dict[str, np.ndarray] = {}
     for i, name in enumerate(names):
         if name in kept and name in bodies:
-            link, undo = links.get(rigid.find(i), (static, np.eye(4)))
+            link = links.get(rigid.find(i), static)
             body = bodies[name]
-            tris = _mesh(doc, shapes, body) @ undo[:3, :3].T + undo[:3, 3]
             title = f'{name} {body["path"][-1]} {body.get("file", "")}'
-            link.parts.append(Part(title, name.split(".")[0], tris, body["color"], float(body.get("grams") or 0.0)))
-    return [link for link, _ in links.values()] + ([static] if static.parts else [])
+            link.parts.append(Part(title, name.split(".")[0], _mesh(doc, shapes, body), body["color"], float(body.get("grams") or 0.0)))
+    return list(links.values()) + ([static] if static.parts else []), loops

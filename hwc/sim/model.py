@@ -7,7 +7,7 @@ other key is optional and holds only what the source cannot know:
             "joints": {"hip": {"servo": "el05", "gear": 2, "park": 10, "home": 0, "vmax": 60, "limits": [-30, 30],
                                "label": "Hip", "amax": 400, "passive": false}}}
 "arrange": "module:function" of the machine, called as (the export, read) -> links, edits the export before it is read.
-Angles are deg (slides mm). A joint whose motor the design does not show gets the "assumed" servo and says so."""
+Angles are deg (slides mm). Closed loops of a design are held by hwc.sim.loops: their motors are the design's own. A joint whose motor the design does not show gets the "assumed" servo and says so."""
 
 from __future__ import annotations
 
@@ -25,13 +25,15 @@ import numpy as np
 from hwc.parity import resolve
 from hwc.project import ConfigError, Project
 from hwc.schemas import Problem
-from hwc.sim.design import BASE, STATIC, Link, load, read
+from hwc.sim.design import BASE, STATIC, Link, Loop, load, read
+from hwc.sim.loops import close, float_handles, joints_in, settle
 
 SERVOS: dict[str, dict[str, Any]] = json.loads((Path(__file__).with_name("servos.json")).read_text())
 TRIANGLES = 140_000  # of the whole drawn model
 NEAR_MM = 70.0  # a motor drives a hinge whose point is this close to its middle
 DEG_S, MM_S, AMAX_DEG, AMAX_MM = 120.0, 100.0, 400.0, 600.0  # what the command layer asks for at most
 SAG_DEG = 6.0  # a servo gives its stall torque at this error (estimate)
+SWING = 60.0  # deg either side of home: a motor in a closed loop whose design states no limits (assumed)
 TURNS = 359.0  # deg: a joint allowed this far turns freely
 STAND_MM = 40.0  # a machine with wheels is held this far off the floor: balancing is not simulated
 KEYS = ("servo", "gear", "park", "home", "vmax", "limits", "label", "amax", "passive")
@@ -50,6 +52,8 @@ class Axis:
     vmax: float = 0.0
     amax: float = 0.0
     label: str = ""
+    closed: bool = False  # in a closed loop: its angle follows from the others
+    swing: bool = False  # its limits are the assumed SWING
 
     @property
     def effort(self) -> float:
@@ -64,6 +68,14 @@ def _title(part_title: str) -> str | None:
     return next((key for key, s in SERVOS.items() if any(m in low for m in s["match"])), None)
 
 
+def _unit(part: Any, key: str) -> str:
+    """The instance that is one motor: the part's name up to the segment that names the model ("base.el05[1].case" ->
+    "base.el05[1]"), else the part's top instance (an imported motor whose bodies are not named for it)."""
+    segments = part.title.split()[0].split(".")
+    hit = next((i for i, x in enumerate(segments) if any(m in x.lower() for m in SERVOS[key]["match"])), None)
+    return part.unit if hit is None else ".".join(segments[:hit + 1])
+
+
 def _motors(links: list[Link]) -> dict[str, tuple[str, float]]:
     """joint -> (servo, mm from its line to the motor's middle): each motor of the design drives the one joint it sits
     nearest, of those between the two links it is bolted across."""
@@ -76,7 +88,7 @@ def _motors(links: list[Link]) -> dict[str, tuple[str, float]]:
             units: dict[tuple[str, str], list[np.ndarray]] = {}
             for part in [*link.parts, *carried[link.parent].parts] if link.parent else link.parts:
                 if key := _title(part.title):
-                    units.setdefault((part.unit, key), []).append(part.tris.reshape(-1, 3))
+                    units.setdefault((_unit(part, key), key), []).append(part.tris.reshape(-1, 3))
             for (unit, key), tris in units.items():
                 v = np.concatenate(tris)
                 far = float(np.linalg.norm((v.min(0) + v.max(0)) / 2 - point))
@@ -116,14 +128,15 @@ def _finish(axis: Axis, table: Mapping[str, Any]) -> None:
     axis.vmax = float(table.get("vmax", MM_S if axis.slides else top if wheel else min(DEG_S, top)))
 
 
-def axes_of(links: list[Link], table: Mapping[str, Any]) -> list[Axis]:
-    """Every joint of the design with what drives it; `table` is hwc.json's sim.joints."""
+def axes_of(links: list[Link], table: Mapping[str, Any], closed: frozenset[str] = frozenset()) -> list[Axis]:
+    """Every joint of the design with what drives it; `table` is hwc.json's sim.joints; `closed`: the joints in loops."""
     motors = _motors(links)
     axes = {}
     for link in links:
         for j, _, _ in link.joints:
             limits = None if j.limits and j.limits[1] - j.limits[0] >= TURNS and not j.slides else j.limits
-            axes[j.name] = Axis(j.name, j.slides, limits, j.value, j.follows, label=j.name.replace("_", " ").capitalize())
+            axes[j.name] = Axis(j.name, j.slides, limits, j.value, j.follows, label=j.name.replace("_", " ").capitalize(),
+                                closed=j.name in closed)
     if stray := [n for n in table if n not in axes]:
         raise ConfigError("hwc.json", [Problem(f"sim.joints.{stray[0]}", "is no joint of the design", f"joints: {', '.join(axes)}")])
     for a in axes.values():  # a motor on a geared follower drives its leader
@@ -133,7 +146,14 @@ def axes_of(links: list[Link], table: Mapping[str, Any]) -> list[Axis]:
     for a in axes.values():
         if not a.follows:
             # a hinge with limits has a motor somewhere; a slide or a free hinge without one is left alone
-            a.servo = motors[a.name][0] if a.name in motors else None if a.slides or a.limits is None else "assumed"
+            # in a loop only the design's motors drive: the other joints follow
+            a.servo = motors[a.name][0] if a.name in motors else None if a.closed or a.slides or a.limits is None else "assumed"
+        if a.closed:
+            if "home" in table.get(a.name, {}):
+                raise ConfigError("hwc.json", [Problem(f"sim.joints.{a.name}.home", "a closed loop stands as the design poses it", "pose the design")])
+            if a.servo and a.limits is None:
+                a.swing = "limits" not in table.get(a.name, {})
+                a.limits = (round(a.home - SWING, 1), round(a.home + SWING, 1))
         _override(a, table.get(a.name, {}))
         _finish(a, table.get(a.name, {}))
     return list(axes.values())
@@ -204,7 +224,7 @@ def _geoms(spec: Any, body: Any, link: Link, origin: np.ndarray, keep: float) ->
 
 
 def _wheels(links: list[Link], axes: dict[str, Axis]) -> bool:
-    return any(a.servo and a.limits is None and not a.slides and abs(axis[2]) < 0.5
+    return any(a.servo and a.limits is None and not a.slides and not a.closed and abs(axis[2]) < 0.5
                for link in links for j, _, axis in link.joints for a in [axes[j.name]])
 
 
@@ -228,12 +248,16 @@ def from_design(links: list[Link], axes: list[Axis], stand_mm: float | None) -> 
         origin = origins[link.name] = link.joints[0][1] / 1000 if link.joints else np.zeros(3)
         parent = bodies.get(link.parent, spec.worldbody)
         offset = origin - origins[link.parent] if link.parent else np.array([0, 0, lift])
-        body = bodies[link.name] = parent.add_body(name=link.name, pos=offset)
-        for j, point, axis in link.joints:
+        body = parent.add_body(name=f"{link.name}_1" if len(link.joints) > 1 else link.name, pos=offset)
+        for k, (j, point, axis) in enumerate(link.joints):
+            if k:  # hwc/1 moves a body by one joint: a link on several is a chain, the last body carrying the parts
+                _massless(body)
+                body = body.add_body(name=link.name if k == len(link.joints) - 1 else f"{link.name}_{k + 1}")
             a = by_name[j.name]
             kind = mujoco.mjtJoint.mjJNT_SLIDE if a.slides else mujoco.mjtJoint.mjJNT_HINGE
             extra = {"range": [a.to_si(v) for v in a.limits], "limited": True} if a.limits else {}
-            body.add_joint(name=a.name, type=kind, axis=axis, pos=point / 1000 - origin, **extra)
+            body.add_joint(name=a.name, type=kind, axis=axis, pos=point / 1000 - origin, ref=a.to_si(j.value), **extra)
+        bodies[link.name] = body
         mass += _inertial(body, link, origin) or _massless(body)
         _geoms(spec, body, link, origin, keep)
     spec.worldbody.add_geom(name="floor", type=mujoco.mjtGeom.mjGEOM_PLANE, size=[1, 1, 0.01], contype=0, conaffinity=1,
@@ -242,7 +266,7 @@ def from_design(links: list[Link], axes: list[Axis], stand_mm: float | None) -> 
 
 
 def _massless(body: Any) -> float:
-    body.mass, body.inertia, body.explicitinertial = 0.01, [1e-6] * 3, True
+    body.mass, body.inertia, body.ipos, body.explicitinertial = 0.01, [1e-6] * 3, [0, 0, 0], True
     return 0.0
 
 
@@ -289,7 +313,9 @@ def _drive(spec: Any, axes: list[Axis]) -> None:
                               data=[0, ratio] + [0] * 10)
         joint = spec.joint(a.name)
         if not a.servo:
-            if not a.follows:
+            if a.closed:  # free to follow, a little friction of its bearing (estimate)
+                joint.damping, joint.armature = [1.0 if a.slides else 0.01, 0, 0], 1e-5
+            elif not a.follows:
                 joint.stiffness, joint.damping = [5.0 if a.slides else 2.0, 0, 0], [0.2, 0, 0]  # held where posed (estimate)
                 joint.springref = a.to_si(a.home)
             continue
@@ -321,16 +347,22 @@ def compose(project: Project) -> tuple[Any, list[Axis], dict[str, Any]]:
     """-> (the MjSpec, its axes, facts); pure."""
     table = project.config["sim"]
     joints = table.get("joints", {})
+    loops: list[Loop] = []
     if "design" in table:
         doc, omit = load(project.root / table["design"]), tuple(table.get("omit", ()))
         arrange = resolve(table["arrange"], project.root) if "arrange" in table else None
-        links = arrange(doc, lambda d: read(d, omit)) if arrange else read(doc, omit)
-        axes = axes_of(links, joints)
+        links, loops = arrange(doc, lambda d: read(d, omit)) if arrange else read(doc, omit)
+        axes = axes_of(links, joints, joints_in(links, loops))
+        if loops:
+            axes = float_handles(links, loops, axes, lambda ls, xs: from_design(ls, xs, table.get("stand_mm"))[0], Axis)
         spec, facts = from_design(links, axes, table.get("stand_mm"))
+        close(spec, links, loops)
     else:
         spec = from_model(project.root / table["model"])
         axes, facts = model_axes(spec, joints), {"stand_mm": 0}
     _drive(spec, axes)
+    if loops:
+        facts["loops"] = {**settle(spec, loops, {a.name: a.to_si(a.home) for a in axes}), "assumed_limits": sum(a.swing for a in axes)}
     return spec, axes, facts
 
 

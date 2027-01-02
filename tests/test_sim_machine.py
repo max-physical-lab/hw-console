@@ -4,8 +4,10 @@ import base64
 import json
 
 import numpy as np
+import pytest
 
 from hwc.ops.describe import git_describe, parse_describe
+from hwc.project import ConfigError
 from hwc.sim.new import new
 
 CORNERS = np.array([[x, y, z] for x in (0, 1) for y in (0, 1) for z in (0, 1)], dtype="<f4")
@@ -43,6 +45,35 @@ def test_new_then_reimport(tmp_path):
     source.write_text(json.dumps(_design(45)))
     ok, lines = new("lamp", source, root=root)
     assert ok and any(line.startswith("shoulder: hi") for line in lines), lines
+
+
+def _parallelogram(gap: float) -> dict:
+    """Two cranks and a coupler, one motor; `gap` mm: how far the closing joint's two ends lie apart."""
+    boxes = [_box("foot", "foot", (160, 40, 20), (-40, -20, 0), 400), _box("motor", "sts3215", (40, 20, 40), (-20, -10, 20), 60),
+             _box("crank", "crank", (10, 10, 100), (-5, -5, 60), 30), _box("coupler", "coupler", (80, 10, 10), (0, -5, 155), 30),
+             _box("rocker", "rocker", (10, 10, 100), (75, -5, 60), 30)]  # fmt: skip
+    axis = [0, 1, 0]
+    joints = [{"name": n, "slides": False, "value": 0, "limits": None, "axis": [at, axis]}
+              for n, at in (("Drive", [0, 0, 60]), ("Elbow", [0, 0, 160]), ("Rocker", [80, 0, 60]))]  # fmt: skip
+    pairs = [((0, 1), 0, 0), ((1, 2), 0, 1), ((2, 3), 1, 2), ((0, 4), 2, 3)]
+    ends = [{"body": b, "frame": {"o": [80 + d, 0, 160], "z": axis}} for b, d in ((3, 0), (4, gap))]
+    linkage = {"joints": [{"ends": [{"body": a}, {"body": b}], "hinges": {"start": s, "end": e}} for (a, b), s, e in pairs], "hinges": [],
+               "closes": [[{"ends": ends}, "Turn"]]}  # fmt: skip
+    return {"format": "built 1", "bodies": [b for b, _ in boxes], "shapes": {b["shape"]: s for b, s in boxes}, "joints": joints,
+            "plan": {"bodies": [[b["shape"], 0] for b, _ in boxes], "linkage": linkage}, "physics": {"places": [np.eye(4).ravel().tolist()] * 5}}  # fmt: skip
+
+
+def test_a_closed_loop_follows_its_motor(tmp_path):
+    source = tmp_path / "export.json"
+    source.write_text(json.dumps(_parallelogram(0.0)))
+    ok, lines = new("linkage", source, root=tmp_path / "linkage", rev="0" * 12)
+    assert ok, lines
+    facts = json.loads((tmp_path / "linkage" / "assets" / "sim" / "machine.json").read_text())
+    assert [j["name"] for j in facts["joints"]] == ["drive"] and set(facts["passive"]) == {"elbow", "rocker"}
+    assert facts["loops"]["count"] == 1 and facts["loops"]["residual_mm"] < 0.5
+    source.write_text(json.dumps(_parallelogram(1.0)))
+    with pytest.raises(ConfigError, match="does not close"):
+        new("open", source, root=tmp_path / "open", rev="0" * 12)
 
 
 def test_a_shipped_release_names_its_commit(tmp_path):

@@ -124,7 +124,12 @@ def _report(root: Path, built: Result) -> list[str]:
     facts = json.loads((load_project(root).assets / "sim" / "machine.json").read_text())
     lines = [f"{j['name']:<16} {'mm ' if j['slides'] else 'deg'} {_range(j):<14} {j['servo']}{'  (assumed)' if j['assumed'] else ''}" for j in facts["joints"]]
     lines.append(f"mass {facts['mass_kg']:.2f} kg" if "mass_kg" in facts else "mass: the model's own")
-    if facts["passive"]:
+    if loops := facts.get("loops"):
+        lines.append(f"closed {loops['count']} loops: {loops['residual_mm']:.3f} mm open at home under gravity, {loops['realtime']:.0f}x real time; "
+                     f"{len(facts['passive'])} joints follow (drag the motors' side of a loop; the parts the loops carry do not drag)")
+        if loops["assumed_limits"]:
+            lines.append(f"{loops['assumed_limits']} motors have no limits in the design: 60 deg either side of home assumed (sim.joints.<name>.limits)")
+    elif facts["passive"]:
         lines.append(f"no motor found (held or geared): {', '.join(facts['passive'])}")
     if facts["note"]:
         lines.append(facts["note"])
