@@ -124,7 +124,12 @@ def script(live: "SimJoints", page: Any, msg: dict) -> None:
         raise ValueError(f"script: one of {', '.join(live.scripts)}, not {name!r}")
     with live.lock:
         _must_be_on(live)
-        pose, total, cues = script_path(live.joints, live.commanded, live.scripts[name])
+        if callable(entry := live.scripts[name]):  # a script of its own: (where it starts) -> (pose of t, seconds)
+            play, secs = entry(live.commanded.copy())
+            lead, lead_s = move_path(live.joints, live.commanded, play(0.0))
+            pose, total, cues = (lambda t: lead(t) if t < lead_s else play(t - lead_s)), lead_s + secs, ()
+        else:
+            pose, total, cues = script_path(live.joints, live.commanded, entry)
         live.run_path(pose, total, page, "script", cues=cues, script=name)
 
 
