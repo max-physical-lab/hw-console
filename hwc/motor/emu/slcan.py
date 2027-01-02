@@ -7,6 +7,9 @@
 host <-> pty <-> port (hwc/motor/linux) <-> slcan ptys <-> SERVO42D models <-> plant, on the wall clock. The port's bytes to the
 host pass through here, and only the motor supply's state is read off them: this process is also the host computer's relay, which
 copies the state the controller reports onto the drives' supply. The adapter's USB takes the time measured on the real one.
+
+A port that ends is started again RESTART_S later, as the machine's service manager does. Lines on stdin make the failures:
+`kill` (the process dies), `freeze <s>` (the computer stands still for s), `unplug <s>` (the adapters leave the USB for s).
 Stdin's EOF stops it."""
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ import json
 import math
 import os
 import select
+import signal
 import subprocess
 import sys
 import tempfile
@@ -46,6 +50,7 @@ USB_S = (0.15e-3, 0.25e-3, 0.5e-3, 0.65e-3, 2.7e-3)
 # of the port leaves that much later than it would here.
 LATE_Q = (0.0, 0.5, 0.99, 0.999, 1.0)
 LATE_S = (0.0, 10e-6, 57e-6, 203e-6, 5.3e-3)
+RESTART_S = 0.1  # the service manager's RestartSec
 
 
 class Adapter:
@@ -54,20 +59,17 @@ class Adapter:
 
     fifo = 0
 
-    def __init__(self, machine, seed: int):
+    def __init__(self, machine, seed: int, work: Path):
         self.machine = machine
         self.rng = np.random.default_rng(seed)
         self.now = time.monotonic
         self.t0 = self.now()
+        self.paths = [
+            str(work / f"can{k}") for k in range(machine.n // machine.per_bus)
+        ]
         self.masters: list[int] = []
-        self.paths: list[str] = []
-        for _ in range(machine.n // machine.per_bus):
-            master, slave = os.openpty()
-            tty.setraw(slave)
-            os.set_blocking(master, False)
-            self.masters.append(master)
-            self.paths.append(os.ttyname(slave))
-        self.part = [b""] * len(self.masters)
+        self.slaves: list[int] = []
+        self.plug()
         self.down: deque = (
             deque()
         )  # (due, bus, id, data): the port's frames on their way to the bus
@@ -77,6 +79,23 @@ class Adapter:
         self.refused = (
             0  # lines that are no slcan frame or command (a real adapter answers BELL)
         )
+
+    def plug(self) -> None:
+        for path in self.paths:
+            master, slave = os.openpty()
+            tty.setraw(slave)
+            os.set_blocking(master, False)
+            Path(path).symlink_to(os.ttyname(slave))
+            self.masters.append(master)
+            self.slaves.append(slave)
+        self.part = [b""] * len(self.paths)
+
+    def unplug(self) -> None:
+        for fd in (*self.masters, *self.slaves):
+            os.close(fd)
+        for path in self.paths:
+            Path(path).unlink()
+        self.masters, self.slaves = [], []
 
     def t(self) -> float:
         return self.now() - self.t0
@@ -108,13 +127,19 @@ class Adapter:
     def flush(self) -> None:
         while self.up and self.up[0][0] <= self.t():
             _, bus, line = self.up.popleft()
-            os.write(self.masters[bus], line)
+            if self.masters:
+                os.write(self.masters[bus], line)
 
     # ---- the World's firmware object ----
     def run(self, t: float) -> None:
         while self.down and self.down[0][0] <= t:
             _, bus, ident, data = self.down.popleft()
             self.ready.append((bus, ident, data, t))
+            if (
+                data[0] == 0x92 and self.supply
+            ):  # the drive confirms its zero (the world's model answers reads only)
+                leg = bus * self.machine.per_bus + (ident - 1) % self.machine.per_bus
+                self.can_rx(t, leg, bytes([0x92, 1, (ident + 0x93) & 0xFF]), t)
 
     @property
     def next_wake(self) -> float:
@@ -136,10 +161,94 @@ class Adapter:
         pass  # (the adapter reports no error counters)
 
 
-def serve(world: World, adapter: Adapter, host: int, port: int, mdef) -> None:
+class Port:
+    """The port process and the pty it makes: started, and started again when it ends."""
+
+    def __init__(self, program: Path, adapter: Adapter, work: Path):
+        self.adapter, self.link = adapter, work / "link"
+        self.command = [str(program), "--link", str(self.link), "--stats"]
+        self.command += [x for path in adapter.paths for x in ("--can", path)]
+        self.child: subprocess.Popen | None = None
+        self.fd: int | None = None
+        self.due = 0.0  # s (monotonic): when to start it
+        self.thaw = math.inf
+
+    def tend(self) -> None:
+        now = time.monotonic()
+        if now >= self.thaw and self.child:
+            self.thaw = math.inf
+            self.child.send_signal(signal.SIGCONT)
+        if self.child and self.child.poll() is not None:
+            print(f"SIM port ended with {self.child.returncode}", flush=True)
+            self.close()
+            self.due = now + RESTART_S
+        if not self.child and self.adapter.masters and now >= self.due:
+            self.link.unlink(missing_ok=True)
+            self.child = subprocess.Popen(self.command, stdin=subprocess.DEVNULL)
+        if self.child and self.fd is None and self.link.exists():
+            self.fd = os.open(self.link, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+            tty.setraw(self.fd)
+
+    def freeze(self, seconds: float) -> None:
+        if self.child:
+            self.child.send_signal(signal.SIGSTOP)
+            self.thaw = time.monotonic() + seconds
+
+    def kill(self) -> None:
+        if self.child:
+            self.child.kill()
+            self.child.wait()
+
+    def close(self) -> None:
+        if self.fd is not None:
+            os.close(self.fd)
+        self.child, self.fd = None, None
+
+    def stop(self) -> None:
+        if self.child:
+            self.child.send_signal(signal.SIGCONT)
+            self.child.terminate()
+            self.child.wait(timeout=5)
+        self.close()
+
+
+def fail(line: str, port: Port, adapter: Adapter) -> float:
+    """One failure line of stdin; -> when the adapters come back (inf: they are there)."""
+    word, *arg = line.split()
+    if word == "kill":
+        port.kill()
+    elif word == "freeze":
+        port.freeze(float(arg[0]))
+    elif word == "unplug" and adapter.masters:
+        adapter.unplug()
+        return time.monotonic() + float(arg[0])
+    else:
+        print(f"SIM no such failure: {line!r}", file=sys.stderr)
+    return math.inf
+
+
+def relay(fd: int, decoder: wire.Decoder, adapter: Adapter) -> bytes:
+    """The port's bytes for the host; the supply state they say is copied onto the drives', as the host's relay does."""
+    try:
+        data = os.read(fd, 4096)
+    except OSError:
+        return b""  # (the port ended: tend() starts it again)
+    for msg in decoder.feed(data):
+        state = msg if isinstance(msg, wire.MpwrState) else getattr(msg, "mpwr", None)
+        if state is not None:
+            adapter.supply = bool(state.on)
+    return data
+
+
+def serve(world: World, adapter: Adapter, host: int, port: Port, mdef) -> None:
     decoder = wire.Decoder(mdef)
     to_port, to_host = bytearray(), bytearray()
+    replug = math.inf
     while True:
+        if time.monotonic() >= replug:
+            adapter.plug()
+            replug = math.inf
+        port.tend()
         due = min(
             [
                 adapter.next_wake,
@@ -147,38 +256,43 @@ def serve(world: World, adapter: Adapter, host: int, port: int, mdef) -> None:
                 adapter.t() + 1e-3,
             ]
         )
-        reads = [*adapter.masters, host, port, sys.stdin.fileno()]
-        writes = [fd for fd, b in ((port, to_port), (host, to_host)) if b]
+        fd = port.fd
+        if fd is None:
+            to_port.clear()
+        reads = [
+            *adapter.masters,
+            host,
+            sys.stdin.fileno(),
+            *([fd] if fd is not None else []),
+        ]
+        writes = [f for f, b in ((fd, to_port), (host, to_host)) if f is not None and b]
         ready, writable, _ = select.select(
             reads, writes, [], max(due - adapter.t(), 0.0)
         )
-        if sys.stdin.fileno() in ready and not os.read(sys.stdin.fileno(), 4096):
-            return
-        for bus, fd in enumerate(adapter.masters):
-            if fd in ready:
+        if sys.stdin.fileno() in ready:
+            said = os.read(sys.stdin.fileno(), 4096)
+            if not said:
+                return
+            for line in said.decode().splitlines():
+                replug = min(replug, fail(line, port, adapter))
+        for bus, can in enumerate(adapter.masters):
+            if can in ready:
                 adapter.read(bus)
         if host in ready:
             to_port += os.read(host, 4096)
-        if port in ready:
-            data = os.read(port, 4096)
-            to_host += data
-            for msg in decoder.feed(data):
-                state = (
-                    msg
-                    if isinstance(msg, wire.MpwrState)
-                    else getattr(msg, "mpwr", None)
-                )
-                if state is not None:
-                    adapter.supply = bool(state.on)
+        if fd is not None and fd in ready:
+            to_host += relay(fd, decoder, adapter)
         world.advance(adapter.t())
         world.emit()
         adapter.flush()
-        for fd, buf in ((port, to_port), (host, to_host)):
-            if fd in writable and buf:
+        for f, buf in ((fd, to_port), (host, to_host)):
+            if f in writable and buf:
                 try:
-                    del buf[: os.write(fd, buf)]
+                    del buf[: os.write(f, buf)]
                 except BlockingIOError:
                     pass
+                except OSError:
+                    buf.clear()
         del to_host[:-8192]  # (no host reading: a real tty would drop them too)
 
 
@@ -227,7 +341,8 @@ def main(argv=None) -> None:
     else:
         plant = MjcfPlant(args.mjcf, abs0, clocks, log, m.ratio, sim, build.vdc)
     calib, _ = wiring(m, abs0, plant.outputs(), np.zeros(m.n))
-    adapter = Adapter(m, args.seed)
+    work = Path(tempfile.mkdtemp(prefix="slcan-sim-"))
+    adapter = Adapter(m, args.seed, work)
     world = World(
         abs0,
         None,
@@ -241,39 +356,23 @@ def main(argv=None) -> None:
     )
     for drive in world.p.drives:
         drive.cut()  # (dark until the relay closes)
-    work = Path(tempfile.mkdtemp(prefix="slcan-sim-"))
     program = args.program or work / "port"
     if args.program is None:
         linux_build.build(machine, program)
-    link = work / "link"
-    cans = [x for path in adapter.paths for x in ("--can", path)]
-    child = subprocess.Popen(
-        [str(program), *cans, "--link", str(link), "--stats"], stdin=subprocess.DEVNULL
-    )
+    port = Port(program, adapter, work)
     try:
-        # (the port says its adapters' open commands before its link appears; read them so its writes never wait)
-        while not link.exists():
-            if child.poll() is not None:
-                raise SystemExit(f"the port ended with {child.returncode}")
-            for bus, fd in enumerate(adapter.masters):
-                if select.select([fd], [], [], 0.01)[0]:
-                    adapter.read(bus)
-        port = os.open(link, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
-        tty.setraw(port)
         host, slave = os.openpty()
         tty.setraw(slave)  # (kept open: the pty never hangs up)
         os.set_blocking(host, False)
-        device = os.ttyname(slave)
         frame_time(
             1, b"\0"
         )  # (compiled now, not in the loop: drives would read as silent)
         adapter.t0 = adapter.now() - world.p.t  # the world's clock starts with the loop
-        print(f"EMU_DEVICE={device}", flush=True)
+        print(f"EMU_DEVICE={os.ttyname(slave)}", flush=True)
         print(f"EMU_CALIB={json.dumps({'turns': list(calib.turns)})}", flush=True)
         serve(world, adapter, host, port, fwcfg.machine(build.header))
     finally:
-        child.terminate()
-        child.wait(timeout=5)
+        port.stop()
 
 
 if __name__ == "__main__":

@@ -6,14 +6,20 @@
  * controller's USB protocol; the host opens it as it opens the board. One thread: pselect until the core's next wake.
  *
  * What the adapter cannot tell is not made up: no frame's end on the bus (FW_BUS_STAMPS=0: no slot is locked to a drive's
- * tick), no TX-complete report, and HEALTH's TEC/REC are 255 ("not available"). A lost adapter ends the process (the service
- * manager starts it again); the drives hold the last position they were given. */
+ * tick), no TX-complete report, and HEALTH's TEC/REC are 255 ("not available").
+ *
+ * The motor supply keeps its state when this process ends (the host switches it), so a start asks the drives: one that answers
+ * means the supply is on, and the core boots as after a reset with the drives live (adopted, held), never as after a switch-off.
+ * The adapter reports no lost frame, so: no F5 to a drive until it confirmed its 0x92; frames the adapter still holds are
+ * purged when the supply changes; a bus that stays silent with the supply on is reopened. What does not recover ends the
+ * process (the service manager starts it again); the drives hold the last position they were given. */
 #include <errno.h>
 #include <fcntl.h>
 #include <math.h>
 #include <pthread.h>
 #include <sched.h>
 #include <signal.h>
+#include <sys/file.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <stddef.h>
@@ -42,17 +48,25 @@ _Static_assert((long)FW_CAN_RATE == 500000L, "S6 is 500 kbit/s");
 #define UP_RING 4096     /* bytes on their way to the host */
 #define CAN_PENDING 96   /* bytes an adapter has not taken yet: about the chip's 3-frame TX FIFO */
 #define MIN_WAIT_S 50e-6
+#define REOPEN_S 0.05    /* between an adapter's close and its open */
+#define ZERO_S 0.1       /* a drive's confirmation of 0x92 */
+#define SILENT_S 1.0     /* a powered bus with requests out and no line: reopened, then given up */
+#define UP_S 2.5         /* the drives' power-up: silence before it is over says nothing */
 #define LATE_BINS 6      /* wake lateness: under 0.1, 0.5, 1.1, 5, 20 ms, and above */
 
 typedef struct {
     int fd;
     char in[256], out[256];
     size_t in_n, out_n;
+    double heard, reopen_at; /* the last line from it; when to open it again (0: it is open) */
+    unsigned unanswered;     /* requests since that line */
+    bool reopened;           /* for its present silence */
 } can_bus;
 
 static fw_app app;
 static can_bus can[FW_NB];
 static int link_fd = -1;
+static double zero_by[FW_N]; /* when drive i's 0x92 must be confirmed (0: none out) */
 static uint8_t up[UP_RING];
 static size_t up_n;
 static unsigned long bells, odd_lines, strays, skipped_ticks, late_bin[LATE_BINS];
@@ -70,6 +84,11 @@ static void die(const char *what) {
     exit(1);
 }
 
+static void gone(const char *why) {
+    fprintf(stderr, "%s\n", why);
+    exit(1);
+}
+
 static void drain(int fd, void *buf, size_t *n) {
     while (*n) {
         ssize_t w = write(fd, buf, *n);
@@ -84,13 +103,50 @@ static void drain(int fd, void *buf, size_t *n) {
 static bool can_tx(void *ctx, int bus, const fw_frame *f) {
     (void)ctx;
     can_bus *c = &can[bus];
-    if (c->out_n > CAN_PENDING) return false;
+    if (c->out_n > CAN_PENDING || c->reopen_at != 0.0) return false;
+    int leg = fw_leg_of(&app.core, bus, f->id);
+    if (leg >= 0 && f->d[0] == 0xF5 && zero_by[leg] != 0.0) return true; /* its coordinate is not known to be zeroed yet */
+    if (leg >= 0 && f->d[0] == 0x92) zero_by[leg] = now_s() + ZERO_S;
     int n = sprintf(c->out + c->out_n, "t%03X%u", (unsigned)f->id, (unsigned)f->dlc);
     for (int i = 0; i < f->dlc; i++) n += sprintf(c->out + c->out_n + n, "%02X", f->d[i]);
     c->out[c->out_n + n++] = '\r';
     c->out_n += (size_t)n;
+    c->unanswered++;
     drain(c->fd, c->out, &c->out_n);
     return true;
+}
+
+static void can_queue(can_bus *c, const char *word) {
+    size_t n = strlen(word);
+    if (n > sizeof c->out - c->out_n) gone("adapter takes nothing");
+    memcpy(c->out + c->out_n, word, n);
+    c->out_n += n;
+    drain(c->fd, c->out, &c->out_n);
+}
+
+/* closed and, REOPEN_S later, open again: what the adapter still holds for a bus that did not take it is dropped */
+static void can_reopen(can_bus *c) {
+    if (c->reopen_at == 0.0) can_queue(c, "\rC\r");
+    c->reopen_at = now_s() + REOPEN_S;
+}
+
+static void mpwr_set(void *ctx, bool on) {
+    (void)ctx;
+    (void)on;
+    for (int b = 0; b < FW_NB; b++) can_reopen(&can[b]), can[b].unanswered = 0;
+}
+
+/* the adapters' timers: the reopening, the silence of a powered bus, the zeros not confirmed */
+static void can_watch(double now) {
+    for (int b = 0; b < FW_NB; b++) {
+        can_bus *c = &can[b];
+        if (c->reopen_at != 0.0 && now >= c->reopen_at) c->reopen_at = 0.0, c->heard = now, can_queue(c, "O\r");
+        bool silent = app.mpwr.on && now - app.mpwr.since > UP_S && c->unanswered >= 3 && c->reopen_at == 0.0 && now - c->heard > SILENT_S;
+        if (silent && c->reopened) gone("a powered bus stays silent");
+        if (silent) c->reopened = true, can_reopen(c);
+    }
+    for (int i = 0; i < FW_N; i++)
+        if (zero_by[i] != 0.0 && now > zero_by[i]) gone("a drive did not confirm its zero (0x92)");
 }
 
 static bool usb_write(void *ctx, const uint8_t *p, size_t n, bool droppable) {
@@ -130,7 +186,8 @@ static void can_open(can_bus *c, const char *path) {
     c->fd = open(path, O_RDWR | O_NOCTTY | O_NONBLOCK);
     if (c->fd < 0) die(path);
     raw(c->fd);
-    can_say(c->fd, "C\r");
+    if (flock(c->fd, LOCK_EX | LOCK_NB)) die("adapter in use");
+    can_say(c->fd, "\rC\r"); /* (the bare CR ends a line a killed process left half written) */
     tcflush(c->fd, TCIOFLUSH);
     can_say(c->fd, "S6\r");
     can_say(c->fd, "O\r");
@@ -142,7 +199,7 @@ static int hex(char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'A' && c <
 static bool can_line(int bus, const char *s, size_t n, double now) {
     if (n < 5 || s[0] != 't') return false;
     int a = hex(s[1]), b = hex(s[2]), c = hex(s[3]), dlc = hex(s[4]);
-    if (a < 0 || b < 0 || c < 0 || dlc < 0 || dlc > 8 || n < 5 + 2 * (size_t)dlc) return false;
+    if (a < 0 || b < 0 || c < 0 || dlc < 0 || dlc > 8 || n != 5 + 2 * (size_t)dlc) return false; /* (two lines run together are neither) */
     uint8_t d[8];
     for (int i = 0; i < dlc; i++) {
         int h = hex(s[5 + 2 * i]), l = hex(s[6 + 2 * i]);
@@ -150,6 +207,8 @@ static bool can_line(int bus, const char *s, size_t n, double now) {
         d[i] = (uint8_t)(h << 4 | l);
     }
     int leg = fw_leg_of(&app.core, bus, (unsigned)(a << 8 | b << 4 | c));
+    can[bus].heard = now, can[bus].unanswered = 0, can[bus].reopened = false;
+    if (leg >= 0 && dlc >= 2 && d[0] == 0x92 && d[1] == 1) zero_by[leg] = 0.0;
     if (leg < 0) strays++;
     else fw_can_rx(&app.core, now, leg, d, (uint8_t)dlc, now); /* (the end of the frame: when it was read) */
     return true;
@@ -172,6 +231,28 @@ static void can_read(int bus) {
     c->in_n -= from;
     memmove(c->in, c->in + from, c->in_n);
     if (c->in_n == sizeof c->in) c->in_n = 0, odd_lines++;
+}
+
+/* whether any drive answers 0x3A (enabled?) within a few tries: then the supply is on */
+static bool drives_answer(void) {
+    for (int k = 0; k < 3; k++) {
+        for (int i = 0; i < FW_N; i++) {
+            char line[16];
+            unsigned id = (unsigned)i + 1;
+            sprintf(line, "t%03X23A%02X\r", id, (id + 0x3AU) & 0xFFU);
+            can_queue(&can[i / FW_PER_BUS], line);
+        }
+        double end = now_s() + 0.05;
+        while (now_s() < end) {
+            for (int b = 0; b < FW_NB; b++) {
+                char in[256];
+                ssize_t r = read(can[b].fd, in, sizeof in - 1);
+                if (r > 0 && memchr(in, 't', (size_t)r)) return true;
+            }
+            usleep(1000);
+        }
+    }
+    return false;
 }
 
 /* ---- the host's link ---- */
@@ -235,15 +316,17 @@ int main(int argc, char **argv) {
     struct sigaction sa = {.sa_handler = stop};
     sigaction(SIGINT, &sa, NULL);
     sigaction(SIGTERM, &sa, NULL);
-    link_open(link);
     fw_can_bits_init();
     for (int b = 0; b < FW_NB; b++) can_open(&can[b], dev[b]);
+    bool powered = BOARD_DRIVES_SWITCHED && drives_answer();
+    link_open(link);
     fw_cfg_t cfg;
     fw_cfg_default(&cfg);
     cfg.fw_id = FW_ID;
-    cfg.drives_switched = BOARD_DRIVES_SWITCHED != 0;
-    fw_app_port io = {.can_tx = can_tx, .usb_write = usb_write, .console = console, .can_ec = can_ec};
+    cfg.drives_switched = BOARD_DRIVES_SWITCHED && !powered; /* (the core's word for: it starts with the switch off) */
+    fw_app_port io = {.can_tx = can_tx, .usb_write = usb_write, .console = console, .can_ec = can_ec, .mpwr_set = mpwr_set};
     fw_app_init(&app, &cfg, &io, FW_RESET_SOFTWARE, now_s());
+    if (powered) app.mpwr.on = app.mpwr_pin = true;
     notify("READY=1");
 
     double fed = 0.0;
@@ -291,9 +374,10 @@ int main(int argc, char **argv) {
             }
             fw_run(&app.core, now);
         }
+        can_watch(now);
         if (now - fed >= 0.2) fed = now, notify("WATCHDOG=1"); /* (fed by this loop, so a hang of it is a restart) */
     }
-    for (int b = 0; b < FW_NB; b++) can_say(can[b].fd, "C\r");
+    for (int b = 0; b < FW_NB; b++) drain(can[b].fd, can[b].out, &can[b].out_n), can_say(can[b].fd, "\rC\r");
     unlink(link);
     if (stats)
         fprintf(stderr, "wake late <0.1ms %lu, <0.5 %lu, <1.1 %lu, <5 %lu, <20 %lu, over %lu; max %.2f ms; ticks skipped %lu; bells %lu, odd lines %lu, strays %lu\n",

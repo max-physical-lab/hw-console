@@ -68,7 +68,7 @@ size_t sw_health(uint8_t *out, int seq, const uint32_t *c, const uint8_t *ec, in
         h.asks[i] = c[5 + i]; h.misses[i] = c[5 + FW_N + i]; h.skips[i] = c[5 + 2 * FW_N + i];
         h.slips[i] = c[5 + 3 * FW_N + i]; h.giveups[i] = c[5 + 4 * FW_N + i];
     }
-    h.tec[0] = ec[0]; h.tec[1] = ec[1]; h.rec[0] = ec[2]; h.rec[1] = ec[3];
+    for (int b = 0; b < FW_BUSES; b++) h.tec[b] = ec[b], h.rec[b] = ec[2 + b];
     h.reset = (uint8_t)reset; h.up_ms = up_ms;
     for (int i = 0; i < FW_N; i++) h.turns[i] = turns[i];
     h.turns_crc = turns_crc;
