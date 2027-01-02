@@ -1,8 +1,9 @@
 // Drag the target's part in the 3D view (Stream and Move): press on the platform
 // and drag — it slides in the horizontal plane through the grabbed point,
 // Shift lifts it (a vertical plane facing the camera), Alt (Option) turns it
-// about its center. The pose under the pointer is the target, one an
-// animation frame (onDrag), and the drop's (onDrop): in Stream each is
+// about its center. The pose under the pointer is the target, at each pointer
+// event (onDrag: the browser gives one an animation frame, and what it draws is
+// in that frame), and the drop's (onDrop): in Stream each is
 // streamed and the host walks it along the wall (space/project.py slide:
 // the machine slides where the part is dragged past it); in Move it sets
 // the target for Go. It is the Drag tool's owner (pointer.js): a press on the
@@ -28,7 +29,7 @@ export function attachDrag(app, camera, router, { part, active, pose, onDrag, on
   const { v, parts } = app;
   const canvas = v.renderer.domElement, picker = pointRay(v);
   const dragged = new Set(part.ids);
-  let press = /** @type {Press | null} */ (null), frame = 0, next = /** @type {number[] | null} */ (null); // press: the grab; next: the pose waiting for the frame
+  let press = /** @type {Press | null} */ (null); // press: the grab
 
   const rayAt = (/** @type {number} */ x, /** @type {number} */ y) => picker.aim(x, y).ray;
   // the first hit on the platform, if nothing opaque is in front of it (clear bodies are looked through)
@@ -43,18 +44,6 @@ export function attachDrag(app, camera, router, { part, active, pose, onDrag, on
         return null;
     }
     return null;
-  }
-
-  /** @param {number[]} p */
-  function send(p) {
-    next = p;
-    if (!frame)
-      frame = requestAnimationFrame(() => {
-      frame = 0;
-      if (next)
-      onDrag(next);
-      next = null;
-    });
   }
 
   /** @param {PointerEvent} e */
@@ -87,7 +76,7 @@ export function attachDrag(app, camera, router, { part, active, pose, onDrag, on
     const r = rayAt(e.clientX, e.clientY);
     const at = planeHit(r.origin.toArray(), r.direction.toArray(), press.plane.point, press.plane.normal);
     if (at)
-      send(press.last = dragPose(press.start, press.kind, press.grab, at, press.center));
+      onDrag(press.last = dragPose(press.start, press.kind, press.grab, at, press.center));
   }
 
   /** @param {PointerEvent | null} e @param {boolean} drop */
@@ -100,9 +89,6 @@ export function attachDrag(app, camera, router, { part, active, pose, onDrag, on
       canvas.releasePointerCapture(p.id);
     if (!p.moved)
       return 'tap'; // a click: the pick's
-    cancelAnimationFrame(frame);
-    frame = 0;
-    next = null;
     if (drop && p.last)
       onDrop(p.last); // the pointer's pose: the Target may have kept its last reachable one
     else if (!e && !streaming())
