@@ -13,7 +13,10 @@ DESCRIBE = re.compile(r"(?:g)?([0-9a-f]{12})(-dirty)?$")  # the end of a describ
 
 
 def git_describe(root: Path) -> str | None:
-    """`git describe --always --dirty --abbrev=12` of the checkout at `root`; None when git does not answer."""
+    """`git describe --always --dirty --abbrev=12` of the checkout at `root`; None when git does not answer. A shipped release
+    (deploy.ship) is no checkout: its COMMIT file says which commit it is."""
+    if not (root / ".git").exists() and (commit := root / "COMMIT").is_file():
+        return commit.read_text().strip()[:12] or None
     try:
         out = subprocess.run(["git", "-C", str(root), "describe", "--always", "--dirty", "--abbrev=12"], capture_output=True, text=True, timeout=20)
     except (OSError, subprocess.SubprocessError):

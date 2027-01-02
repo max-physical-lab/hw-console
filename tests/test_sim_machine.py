@@ -5,6 +5,7 @@ import json
 
 import numpy as np
 
+from hwc.ops.describe import git_describe, parse_describe
 from hwc.sim.new import new
 
 CORNERS = np.array([[x, y, z] for x in (0, 1) for y in (0, 1) for z in (0, 1)], dtype="<f4")
@@ -42,3 +43,8 @@ def test_new_then_reimport(tmp_path):
     source.write_text(json.dumps(_design(45)))
     ok, lines = new("lamp", source, root=root)
     assert ok and any(line.startswith("shoulder: hi") for line in lines), lines
+
+
+def test_a_shipped_release_names_its_commit(tmp_path):
+    (tmp_path / "COMMIT").write_text("0123456789abcdef0123\n")
+    assert parse_describe(git_describe(tmp_path)) == ("0123456789ab", False)
