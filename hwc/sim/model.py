@@ -7,7 +7,7 @@ other key is optional and holds only what the source cannot know:
             "joints": {"hip": {"servo": "el05", "gear": 2, "park": 10, "home": 0, "vmax": 60, "limits": [-30, 30],
                                "label": "Hip", "amax": 400, "passive": false}}}
 A design whose parts are all fixed together declares its joints there (hwc.sim.declare).
-"arrange": "module:function" of the machine, called as (the export, read) -> links, edits the export before it is read.
+"arrange": "module:function" of the machine, called as (the export, read) -> (links, loops), edits the export before it is read.
 Angles are deg (slides mm). Closed loops of a design are held by hwc.sim.loops: their motors are the design's own. A joint whose motor the design does not show gets the "assumed" servo and says so."""
 
 from __future__ import annotations
