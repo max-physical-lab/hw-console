@@ -37,8 +37,12 @@ export function turnDial({ label, onTurn = null, min = null, max = null, zero = 
   /** Where the angle v sits on the face. @param {number} v */
   const facing = (v) => zero + sign * v;
   const number = svg('text', { class: 'dial-number', x: 50, y: 53 }), turns = svg('text', { class: 'dial-unit', x: 50, y: 67 });
-  const goal = svg('circle', { class: 'turn-goal', cx: 50, cy: 8, r: 5 }), hand = svg('path', { class: 'turn-hand', d: 'M 50 3 L 50 19' });
-  const face = svg('svg', { viewBox: '0 0 100 100', 'aria-hidden': 'true' });
+  const goal = svg('circle', { class: 'turn-goal', cx: 50, cy: 8, r: 5 }), hand = svg('path', { class: 'turn-hand', d: 'M 50 3 L 50 15' });
+  // the box ends under the arc's lowest point (never above the number), so an upper arc leaves no hole below it
+  const down = (/** @type {number} */ v) => 50 - R * Math.cos((facing(v) * Math.PI) / 180);
+  const bottom = !ends || Math.abs(wrap(180 - facing((ends.min + ends.max) / 2))) <= (ends.max - ends.min) / 2
+    ? 100 : Math.max(66, Math.ceil(Math.max(down(ends.min), down(ends.max)) + 8));
+  const face = svg('svg', { viewBox: `0 0 100 ${bottom}`, 'aria-hidden': 'true' });
   const track = ends && ends.max - ends.min < TURN
     ? svg('path', { class: 'dial-track', d: `M ${spot(facing(ccw ? ends.max : ends.min))} A ${R} ${R} 0 ${ends.max - ends.min > 180 ? 1 : 0} 1 ${spot(facing(ccw ? ends.min : ends.max))}` })
     : svg('circle', { class: 'dial-track turn-ring', cx: 50, cy: 50, r: R });
@@ -96,7 +100,7 @@ export function turnDial({ label, onTurn = null, min = null, max = null, zero = 
     for (const [k, v] of Object.entries({ role: 'spinbutton', tabindex: '0', 'aria-label': `${label} target`, ...(ends && { 'aria-valuemin': String(ends.min), 'aria-valuemax': String(ends.max) }) })) dial.setAttribute(k, v);
     const pointerAngle = (/** @type {PointerEvent} */ e) => {
       const rect = face.getBoundingClientRect();
-      return (Math.atan2(e.clientX - rect.left - rect.width / 2, rect.top + rect.height / 2 - e.clientY) * 180) / Math.PI;
+      return (Math.atan2(e.clientX - rect.left - rect.width / 2, rect.top + rect.width / 2 - e.clientY) * 180) / Math.PI;
     };
     dial.addEventListener('pointerdown', (e) => {
       if (why || aim === null || e.button > 0) return;
