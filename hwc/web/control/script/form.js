@@ -1,15 +1,15 @@
 // A generator's parameter form, built from its schema (hello.generators: host/routines/generators/__init__.py catalogue). One builder per parameter kind
-// (the schema's closed set: num, int, enum, vec6, table); a generator that uses only those needs no page code. The schema carries the bounds, the
+// (the schema's closed set: num, int, enum, vec, table); a generator that uses only those needs no page code. The schema carries the bounds, the
 // units and the words; the host validates again (the page's bounds are a hint, not the rule). values() is the `params` object a compile takes.
 // A field edit calls onChange(); a table's row buttons too. set(values) puts values in without calling it (a loaded routine's recipe).
 import { button, el, lockNode, numberField, select } from '../ui.js';
 import { AXES } from '../axes.js';
 
 /** One entry of the schema (host/routines/generators catalogue); `default` is a number, a string, a list or rows, by `kind`.
- * @typedef {{ key: string, kind: 'num' | 'int' | 'enum' | 'vec6' | 'table', unit?: string, lo?: number, hi?: number, default?: any, doc?: string,
+ * @typedef {{ key: string, kind: 'num' | 'int' | 'enum' | 'vec' | 'table', unit?: string, lo?: number, hi?: number, default?: any, doc?: string,
  *   choices?: string[], columns?: Param[], min_rows?: number, max_rows?: number }} Param */
 /** @typedef {{ root: HTMLElement, get: () => any, set: (v: any) => void }} Control */
-// one number box of a schema entry (a parameter, a table column, one axis of a vec6)
+// one number box of a schema entry (a parameter, a table column, one axis of a vec)
 /** @param {Param} p @param {string} label @param {boolean} hidden @param {() => void} onChange @param {number} [value] */
 function numBox(p, label, hidden, onChange, value = p.default) {
   return numberField({ label: hidden ? { text: label, hidden: true } : label, unit: p.unit ?? '', min: p.lo, max: p.hi, step: p.kind === 'int' ? 1 : undefined, value,
@@ -29,9 +29,9 @@ function scalar(p, label, hidden, onChange, value) {
 }
 
 /** @param {Param} p @param {() => void} onChange @returns {Control} */
-function vec6(p, onChange) {
+function vec(p, onChange) {
   const boxes = AXES.map(([name, unit], i) => numBox({ ...p, kind: 'num', unit }, name, false, onChange, p.default[i]));
-  return { root: el('div', { class: 'vec6' }, ...boxes.map((b) => b.root)), get: () => boxes.map((b) => b.get()),
+  return { root: el('div', { class: 'vec' }, ...boxes.map((b) => b.root)), get: () => boxes.map((b) => b.get()),
     set: (/** @type {any} */ v) => boxes.forEach((b, i) => b.set(Array.isArray(v) ? v[i] : v)) };
 }
 
@@ -81,8 +81,8 @@ function table(p, onChange) {
  */
 export function makeForm(gen, onChange) {
   const parts = gen.params.map((p) => {
-    const c = p.kind === 'table' ? table(p, onChange) : p.kind === 'vec6' ? vec6(p, onChange) : scalar(p, p.key, false, onChange, p.default);
-    const wide = p.kind === 'table' || p.kind === 'vec6';
+    const c = p.kind === 'table' ? table(p, onChange) : p.kind === 'vec' ? vec(p, onChange) : scalar(p, p.key, false, onChange, p.default);
+    const wide = p.kind === 'table' || p.kind === 'vec';
     const root = wide ? el('div', { class: 'pwide' }, el('div', { class: 'ptitle' }, p.unit ? `${p.key} (${p.unit})` : p.key, el('span', { class: 'muted' }, ` ${p.doc}`)), c.root) : c.root;
     return { key: p.key, c, root };
   });

@@ -22,8 +22,8 @@ body { background: radial-gradient(ellipse at 50% 20%, var(--bg-center), var(--b
 .forms .pform[hidden] { display: none; }
 .pform .pwide { grid-column: 1 / -1; margin: var(--space-3) 0; }
 .pform .ptitle { font: var(--weight-strong) var(--text-ui-s) var(--font-mono); margin-bottom: var(--space-2); }
-.vec6 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-3); }
-@media (max-width: 480px) { .vec6 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.vec { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-3); }
+@media (max-width: 480px) { .vec { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .ptable { overflow-x: auto; }
 .ptable .ui-table td { padding: 1px 3px; } .ptable .ui-table th { text-align: left; font-weight: var(--weight-regular); color: var(--ink-muted); padding: 0 3px; }
 .ptable input[type=number] { width: 7ch; } .ptable select { max-width: 11ch; }
