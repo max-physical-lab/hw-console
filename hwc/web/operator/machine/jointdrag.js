@@ -9,8 +9,21 @@ const PROBE = 1e-3; // rad or mm: the step the screen direction is measured over
  * on the ramp would stop every other joint where it happens to be. @param {any} frame @returns {number[]} */
 export const goalOf = (frame) => frame.stream?.target ?? frame.host.qTarget;
 
-/** @param {any} ctx @param {{ controls: { enabled: boolean }, state: () => { hello: any, frame: any } | null, send: (m: object) => boolean }} o */
-export function jointDrag(ctx, { controls, state, send }) {
+const ECHO_MS = 1000; // a frame shows a target this long after it was sent, at the latest
+
+/** What a new target is built on: every joint's last asked value. A frame is behind by the link's delay, so what this page
+ * has just sent wins over it: two commits closer together than that delay must not undo each other. */
+export function aim() {
+  let asked = /** @type {number[] | null} */ (null), at = -Infinity;
+  return {
+    from: (/** @type {any} */ frame) => [...(asked && performance.now() - at < ECHO_MS ? asked : goalOf(frame))],
+    to(/** @type {number[]} */ target) { asked = target; at = performance.now(); },
+    drop() { asked = null; }, // something else moves the machine now (park, stop)
+  };
+}
+
+/** @param {any} ctx @param {{ controls: { enabled: boolean }, state: () => { hello: any, frame: any } | null, send: (m: object) => boolean, goal: ReturnType<typeof aim> }} o */
+export function jointDrag(ctx, { controls, state, send, goal }) {
   const { v, robot, parts } = ctx;
   const { THREE, camera } = v, canvas = v.renderer.domElement;
   const bodies = robot.kin.bodies, ray = new THREE.Raycaster();
@@ -75,7 +88,7 @@ export function jointDrag(ctx, { controls, state, send }) {
     const along = screen(hit.point.clone().addScaledVector(way, PROBE)).sub(screen(hit.point)).divideScalar(PROBE);
     // seen end on, the point hardly moves on the screen: a sideways drag turns it, 100 px a radian (or 100 mm)
     if (along.length() < (slides ? 0.2 : 20)) along.set(slides ? 1 : 100, 0);
-    grab = { id: e.pointerId, i: found.i, along, x: e.clientX, y: e.clientY, target: [...goalOf(s.frame)] };
+    grab = { id: e.pointerId, i: found.i, along, x: e.clientX, y: e.clientY, target: goal.from(s.frame) };
   }
 
   function move(e) {
@@ -87,6 +100,7 @@ export function jointDrag(ctx, { controls, state, send }) {
     const { min, max } = s.hello.driven[grab.i];
     const target = [...grab.target];
     target[grab.i] = Math.min(max, Math.max(min, grab.target[grab.i] + step));
+    goal.to(target);
     send({ type: 'stream', target });
   }
 

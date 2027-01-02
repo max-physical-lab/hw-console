@@ -5,7 +5,7 @@ import { embed } from '../../shell/embed.js';
 import { startDeskPage } from '../deskpage.js';
 import { axesPanel } from '../../control/panels/axes.js';
 import { button, el, meter } from '../../ui/index.js';
-import { goalOf, jointDrag } from './jointdrag.js';
+import { aim, goalOf, jointDrag } from './jointdrag.js';
 
 const DEG = 180 / Math.PI;
 const WINDOWS = {
@@ -47,7 +47,9 @@ export async function startMachinePage({ windows = {}, panels: mine = () => ({})
   const facts = await (await fetch('/assets/sim/machine.json')).json();
   document.title = facts.title;
   let send = (_m) => false, hello = null, last = null, dials = (/** @type {object} */ _s) => {}, loads = [], index = [], axes = [], slot = [], shown = '';
-  const shell = embed({ stop: () => send({ type: 'power', action: 'stop' }) });
+  const goal = aim();
+  const halt = (/** @type {(m: object) => any} */ post, /** @type {object} */ m) => { goal.drop(); post(m); };
+  const shell = embed({ stop: () => halt(send, { type: 'power', action: 'stop' }) });
 
   function panels(desk, post, page) {
     let joints, load;
@@ -62,8 +64,9 @@ export async function startMachinePage({ windows = {}, panels: mine = () => ({})
       axesPanel(joints, {
         axes: axes.map((a) => a.dial), data: { subscribe: (f) => { dials = f; } },
         onTarget: (i, v) => {
-          const target = [...goalOf(last)];
+          const target = goal.from(last);
           target[slot[i]] = v / axes[i].k;
+          goal.to(target);
           post({ type: 'stream', target });
         },
       });
@@ -79,8 +82,8 @@ export async function startMachinePage({ windows = {}, panels: mine = () => ({})
       onHello(h) {
         hello = h;
         run.replaceChildren(el('div', { class: 'buttons' },
-          button('Stop', () => post({ type: 'power', action: 'stop' }), { variant: 'danger', attrs: { 'data-stop': '' } }), // the one Stop: in a shell its bar has it
-          button('Park', () => post({ type: 'park' }), { title: 'go to the rest pose, then let go' })),
+          button('Stop', () => halt(post, { type: 'power', action: 'stop' }), { variant: 'danger', attrs: { 'data-stop': '' } }), // the one Stop: in a shell its bar has it
+          button('Park', () => halt(post, { type: 'park' }), { title: 'go to the rest pose, then let go' })),
         ...(h.note ? [el('p', { class: 'note warn' }, h.note)] : []));
         shown = '';
         build(driven ? [] : h.driven.map((d) => d.name));
@@ -110,7 +113,7 @@ export async function startMachinePage({ windows = {}, panels: mine = () => ({})
     ready(page) {
       send = (m) => page.link.send(m);
       page.ctx.parts.style('world/floor', { visible: false }); // the model's own slab: the stage's ground is the floor
-      if (drag) jointDrag(page.ctx, { controls: page.cam.controls, state: () => (hello && last && last.host.power.state !== 'off' ? { hello, frame: last } : null), send });
+      if (drag) jointDrag(page.ctx, { controls: page.cam.controls, state: () => (hello && last && last.host.power.state !== 'off' ? { hello, frame: last } : null), send, goal });
       ready(page);
     },
   });
