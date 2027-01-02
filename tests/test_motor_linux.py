@@ -10,7 +10,6 @@ import subprocess
 import sys
 import time
 import tty
-from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -82,11 +81,11 @@ class Host:
     def q(self) -> np.ndarray:
         return np.array(self.status.q)
 
-    def configure(self, q_ref: tuple | None = None) -> None:
-        cmd = Wiring(
+    def configure(self) -> None:
+        wiring = Wiring(
             (1, 2), (1, 1), tuple(self.calib["turns"]), (0.0, 0.0), (1600, 1600)
-        ).config(2)
-        self.send(replace(cmd, q_ref=q_ref))
+        )
+        self.send(wiring.config(2))
 
     def switch_on_and_enable(self) -> None:
         # (the simulated drives start unpowered, and a supply ON inside the off-dwell is refused)
@@ -178,21 +177,23 @@ def test_a_host_powers_configures_enables_and_moves_the_machine_and_its_silence_
 
 
 @pytest.mark.parametrize("failure", ["kill", "unplug 2"])
-def test_a_port_that_dies_with_the_supply_on_and_no_reference_comes_back_holding_with_no_angle(
+def test_a_port_that_dies_with_the_supply_on_comes_back_holding_with_its_angles(
     host, failure
 ):
     host.switch_on_and_enable()
-    born = host.health.up_ms
+    born, q = host.health.up_ms, host.q()
     host.fail(failure)
     host.pump(lambda: host.health.up_ms < born, 30)
     host.rest(0.5)
     assert host.health.mpwr.on, (
         "the supply is the host's switch: it did not go off with the port"
     )
-    host.configure()
+    host.configure()  # (no reference: the controller kept its own)
     host.until("fault", 20)
-    assert "motor power off" not in host.status.fault
-    assert host.health.mpwr.on
+    assert "Enable goes on" in host.status.fault, host.status.fault
+    np.testing.assert_allclose(host.q(), q, atol=0.005)
+    host.send(wire.PowerCmd(5, "enable", None))
+    host.until("on", 15)
 
 
 def test_a_computer_that_stands_still_comes_back_without_a_restart(host):
@@ -217,14 +218,14 @@ def test_a_loaded_axis_does_not_sag_while_its_controller_is_killed_and_goes_on_w
     stood, _ = host.span()
     host.fail("kill")
     host.pump(lambda: host.health.up_ms < born, 30)
-    host.configure(q_ref=tuple(q))
+    host.configure()
     host.until("fault", 20)
     assert "Enable goes on" in host.status.fault, host.status.fault
     np.testing.assert_allclose(
         host.q(),
         q,
         atol=math.radians(0.2),
-        err_msg="the angle it stands at, from the reference",
+        err_msg="the angle it stands at, from the kept one",
     )
     host.send(wire.PowerCmd(5, "enable", None))
     host.until("on", 15)
