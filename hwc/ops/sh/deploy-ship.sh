@@ -53,7 +53,7 @@ fi
 
 fetch_resolve
 if [ "$prepare" = 1 ]; then
-  [ -z "$(git -C "$repo" remote)" ] || [ -n "$(git -C "$repo" branch -r --contains "$sha")" ] || { say "refused: $sha12 is on no pushed branch"; exit 2; }
+  ! git -C "$repo" remote get-url origin >/dev/null 2>&1 || [ -n "$(git -C "$repo" branch -r --contains "$sha")" ] || { say "refused: $sha12 is on no pushed branch"; exit 2; }
   work=$(mktemp -d "${TMPDIR:-/tmp}/$slug-ship.XXXXXX") || exit 1
   trap 'rm -rf -- "${work:?}"' EXIT
   git -C "$repo" show "$sha:deploy/ops.json" > "$work/.table" || { say "$sha12 has no deploy/ops.json: this tool cannot ship it"; exit 64; }
@@ -94,7 +94,7 @@ else remote "$(release_deploy "$staging" "$svc" "$sha12")"; fi
 rc=$?
 if [ "$rc" = 0 ]; then
   tag="deploy/$(date -u +%Y%m%dT%H%M%SZ)-$sha12"
-  git -C "$repo" tag -a "$tag" -m "$svc: $sha12" "$sha" && { [ -z "$(git -C "$repo" remote)" ] || git -C "$repo" push -q origin "$tag"; } && say "tagged $tag" || say "live, but the tag $tag was not made or pushed"
+  git -C "$repo" tag -a "$tag" -m "$svc: $sha12" "$sha" && { ! git -C "$repo" remote get-url origin >/dev/null 2>&1 || git -C "$repo" push -q origin "$tag"; } && say "tagged $tag" || say "live, but the tag $tag was not made or pushed"
 elif [ "$rc" = 255 ]; then
   say "the connection was lost: the switch goes on at $hname; read it with: hwc ops deploy status"
 fi

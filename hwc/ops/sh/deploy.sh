@@ -154,8 +154,8 @@ gate() {  # gate <dir>: the gate in that checkout for the services that have one
   say "refused by the gate: $out"
   exit 2
 }
-fetch_resolve() {  # fetch, then $sha, $sha12 and $staging for $ref (main: origin/main; a repository with no remote: its own main)
-  if [ -n "$(git -C "$repo" remote)" ]; then
+fetch_resolve() {  # fetch, then $sha, $sha12 and $staging for $ref (main: origin/main; a repository with no `origin`: its own main)
+  if git -C "$repo" remote get-url origin >/dev/null 2>&1; then
     git -C "$repo" fetch -q origin || { say "git fetch failed"; exit 1; }
     [ "$ref" != main ] || ref=origin/main
   fi
