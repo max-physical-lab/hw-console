@@ -20,6 +20,8 @@ from typing import Any
 from aiohttp import web
 
 from hwc.ops.describe import git_describe as git_describe, parse_describe as parse_describe  # (re-exports) the one parse of `git describe` (a consumer's /status reads it from there)
+from hwc.serve import hostinfo
+from hwc.serve.app import HUB
 
 SCHEMA = "hwc.deploy/1"
 SERVICE_ENV = "HWC_SERVICE"  # the supervisor's unit sets it (sim | real | ...); a hand-started server is `dev`
@@ -100,7 +102,9 @@ def handler(
     async def serve(_request: web.Request) -> web.Response:
         if not cached:  # git and the consumer's readers block: off the loop that sends the frames
             cached.append(await asyncio.get_running_loop().run_in_executor(None, build))
-        out: dict[str, Any] = {**cached[0], "uptime_s": round(time.time() - started, 1)}
+        out: dict[str, Any] = {**cached[0], "uptime_s": round(time.time() - started, 1), "host": hostinfo.facts()}
+        if (hub := _request.app.get(HUB)) is not None and (now := hub.now()):
+            out["live"] = now
         if live_status is not None and (power := live_status()) is not None:
             out["power"] = dict(power)
             out["energized"] = energized(power.get("state"), power.get("drives") or (), driving, safe)  # absent when the power is not known

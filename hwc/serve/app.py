@@ -34,7 +34,7 @@ from hwc.serve.access import STOP_PATH, ALLOW, HINT, Allow, guard, preflight, si
 from hwc.serve import qos
 from hwc.serve.gate import Gate
 from hwc.serve.inbox import refusal
-from hwc.serve.control.lease import Lease, on_page
+from hwc.serve.control.lease import LEASE, Lease, on_page
 from hwc.serve.warming import Warming
 
 HEARTBEAT = 10.0  # s between pings to a page; one unanswered for half that drops it (gone silently: WiFi, sleep)
@@ -90,6 +90,7 @@ class Hub:
     def __init__(self, config: Config):
         self.config = config
         self.live: Session | None = None
+        self.frame: dict | None = None  # the session's latest
         self.pages: dict[web.WebSocketResponse, tuple[int, asyncio.Transport | None]] = {}
         self.lock = asyncio.Lock()
         self.ids = 0
@@ -116,6 +117,8 @@ class Hub:
 
     def _broadcast(self, text: str, msg: dict) -> None:
         # a frame may be skipped, but not the one a pause parks on: no other comes until Resume
+        if msg.get("type") == "frame":
+            self.frame = msg
         frame, to = msg.get("type") == "frame" and not msg.get("paused"), msg.get("to")
         for ws, (pid, tr) in list(self.pages.items()):
             if "to" in msg and pid != to:
@@ -134,6 +137,20 @@ class Hub:
                 await ws.send_str(text)
             except ConnectionError:
                 pass  # the page left: its handler cleans up
+
+    def now(self) -> dict[str, Any]:
+        """What is going on, for the lab's overview: {speed} reached (a frame's `rt` or `rtf`) while a page watches it run, {driver}
+        while a page holds the lease."""
+        out: dict[str, Any] = {}
+        f = self.frame
+        if f is not None and self.pages and not f.get("paused"):
+            if isinstance(speed := f.get("rt", f.get("rtf")), int | float):
+                out["speed"] = round(speed, 2)
+        lease = self.lease
+        if lease.holder is not None and lease.clock() - lease.last <= LEASE:
+            page = lease.pages.get(lease.holder, {})
+            out["driver"] = page.get("who") or ("a person" if page.get("role") == "gui" else "an agent")
+        return out
 
     async def join(self, ws: web.WebSocketResponse, transport: asyncio.Transport | None, told: bool = False) -> int:
         """told: the page is told the build's steps while it waits (hwc.serve.warming)."""
@@ -166,7 +183,7 @@ class Hub:
         if self.down:
             raise RuntimeError("the server is shutting down")
         if self.live is None:
-            emit = self._emit(loop)
+            emit, self.frame = self._emit(loop), None
             live = await loop.run_in_executor(  # seconds (hwc.serve.warming): the server may go meanwhile
                 None, self.warming.build, lambda: self.config.build(emit), loop)
             if self.down:  # shut down while it was built: never started

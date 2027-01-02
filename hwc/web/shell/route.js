@@ -1,5 +1,5 @@
 // The shell's address and machine list, pure: ?m=<machine>&hub=<name>&view=<name> says where a link opens.
-/** @typedef {{ name: string, url: string, views: Record<string, string>, up?: boolean, self?: boolean, kind?: string, power?: string | null, sha?: string | null, uptime_s?: number | null }} Hub */
+/** @typedef {{ name: string, url: string, views: Record<string, string>, up?: boolean, self?: boolean, kind?: string, power?: string | null, sha?: string | null, uptime_s?: number, speed?: number, driver?: string | null }} Hub */
 /** @typedef {{ id: string, title: string, self?: boolean, hubs: Hub[] }} Machine */
 export const VIEWS = Object.freeze([['control', 'Control'], ['motions', 'Motions'], ['recordings', 'Recordings'], ['system', 'System']]);
 

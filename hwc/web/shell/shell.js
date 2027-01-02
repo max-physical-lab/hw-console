@@ -54,7 +54,7 @@ function choices(label) {
   };
 }
 
-/** @param {{ get: () => Promise<{ machines: import('./route.js').Machine[] }>, root?: HTMLElement, poll?: number, post?: (url: string) => Promise<Response> }} o */
+/** @param {{ get: () => Promise<{ machines: import('./route.js').Machine[], computers?: { name: string }[] }>, root?: HTMLElement, poll?: number, post?: (url: string) => Promise<Response> }} o */
 export function startShell({ get, root = document.body, poll = POLL_MS, post = (url) => fetch(url, { method: 'POST', signal: AbortSignal.timeout(STOP_MS) }) }) {
   const machinesNav = choices('Machine'), hubsNav = choices('Simulated or real'), viewsNav = choices('View');
   const state = el('span', { class: 'sh-state', role: 'status' }), driver = el('span', { class: 'sh-driver' });
@@ -70,6 +70,8 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
   /** @type {Map<string, { node: HTMLIFrameElement, said: Record<string, any>, url: string }>} */
   const frames = new Map();
   let machines = /** @type {import('./route.js').Machine[]} */ ([]);
+  let computers = /** @type {{ name: string }[]} */ ([]);
+  const pictureOf = (/** @type {string} */ id) => pictures.get(id) ?? kept(id);
   const pictures = /** @type {Map<string, string>} */ (new Map());
   const ask = new URLSearchParams(location.search);
   let at = { m: ask.get('m'), hub: ask.get('hub'), view: ask.get('view') }, key = '';
@@ -82,8 +84,8 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
   // Stop goes two ways at once: straight to the hub (no socket, no page needed) and into the page (one built before /api/stop).
   // Only the hub's own yes counts; anything else is said.
   function press() {
+    if (!hub || at.view === 'system') return; // no machine in front: nothing to stop
     send(current(), { type: 'stop' });
-    if (!hub) return;
     const name = shownName;
     const say = (/** @type {string} */ text) => {
       unsure.textContent = text;
@@ -99,7 +101,7 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
     state.textContent = said.state ?? '';
     state.dataset.tone = said.tone ?? '';
     driver.textContent = said.driver ? `Driver: ${said.driver}` : '';
-    stop.hidden = !hub; // also on a hub that does not answer: the press says so, and the list may be wrong
+    stop.hidden = !hub || at.view === 'system'; // also on a hub that does not answer: the press says so, and the list may be wrong
   };
 
   /** The frame of a place, made once. @param {NonNullable<ReturnType<typeof resolve>>} place */
@@ -124,7 +126,7 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
 
   /** The other machines' simulated pages, started out of sight: a switch to one shows its model at once. */
   function warm() {
-    const at_ = resolve(machines, at);
+    const at_ = at.view === 'system' ? null : resolve(machines, at);
     for (const m of machines) {
       if (m.id === at_?.machine.id) continue;
       const place = resolve(machines, { m: m.id, hub: m.hubs.find((h) => h.name === 'sim')?.name, view: 'control' });
@@ -151,7 +153,7 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
     if (moved && f) f.node.focus(); // after it shows: a hidden frame takes no focus
     else if (moved && document.activeElement?.tagName === 'IFRAME') /** @type {HTMLElement} */ (document.activeElement).blur(); // keys never stay with a hidden page
     system.root.hidden = !own;
-    if (own) system.paint(machines);
+    if (own) system.paint(machines, pictureOf, computers);
     empty.textContent = f || own ? '' : `${shownName} is not running`;
     empty.hidden = !!f || own;
     document.title = shownName;
@@ -160,7 +162,7 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
     if (!warmed && f) {
       warmed = true;
       f.node.addEventListener('load', () => setTimeout(warm, WARM_MS), { once: true });
-    }
+    } else if (own) warm(); // the overview shows every model: their pages draw them
   }
 
   const both = (/** @type {import('./route.js').Machine} */ m) => current()?.said.both !== undefined && m.hubs.filter((h) => h.up !== false).length > 1;
@@ -178,7 +180,7 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
     machinesNav.paint(machines.map((m) => {
       const to = resolve(machines, { m: m.id, hub: hub.name, view });
       const up = m.hubs.some((h) => h.up !== false);
-      return { id: m.id, text: m.title, on: m.id === machine.id, tone: up ? 'up' : 'off', title: up ? '' : `${m.title} is not running`, picture: pictures.get(m.id) ?? kept(m.id),
+      return { id: m.id, text: m.title, on: m.id === machine.id, tone: up ? 'up' : 'off', title: up ? '' : `${m.title} is not running`, picture: pictureOf(m.id),
         href: to ? address(m.id, to.hub.name, to.view) : null };
     }), (id) => go({ m: id }));
     hubsNav.paint(machine.hubs.slice().sort((a, b) => Number(b.name === 'sim') - Number(a.name === 'sim')).map((h) => ({
@@ -209,7 +211,7 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
       keep(machine, picture);
       paint();
     }
-    if (f !== current()) return;
+    if (f !== current() && at.view !== 'system') return;
     paintEnd();
     paint();
   });
@@ -223,7 +225,7 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
   });
   initTheme(() => frames.forEach((f) => send(f, { type: 'theme', theme: getTheme() })));
 
-  const read = () => get().then((doc) => { machines = doc.machines; paint(); }, () => {});
+  const read = () => get().then((doc) => { machines = doc.machines; computers = doc.computers ?? []; paint(); }, () => {});
   read();
   setInterval(() => { if (document.visibilityState === 'visible') read(); }, poll);
   return { paint, set: (/** @type {import('./route.js').Machine[]} */ list) => { machines = list; paint(); } };

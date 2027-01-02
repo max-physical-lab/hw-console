@@ -92,3 +92,17 @@ def test_the_handler_reads_the_table_per_request_and_names_self_by_the_request_h
 
     d = asyncio.run(_two_hubs(_ok)(run))
     assert [h["name"] for h in d["hubs"]] == ["sim", "real"] and d["hubs"][1]["up"] is True and all(h["self"] is False for h in d["hubs"])
+
+
+def test_the_overview_gets_speed_and_driver_and_the_computers_named_as_the_table_does():
+    async def busy(_r):
+        return web.json_response({"live": {"speed": 0.5}, "claim": {"who": "bot", "idle_s": 1, "ttl_s": 5}, "host": {"name": "x.local", "cpu": 0.1, "memory": 0.2, "disk": 0.3}})
+
+    async def run(ops, srv):
+        return await hubs.hubs(ops, "elsewhere:1")
+
+    d = asyncio.run(_two_hubs(busy)(run))
+    real = d["hubs"][1]
+    assert (real["speed"], real["driver"]) == (0.5, "bot") and "host" not in real
+    assert [c["name"] for c in d["computers"]] == ["me"]  # this one and the hub's are the same: listed once
+    assert 0 <= d["computers"][0]["disk"] <= 1

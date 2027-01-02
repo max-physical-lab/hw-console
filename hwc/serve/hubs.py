@@ -21,9 +21,12 @@ import os
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import aiohttp
 from aiohttp import web
+
+from hwc.serve import hostinfo
 
 SCHEMA = "hwc.hubs/1"
 TIMEOUT_S = 1.0
@@ -60,6 +63,9 @@ async def probe(session: aiohttp.ClientSession, origin: str) -> dict[str, Any]:
         return {"up": False, "why": type(e).__name__}
     m: dict[str, Any] = d.get("machine") or {}
     power: dict[str, Any] = d.get("power") or {}
+    live: dict[str, Any] = d.get("live") or {}
+    claim: dict[str, Any] = d.get("claim") or {}
+    driver = live.get("driver") or (claim.get("who") if claim.get("idle_s", 0) < claim.get("ttl_s", 0) else None)
     return {
         "up": True,
         "kind": m.get("kind"),
@@ -67,6 +73,9 @@ async def probe(session: aiohttp.ClientSession, origin: str) -> dict[str, Any]:
         "power": power.get("state"),
         "sha": d.get("sha"),
         "uptime_s": d.get("uptime_s"),
+        **({"speed": live["speed"]} if "speed" in live else {}),
+        **({"driver": driver} if driver else {}),
+        **({"host": d["host"]} if "host" in d else {}),
     }
 
 
@@ -95,6 +104,19 @@ def lab(ops: Ops) -> list[dict[str, Any]]:
     return [own if m["id"] == own["id"] else m for m in found]
 
 
+def computers(ops: Ops, said: Mapping[str, Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """The computers that run the hubs: this one, and each other one a hub told of; named as the ops table names them."""
+    names = {h["ip"]: name for name, h in ops.get("hosts", {}).items() if "ip" in h}
+    own = hostinfo.facts()
+    own["name"] = next((names[a] for a in hostinfo.addresses() if a in names), own["name"])
+    out = {own["name"]: own}
+    for origin, what in said.items():
+        if host := what.get("host"):
+            name = names.get(urlsplit(origin).hostname or "", host["name"])
+            out.setdefault(name, {**host, "name": name})
+    return list(out.values())
+
+
 async def hubs(ops: Ops, here: str, schema: str = SCHEMA) -> dict[str, Any]:
     """Every hub of this table as it answers now (`self`: the one at `here`, the request's host:port), and every machine of the lab."""
     rows = table(ops)
@@ -106,15 +128,19 @@ async def hubs(ops: Ops, here: str, schema: str = SCHEMA) -> dict[str, Any]:
     def mine(origin: str) -> bool:
         return origin.endswith("//" + here)
 
+    def told(origin: str) -> dict[str, Any]:
+        return {k: v for k, v in said[origin].items() if k != "host"}
+
     return {
         "schema": schema,
-        "hubs": [{"name": r["name"], "url": r["url"], "port": r["port"], "self": mine(r["origin"]), **said[r["origin"]]} for r in rows],
+        "computers": computers(ops, said),
+        "hubs": [{"name": r["name"], "url": r["url"], "port": r["port"], "self": mine(r["origin"]), **told(r["origin"])} for r in rows],
         "machines": [
             {
                 "id": m["id"],
                 "title": m["title"],
                 "self": m["id"] == own_machine(ops)["id"],
-                "hubs": [{"name": h["name"], "url": h["origin"], "views": h["views"], "self": mine(h["origin"]), **said[h["origin"]]} for h in m["hubs"]],
+                "hubs": [{"name": h["name"], "url": h["origin"], "views": h["views"], "self": mine(h["origin"]), **told(h["origin"])} for h in m["hubs"]],
             }
             for m in machines
         ],

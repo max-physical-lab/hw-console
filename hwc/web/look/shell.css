@@ -62,3 +62,32 @@ html[data-hub="real"] .sh-bar { box-shadow: inset 0 3px 0 var(--red); }
   .sh-bar > .sh-set:nth-child(3) { grid-area: 2 / 2 / 3 / 4; }
   .sh-end { grid-area: 3 / 1 / 4 / 4; justify-content: flex-end; }
 }
+
+/* the System view: one tile per machine, then the computers that run them */
+.sh-system { position: absolute; inset: 0; overflow: auto; padding: var(--space-5); box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: var(--space-5); }
+.sh-system[hidden] { display: none; }
+.sys-tiles, .sys-computers { display: grid; width: 100%; max-width: 1500px; gap: var(--space-5); grid-template-columns: repeat(auto-fit, minmax(min(205px, 100%), 1fr)); }
+.sys-computers { grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
+.sys-tile { display: flex; flex-direction: column; gap: var(--space-3); text-align: center; }
+.sys-tile > h2 { justify-content: center; margin: 0; }
+.sys-tile > h2 > :last-child { margin-left: 0; }
+.sys-pic { display: grid; grid-template: 100% / 100%; place-items: center; height: clamp(180px, 34vh, 320px); padding: 0; border: 0; background: none; cursor: pointer; }
+.sys-pic img { width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
+.sys-hubs { display: flex; justify-content: center; gap: var(--space-4); }
+.sys-hubs button { display: flex; align-items: center; justify-content: center; gap: var(--space-2); min-width: 92px; min-height: 36px; font-weight: var(--weight-strong); }
+.sys-hubs i, .sys-lamp i { width: var(--mark-size); height: var(--mark-size); border-radius: 50%; box-shadow: inset 0 0 0 1px var(--ink-muted); }
+.sys-hubs [data-state="running"] i { background: var(--ok-ink); box-shadow: none; }
+.sys-hubs [data-state="fault"] i { background: var(--red); box-shadow: none; }
+.sys-live { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
+.sys-live .dial { width: 96px; }
+.sys-live .dial[hidden] { display: none; }
+.sys-power { display: flex; align-items: center; gap: var(--space-4); color: var(--ink-muted); }
+.sys-power:empty { display: none; }
+.sys-lamp { display: flex; align-items: center; gap: var(--space-2); }
+.sys-lamp[data-on="1"] { color: var(--ink); }
+.sys-lamp[data-on="1"] i { background: var(--amber); box-shadow: 0 0 6px var(--amber); }
+.sys-tile p { margin: 0; }
+.sys-tile p:empty, .sys-tile p[hidden] { display: none; }
+.sys-wrong { color: var(--bad-ink); font-weight: var(--weight-strong); }
+.sys-driver, .sys-info { color: var(--ink-muted); }
+@media (max-width: 600px) { .sys-pic { height: 150px; } }

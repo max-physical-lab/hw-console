@@ -1,7 +1,7 @@
 // A small picture of the loaded model alone, for the app shell's machine switcher: its shape from one view, one tone that reads on a
 // light and a dark bar, no stage. Drawn once into its own target; the page's scene and camera are not touched.
 
-const SIZE = 96; // px, shown at a third of it: sharp at DPR 2 and 3
+const SIZE = 320; // px: sharp as the overview's tile at DPR 2, and smaller in the switcher
 const FROM = [1, -1.5, 0.75]; // direction of the eye from the model's centre (Z up)
 const TONE = 0x8d96a3;
 
@@ -12,7 +12,7 @@ export function portrait({ THREE, renderer }, root) {
   const scene = new THREE.Scene(), flat = new THREE.MeshLambertMaterial({ color: TONE });
   const box = new THREE.Box3();
   const own = new THREE.Box3(), size = new THREE.Vector3();
-  root.traverse((o) => {
+  root.traverseVisible((o) => {
     const m = /** @type {import('three').Mesh} */ (o);
     if (!m.isMesh) return;
     own.setFromObject(m).getSize(size);
