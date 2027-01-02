@@ -16,7 +16,7 @@ const at = (f, r) => {
 const arc = (a, b, r) => `M ${at(a, r)} A ${r} ${r} 0 ${(b - a) * SPAN > 180 ? 1 : 0} 1 ${at(b, r)}`;
 
 /** @param {{ label: string, unit?: string, min?: number, max: number, warn?: number | null, bad?: number | null, digits?: number, center?: SVGElement | null }} o
- *  @returns {{ root: HTMLDivElement, set: (value: number | null | undefined, o?: { old?: boolean }) => void }} */
+ *  @returns {{ root: HTMLDivElement, set: (value: number | null | undefined, o?: { old?: boolean, rest?: string }) => void }} */
 export function dial({ label, unit = '', min = 0, max, warn = null, bad = null, digits = 0, center = null }) {
   if (typeof label !== 'string' || label === '') throw fail('dial()', `label must be a non-empty string, got ${describe(label)}`, "e.g. dial({ label: 'Temperature', unit: '°C', max: 90 })");
   if (!(Number.isFinite(max) && max > min)) throw fail(`dial("${label}")`, `max must be a number above min (${min}), got ${describe(max)}`, 'e.g. max: 90');
