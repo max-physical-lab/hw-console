@@ -46,6 +46,7 @@ _hwc_pfx=$(ops_prefix)
 eval "mkdir -p \"\$${_hwc_pfx}_STATE_DIR\""
 port=$(ops_svc "$svc" port) bind=$(ops_svc "$svc" bind) host=$(ops_svc "$svc" host)
 if [ "$bind" = tailnet ]; then ip=$(ops_host_ip "$host"); else ip=127.0.0.1; fi
+[ -n "$ip" ] || { echo "service-host: no address for the host '$host'" >&2; exit 78; }
 
 grace=$(hwc_env STOP_GRACE_S 30) every=$(hwc_env PROBE_S 10) most=$(hwc_env PROBE_FAILS 6)
 for k in grace every most; do  # (checked before the tailnet wait: a bad knob is told at once; whole seconds/counts of at least 1: a 0 or a word would break the arithmetic below)

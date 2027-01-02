@@ -5,6 +5,7 @@ The messages are the interface: a missing service or host names what the table h
 
 from __future__ import annotations
 
+import functools
 import ipaddress
 import os
 import subprocess
@@ -60,15 +61,20 @@ def bind_addr(ops: Mapping[str, Any], name: str) -> str:
 
 def host_ip(host: Mapping[str, Any]) -> str:
     """A host's tailnet ip: the table's `ip`, else the HostName this computer's ssh config gives its `ssh`, so the address of a machine is
-    written in one place outside every repository. A shipped release carries it (deploy-ship.sh)."""
+    written in one place outside every repository. A shipped release carries it (deploy-ship.sh). The one answer: nothing else reads
+    `ip` (the shell tools: ops_host_ip). ValueError when neither knows it, which matters only to who needs this host."""
     if "ip" in host:
         return str(host["ip"])
-    said = subprocess.run(["ssh", "-G", str(host["ssh"])], capture_output=True, text=True, check=False).stdout
-    name = next((line.split()[1] for line in said.splitlines() if line.startswith("hostname ")), "")
     try:
-        return str(ipaddress.ip_address(name))
+        return str(ipaddress.ip_address(_ssh_hostname(str(host.get("ssh", "")))))
     except ValueError:
-        raise ValueError(f"no address for {host['ssh']!r}: give it a numeric HostName in ~/.ssh/config") from None
+        raise ValueError(f"no address for {host.get('ssh')!r}: give it a numeric HostName in ~/.ssh/config") from None
+
+
+@functools.lru_cache  # a server asks on every list of hubs
+def _ssh_hostname(target: str) -> str:
+    said = subprocess.run(["ssh", "-G", target], capture_output=True, text=True, check=False).stdout
+    return next((line.split()[1] for line in said.splitlines() if line.startswith("hostname ")), "")
 
 
 def url(ops: Mapping[str, Any], name: str) -> str:
@@ -89,7 +95,13 @@ def ssh(ops: Mapping[str, Any], host: str) -> str:
 
 
 def table(ops: Mapping[str, Any]) -> str:
-    rows = [f"{n:<10} {s['host']:<6} {s['bind']:<8} {url(ops, n):<30} {s.get('page', '')}" for n, s in ops["services"].items()]
+    def at(name: str) -> str:
+        try:
+            return url(ops, name)
+        except ValueError:
+            return "(no address)"
+
+    rows = [f"{n:<10} {s['host']:<6} {s['bind']:<8} {at(n):<30} {s.get('page', '')}" for n, s in ops["services"].items()]
     return "\n".join(rows)
 
 

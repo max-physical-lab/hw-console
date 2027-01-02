@@ -27,6 +27,7 @@ import aiohttp
 from aiohttp import web
 
 from hwc.serve import hostinfo
+from hwc.ops import endpoints
 from hwc.serve.access import canonical
 
 SCHEMA = "hwc.hubs/1"
@@ -35,13 +36,22 @@ LAB_ENV = "HWC_LAB_FILE"  # the lab file, else ~/.hwc/lab.json
 Ops = Mapping[str, Any]
 
 
+def _address(host: Mapping[str, Any]) -> str | None:
+    try:
+        return endpoints.host_ip(host)
+    except ValueError:
+        return None
+
+
 def table(ops: Ops) -> list[dict[str, Any]]:
-    """The hubs a page can be (services with a `page` on a host with an ip), in the table's order: [{name, origin, port, url}]."""
+    """The hubs a page can be (services with a `page` on a host whose address is known here), in the table's order: [{name, origin, port, url}]."""
     out: list[dict[str, Any]] = []
     for name, s in ops["services"].items():
         if "page" not in s or s.get("host") not in ops["hosts"]:
             continue
-        origin = f"http://{ops['hosts'][s['host']]['ip']}:{s['port']}"
+        if (ip := _address(ops["hosts"][s["host"]])) is None:
+            continue
+        origin = f"http://{ip}:{s['port']}"
         out.append({"name": name, "origin": origin, "port": s["port"], "url": origin + s["page"]})
     return out
 
@@ -108,7 +118,7 @@ def lab(ops: Ops) -> list[dict[str, Any]]:
 
 def computers(ops: Ops, said: Mapping[str, Mapping[str, Any]]) -> list[dict[str, Any]]:
     """The computers that run the hubs: this one, and each other one a hub told of; named as the ops table names them."""
-    names = {h["ip"]: name for name, h in ops.get("hosts", {}).items() if "ip" in h}
+    names = {ip: name for name, h in ops.get("hosts", {}).items() if (ip := _address(h))}
     own = hostinfo.facts()
     own["name"] = next((names[a] for a in hostinfo.addresses() if a in names), own["name"])
     out = {own["name"]: own}

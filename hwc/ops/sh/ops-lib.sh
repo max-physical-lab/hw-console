@@ -13,7 +13,7 @@
 #                             state_dir, else $HOME/<slug>-state
 #   ops_services              the services with a launchd label, joined by |      ops_jobs   the table's jobs (launchd, no port), joined by |
 #   ops_probe <svc>           the path that answers the service's sha (its `probe`, default /api/deploy)
-#   ops_svc <svc> <key>       a service's field                    ops_host_ip <host>   a host's tailnet ip
+#   ops_svc <svc> <key>       a service's field                    ops_host_ip <host>   a host's tailnet ip (endpoints.host_ip; empty: unknown here)
 #   ops_url <svc>             http://<bind address>:<port>: loopback is 127.0.0.1, tailnet is its host's ip
 #   ops_has <|-list> <name>   is <name> one of them (a name holding a | never is)
 #   ops_service_env <svc> <state>   the environment a service runs with (below)
@@ -58,10 +58,21 @@ ops_services() { jq -r '[.services | to_entries[] | select(.value.label) | .key]
 ops_jobs() { jq -r '[(.jobs // {}) | to_entries[] | .key] | join("|")' "$hwc_ops"; }
 ops_probe() { jq -r --arg s "$1" '.services[$s].probe // "/api/deploy"' "$hwc_ops"; }
 ops_svc() { jq -r --arg s "$1" --arg k "$2" '.services[$s][$k] // empty' "$hwc_ops"; }
-ops_host_ip() { jq -r --arg h "$1" '.hosts[$h].ip // empty' "$hwc_ops"; }
-ops_url() {
-  jq -r --arg s "$1" '.services[$s] as $v | if $v == null then empty else
-    "http://\(if $v.bind == "loopback" then "127.0.0.1" else .hosts[$v.host].ip end):\($v.port)" end' "$hwc_ops"
+ops_host_ip() {  # the table's `ip`, else the numeric HostName ssh's config gives its `ssh`
+  _hwc_ip=$(jq -r --arg h "$1" '.hosts[$h].ip // empty' "$hwc_ops")
+  if [ -z "$_hwc_ip" ]; then
+    _hwc_at=$(jq -r --arg h "$1" '.hosts[$h].ssh // empty' "$hwc_ops")
+    [ -z "$_hwc_at" ] || _hwc_ip=$(ssh -G "$_hwc_at" 2>/dev/null | awk '$1 == "hostname" {print $2}')
+    case $_hwc_ip in *[!0-9a-f.:]*) _hwc_ip= ;; *.*.*.* | *:*) ;; *) _hwc_ip= ;; esac
+  fi
+  printf '%s' "$_hwc_ip"
+}
+ops_url() {  # status 1 and a line on stderr when the service's host has no address here
+  [ -n "$(ops_svc "$1" port)" ] || return 0
+  _hwc_u=127.0.0.1
+  [ "$(ops_svc "$1" bind)" = loopback ] || _hwc_u=$(ops_host_ip "$(ops_svc "$1" host)")
+  [ -n "$_hwc_u" ] || { echo "${tool:-hwc}: no address for the host of $1: give its ssh name a numeric HostName in ~/.ssh/config" >&2; return 1; }
+  printf 'http://%s:%s\n' "$_hwc_u" "$(ops_svc "$1" port)"
 }
 ops_has() { case $2 in '' | *'|'*) return 1 ;; esac; case "|$1|" in *"|$2|"*) return 0 ;; esac; return 1; }
 ops_service_env() {

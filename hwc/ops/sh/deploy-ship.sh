@@ -22,8 +22,8 @@ at_host() {  # at_host <name>: aim `remote` at that host; its own deploy_dir and
 remote() { ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 "$target" "${sudo}sh -c $(q "$1")"; }
 bake_ip() {  # bake_ip <ops.json to send>: an address the table leaves to ssh's config is written into it (the host binds that ip)
   [ -z "$(jq -r --arg h "$hname" '.hosts[$h].ip // empty' "$1")" ] || return 0
-  ip=$(ssh -G "$target" | awk '$1 == "hostname" {print $2}')
-  case $ip in *[!0-9.]* | '') say "no address for $hname: give '$target' a numeric HostName in ~/.ssh/config"; exit 78 ;; esac
+  ip=$(hwc_ops=$1 ops_host_ip "$hname")
+  [ -n "$ip" ] || { say "no address for $hname: give '$target' a numeric HostName in ~/.ssh/config"; exit 78; }
   jq --arg h "$hname" --arg ip "$ip" '.hosts[$h].ip = $ip' "$1" >"$1.ip" && mv "$1.ip" "$1"
 }
 release_deploy() {  # release_deploy <release dir> <arguments…>: that release's deploy.sh, on the host

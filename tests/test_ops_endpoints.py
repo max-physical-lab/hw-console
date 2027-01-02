@@ -3,13 +3,16 @@ questions over it (url, port, bind, ssh, state, table), asked as functions and a
 
 import copy
 import json
+import os
+import subprocess
 from pathlib import Path
 
 import pytest
 
 from hwc.cli import main
-from hwc.ops import config, endpoints, ops_cli
+from hwc.ops import SH, config, endpoints, ops_cli
 from hwc.project import ConfigError
+from hwc.serve import hubs
 
 OPS = {
     "schema": "hwc.ops/1",
@@ -205,3 +208,21 @@ def test_a_host_without_ip_takes_it_from_ssh_config():
     assert endpoints.host_ip({"ssh": "me@192.0.2.7"}) == "192.0.2.7"  # what `ssh -G` says for a literal address needs no config file
     with pytest.raises(ValueError, match="no address for 'no-such-alias'"):
         endpoints.host_ip({"ssh": "no-such-alias"})
+
+
+def test_an_unresolvable_host_fails_only_who_needs_it(tmp_path):
+    ops = {"project": "arm", "services": {"sim": {"host": "near", "port": 8730, "bind": "tailnet", "page": "/control.html"},
+                                          "far": {"host": "runner", "port": 8731, "bind": "tailnet", "page": "/control.html"}},
+           "hosts": {"near": {"ip": "100.64.0.2", "ssh": "me@100.64.0.2"}, "runner": {"ssh": "no-such-alias"}}}  # fmt: skip
+    assert [r["name"] for r in hubs.table(ops)] == ["sim"] and hubs.siblings(ops, 8730) == []
+    assert endpoints.url(ops, "sim") == "http://100.64.0.2:8730" and "(no address)" in endpoints.table(ops)
+    with pytest.raises(ValueError, match="no address for 'no-such-alias'"):
+        endpoints.url(ops, "far")
+    table = tmp_path / "ops.json"
+    table.write_text(json.dumps(ops))
+    (tmp_path / "lab.json").unlink(missing_ok=True)
+    sh = f'. "{SH}/ops-lib.sh"; . "{SH}/lab.sh"; ops_url sim; ops_url far || echo refused; lab_register "{table}"'
+    env = os.environ | {"HWC_OPS_FILE": str(table), "HWC_LAB_FILE": str(tmp_path / "lab.json")}
+    out = subprocess.run(["/bin/sh", "-c", sh], env=env, capture_output=True, text=True, check=True).stdout.split()
+    assert out == ["http://100.64.0.2:8730", "refused"]
+    assert [h["name"] for h in json.loads((tmp_path / "lab.json").read_text())["machines"][0]["hubs"]] == ["sim"]
