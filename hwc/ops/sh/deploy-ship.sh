@@ -17,7 +17,15 @@ at_host() {  # at_host <name>: aim `remote` at that host; its own deploy_dir and
   dirs=
   [ -z "$hdeploys" ] || dirs="HWC_DEPLOY_DIR=$(q "$hdeploys") "
   [ -z "$hstate" ] || dirs="${dirs}HWC_STATE_DIR=$(q "$hstate") "
-  hdeploys=${hdeploys:-$deploys}
+  [ -n "$hdeploys" ] || hdeploys=$(host_deploys) || { echo "deploy: cannot reach $hname: nothing was changed" >&2; exit 1; }
+}
+host_deploys() {  # the table's deploy_dir as the host reads it: its ~ is that account's home, not the one here (a Linux host beside a Mac)
+  _hd=$(hwc_env DEPLOY_DIR "$(ops_get .deploy_dir)")
+  _hd=${_hd:-\~/deploy}
+  case $_hd in
+    "~" | "~/"*) _home=$(remote 'printf %s "$HOME"' </dev/null) && [ -n "$_home" ] || return 1; printf %s "$_home${_hd#"~"}" ;;
+    *) printf %s "$_hd" ;;
+  esac
 }
 remote() { ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 "$target" "${sudo}sh -c $(q "$1")"; }
 bake_ip() {  # bake_ip <ops.json to send>: an address the table leaves to ssh's config is written into it (the host binds that ip)

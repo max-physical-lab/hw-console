@@ -189,6 +189,19 @@ def test_a_second_host_gets_its_own_pack_under_its_own_directories(bench):
     assert not (bench.deploy / "current").exists()
 
 
+def test_a_home_relative_deploy_dir_is_under_the_hosts_home_not_this_ones(bench):
+    table = json.loads((bench.repo / "deploy/ops.json").read_text())
+    table["deploy_dir"] = "~/deploy"
+    bench.write("deploy/ops.json", json.dumps(table))
+    remote_home = bench.tmp / "remote-home"
+    remote_home.mkdir()
+    (bench.tmp / "bin/ssh").write_text(f'#!/bin/sh\nfor last; do :; done\nHOME="{remote_home}" PATH="$BENCH/pi:$PATH" exec sh -c "$last"\n')
+    sha = bench.commit()
+    r = bench.run("--prepare-only", sha)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (remote_home / f"deploy/toy-{sha}/COMMIT").exists()
+
+
 def test_the_gate_refuses_a_switch_and_nothing_changes(bench):
     sha = bench.commit()
     assert bench.run("--prepare-only", sha).returncode == 0
