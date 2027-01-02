@@ -1,0 +1,2 @@
+# The toy machine in simulation (hwc/motor/emu): the supply of its drives, V.
+vdc = 24.0
