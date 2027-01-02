@@ -6,13 +6,15 @@
 .jux-note, .jux-status { font-size: var(--text-label); color: var(--ink-muted); }
 .jux[data-state="old"] .jux-status, .jux[data-state="lost"] .jux-status, .jux[data-state="refused"] .jux-status { color: var(--warn-ink); }
 .jux[data-state="fault"] .jux-status { color: var(--bad-ink); }
-/* a phone: the strip is low (the name tags already say which machine is yours); on its side, at the view's foot, left of the windows */
-body.phone .jux { top: calc(var(--bar-bottom, 0px) + var(--space-2)); padding: var(--space-2) var(--space-4); }
-body.phone .jux-note { display: none; }
-@media (orientation: landscape) {
-  body.phone .jux { top: auto; bottom: max(var(--space-3), env(safe-area-inset-bottom)); left: max(var(--space-3), env(safe-area-inset-left)); transform: none; width: min(300px, 45vw); }
-}
+/* a phone: one line in the top bar (the other machine's state), opened by a tap */
+.jux-status { padding: 0; border: 0; background: none; text-align: left; font-family: inherit; }
+body.phone .jux { top: calc(var(--bar-bottom, 0px) + var(--space-2)); padding: 0 var(--space-4); }
+body.phone .console > .jux { position: static; transform: none; width: auto; min-width: 0; border: 0; border-top: 1px solid var(--sys-line);
+  border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+body.phone .jux:not(.open) > :not(.jux-status) { display: none; }
+body.phone .jux-status { min-height: 32px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .jux-tag { position: fixed; left: var(--x); top: var(--y); transform: translate(-50%, var(--space-4)); z-index: var(--z-view); pointer-events: none;
   padding: 1px var(--space-3); border-radius: var(--radius-chip); background: var(--card); color: var(--ink); white-space: nowrap;
   font: var(--weight-strong) var(--text-label) var(--font-mono); border: 2px solid var(--ink-muted); }
 .jux-tag.other { border: 2px dashed var(--stage-simghost); }
+.jux-tag.covered { visibility: hidden; }

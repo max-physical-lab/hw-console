@@ -57,6 +57,28 @@ for (const [width, height, colorScheme, text] of SIZES) {
         const a = label.getBoundingClientRect(), d = label.parentElement.getBoundingClientRect();
         if (a.width && (a.left < d.left - 1 || a.right > d.right + 1)) out.push(`dial name spills: "${label.textContent}"`);
       }
+      for (const e of document.querySelectorAll('.win, .win *')) { // nothing in a window scrolls sideways
+        if (e.checkVisibility() && ['auto', 'scroll'].includes(getComputedStyle(e).overflowX) && e.scrollWidth > e.clientWidth + 1) {
+          out.push(`${e.closest('.win').id} scrolls sideways by ${e.scrollWidth - e.clientWidth}px`);
+        }
+      }
+      const across = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+      const shown = (sel) => [...document.querySelectorAll(sel)].filter((e) => e.checkVisibility({ visibilityProperty: true }));
+      for (const tag of shown('.jux-tag')) { // a name tag stays in the free part, or is not shown
+        for (const e of shown('.desk > .win, .console, .jux, body.phone .desk')) {
+          if (across(tag.getBoundingClientRect(), e.getBoundingClientRect())) out.push(`tag "${tag.textContent}" lies across ${e.id || e.classList[0]}`);
+        }
+      }
+      if (document.body.classList.contains('phone') && innerWidth >= 360) { // the model is seen whole, sheet at its default height
+        for (const m of shown('.gallery-model')) {
+          for (const e of shown('.console, .jux, .desk, .stopdock')) {
+            if (across(m.getBoundingClientRect(), e.getBoundingClientRect())) out.push(`the model is under ${e.classList[0]}`);
+          }
+        }
+        for (const s of shown('.jux:not(.open)')) {
+          if (s.getBoundingClientRect().height > 40 || !s.closest('.console')) out.push('the two-machine strip is not one line in the bar');
+        }
+      }
       for (const w of wins) { // what a window holds is on the screen, or its body scrolls to it
         const body = w.querySelector(':scope > .body'), r = body.getBoundingClientRect();
         if (!body.checkVisibility()) continue;

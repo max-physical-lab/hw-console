@@ -13,6 +13,10 @@ import { makeRegistry } from 'hwc/control/window/registry.js';
 import { makePlan, phoneGroups } from 'hwc/control/plan.js';
 import { makeDesk } from 'hwc/control/win/desk.js';
 import { phoneShell } from 'hwc/control/win/phone.js';
+import { uncovered } from 'hwc/control/win/uncovered.js';
+import { makeStrip } from 'hwc/control/juxtapose/strip.js';
+import { hideCovered, placeTags } from 'hwc/control/juxtapose/tags.js';
+import { frameIn } from 'hwc/operator/framein.js';
 import { cookbook } from './cookbook.js';
 
 const q = new URLSearchParams(location.search);
@@ -81,6 +85,15 @@ function desk() {
   add('readings', 'panel', 'Readings').append(readings.root);
   if (q.has('long')) add('long', 'panel', 'Long').append(ui.button('Save curve', () => {}, { variant: 'primary' }), ...Array.from({ length: 60 }, (_, i) => el('div', {}, `line ${i}`))); // taller than any view
   document.body.append(el('div', { class: 'view-note' }, word('3D model, not the live pose')));
+  // the two machines' strip and name tags, and a box where the camera would draw the model
+  const strip = makeStrip(ui.slider({ label: 'Spacing', min: 0, max: 1.5, value: 1.2, step: 0.01 }).root);
+  strip.root.hidden = false;
+  strip.note.textContent = 'Controls move SIM only. REAL is view only.';
+  strip.status.textContent = word('REAL: live · apart by up to 12.3 mm, 1.20°');
+  const tags = ['SIM · you control', 'REAL · view only'].map((t, i) => el('div', { class: i ? 'jux-tag other' : 'jux-tag' }, t));
+  const model = el('div', { class: 'gallery-model' });
+  document.body.append(model, strip.root, ...tags);
+  targets.append(el('div', { class: 'axes' }, ...['x', 'yaw'].map((n) => ui.slider({ label: n, unit: 'mm', min: -150, max: 150, step: 0.1, value: -132.8 }).root)));
   const pause = pauseControl(() => {});
   const machine = machinePill({ name: word('Toy gimbal'), short: 'Toy' });
   con = makeConsole({ onRate: () => {}, feed: { span: () => 30, setSpan() {}, onSpan() {} }, onReset: () => d.reset(), show: [], pause: pause.button,
@@ -89,7 +102,19 @@ function desk() {
   pause.hello({});
   machine.hello({ kind: 'real' });
   d.ready();
-  phoneShell({ desk: document.querySelector('.desk'), bar: con.root, onCover: () => {}, groups: phoneGroups(plan), key: 'gallery.phone' });
+  const root = document.querySelector('.desk');
+  let refit = () => {};
+  const phone = phoneShell({ desk: root, bar: con.root, onCover: () => refit(), groups: phoneGroups(plan), key: 'gallery.phone', over: () => [strip.root] });
+  const free = uncovered({ desk: root, band: () => [con.root, lib.fab, strip.root], onChange: () => refit() });
+  const at = { dx: 0, dy: 0 };
+  const camera = { zoom: 1, setViewOffset: (w, h, dx, dy) => Object.assign(at, { dx, dy }), updateProjectionMatrix() {} };
+  const render = () => { // the machine at zoom z: 0.9 z of the screen's height, 0.65 z of it wide, about the view's center
+    const h = innerHeight * 0.9 * camera.zoom, w = innerHeight * 0.65 * camera.zoom, x = innerWidth / 2 - at.dx, y = innerHeight / 2 - at.dy;
+    Object.assign(model.style, { left: `${x - w / 2}px`, top: `${y - h / 2}px`, width: `${w}px`, height: `${h}px` });
+    placeTags(tags, [[x - w / 2, y + h / 2], [150, 300]]); // the second one stands where a desk window is
+  };
+  refit = frameIn({ camera, render }, () => phone.cover() ?? free.cover());
+  setInterval(() => hideCovered(tags), 100); // as juxtapose's tick
   power.hello();
   const f = FRAMES[state];
   if (f) {

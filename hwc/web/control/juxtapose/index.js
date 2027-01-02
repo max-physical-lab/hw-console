@@ -11,6 +11,8 @@ import { setVar } from '../style.js';
 import { slider } from '../../ui/index.js';
 import { el, put, toggle } from '../ui.js';
 import { secondBody } from './body.js';
+import { makeStrip } from './strip.js';
+import { hideCovered, placeTags } from './tags.js';
 import { offsets, moment, stream } from './clock.js';
 import { readLine } from './line.js';
 
@@ -40,10 +42,9 @@ export function juxtapose(app, { here = hubTarget, hubs = () => getJson(`${here.
   let side = /** @type {any} */ (null), under = /** @type {any[]} */ ([]), width = 1, held = 0, back = 1, across = 0; // where it stands, what the camera was moved by
 
   // ---- what is on screen ----
-  const note = el('div', { class: 'jux-note' }), status = el('div', { class: 'jux-status' });
   const range = slider({ label: 'Spacing', min: 0, max: MAX, step: 0.01, value: distance, readout: 'output', unit: 'widths',
     format: (x) => x.toFixed(2), onInput: (x) => { distance = x; stand(); }, onChange: keep });
-  const strip = el('section', { class: 'sys jux', 'aria-label': 'two machines', hidden: '' }, note, range.root, status);
+  const { root: strip, note, status } = makeStrip(range.root);
   const tags = [el('div', { class: 'jux-tag', hidden: '' }), el('div', { class: 'jux-tag other', hidden: '' })];
   const button = toggle({ label: 'Both machines', shape: 'pill', title: 'show the other machine beside this one (view only)', onChange: (x) => set(x) });
   document.body.append(strip, ...tags);
@@ -161,6 +162,7 @@ export function juxtapose(app, { here = hubTarget, hubs = () => getJson(`${here.
     if (!line && now() - asked >= policy.hub.poll) find(); // nobody answered, or the page moved while it asked
     if (there2 && across !== screen()) stand(); // the screen changed (turned, refitted)
     draw();
+    hideCovered(tags); // a window dragged over one renders nothing
   }
 
   // ---- on / off ----
@@ -209,13 +211,8 @@ export function juxtapose(app, { here = hubTarget, hubs = () => getJson(`${here.
       });
       return [xy.reduce((s, p) => s + p[0], 0) / 8, Math.max(...xy.map((p) => p[1]))];
     });
-    const within = (/** @type {number} */ x, /** @type {number} */ most) => Math.min(Math.max(x, 0), most);
-    const apart = Math.max(0, 170 - Math.abs(at[1][0] - at[0][0])) / 2; // close together: the names part, not the machines
-    tags.forEach((t, i) => {
-      t.hidden = i === 1 && !drawn;
-      setVar(t, '--x', `${within(at[i][0] + (i ? apart : -apart) - 85, window.innerWidth - 170) + 85}px`);
-      setVar(t, '--y', `${within(at[i][1], window.innerHeight - 40)}px`);
-    });
+    tags.forEach((t, i) => { t.hidden = i === 1 && !drawn; });
+    placeTags(tags, at);
   });
 
   return {

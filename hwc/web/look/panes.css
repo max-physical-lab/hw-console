@@ -50,7 +50,8 @@ body.phone .win button.x.x { min-height: 0; }
 .actcell.lost::after { background: var(--bad-ink); } .actdots i.lost { background: var(--bad-ink); }
 
 /* Target: an axis per row, its hue on the dot */
-.axes .row { grid-template-columns: 52px 1fr 54px; margin: 0; height: 24px; }
+.axes { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; column-gap: var(--space-3); } /* the value column is as wide as its widest value */
+.axes .row { grid-column: 1 / -1; grid-template-columns: subgrid; margin: 0; height: 24px; }
 .axes .row label { display: flex; align-items: center; gap: 7px; }
 .axes input[type=number] { padding: 2px var(--space-2); text-align: right; }
 .win .vals b { font-weight: var(--weight-regular); color: var(--ink); }

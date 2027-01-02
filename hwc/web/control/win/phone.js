@@ -136,6 +136,8 @@ export function phoneShell({ desk, bar, onCover, groups: GROUPS, key: KEY = 'hwc
     if (dock)
       body.append(dock.root);
     setVar(body, '--stop-h', dock ? `${dock.root.offsetHeight}px` : '');
+    for (const e of over().filter(Boolean)) // what lay over the view is part of the top bar here: one block, not a second one
+      (on ? bar : body).append(/** @type {Element} */ (e));
     if (!on) {
       head.remove();
       open(false);
@@ -158,6 +160,15 @@ export function phoneShell({ desk, bar, onCover, groups: GROUPS, key: KEY = 'hwc
     put(ds()[at]);
   }); // the detents follow the screen
   apply();
+  // what is above the view changes size or place without the sheet or the screen doing so (the switcher arrives, a line wraps): frame again
+  const again = () => {
+    if (mq.matches)
+      onCover();
+  };
+  if (typeof ResizeObserver !== 'undefined')
+    new ResizeObserver(again).observe(bar);
+  if (typeof MutationObserver !== 'undefined') // (--hubs-bottom, --bar-bottom: where the bar hangs from)
+    new MutationObserver(again).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
 
   return {
     // the part of the screen the 3D view has (sheet.js cover), null: not a phone
