@@ -40,7 +40,7 @@ SERVICE_KEYS: dict[str, type] = {
 }  # fmt: skip
 SECTIONS: dict[str, dict[str, type]] = {  # the insides of the sections the shell tools (hwc/ops/sh/) read; the others are their layers' own
     "assets": {"dirs": list, "marker": str, "fresh_cmd": str, "repair_cmd": str, "build_cmd": str, "clone_from": list},
-    "deploy": {"gated": list, "gate_cmd": str, "check_cmd": str, "check_unit": bool, "estimate_cmd": str, "live_cmd": str, "warm_cmd": str, "build_cmd": str, "prepare_hint": str, "legacy": dict,
+    "deploy": {"gated": list, "gate_cmd": str, "check_cmd": str, "check_unit": bool, "estimate_cmd": str, "live_cmd": str, "build_cmd": str, "prepare_hint": str, "legacy": dict,
                "ship": dict, "files_cmd": str, "probe_cmd": str, "reboot": list},
     "backup": {"dest": str, "log_max_mb": int, "archive": dict, "alert_cmd": str, "retain": list, "volume": dict, "mirror": dict},
     "power": {"driving": list, "safe": list, "release_holds_pose": bool},  # the session's state words (hwc/serve/deployinfo.py power_words); release_holds_pose()

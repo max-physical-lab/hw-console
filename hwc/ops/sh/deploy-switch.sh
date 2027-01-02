@@ -72,65 +72,22 @@ else
   fi
 fi
 
-# 4
-assets=none
-if [ -n "$marker" ]; then
-  assets=kept
-  fcmd=$(tget .assets.fresh_cmd)
-  rc=0
-  if [ -n "$fcmd" ]; then
-    fresh=$(cd "$staging" || { echo "no staged checkout: $staging"; exit 2; }; eval "$fcmd" 2>&1) || rc=$?  # a failed cd is a crash (2), not a stale verdict
-  fi
-  case $rc in
-    0) stale=; [ -z "$fresh" ] || [ "$fresh" = fresh ] || say "assets: $(printf '%s' "$fresh" | tr '\n' ' ')" ;;
-    1) stale=${fresh:-"the freshness check exited 1 without output"} ;;  # a stale verdict with no words still refuses
-    *)  # the judge crashed: not a stale product, so no rebuild; the deploy stops before the switch
-      log refused gate "$(jq -nc --arg m "$fresh" --arg rc "$rc" '{code: "freshness_check_failed", msg: ("the freshness check exited " + $rc + ": " + $m)}')"
-      say "the freshness check failed (exit $rc, not a stale product): fix it, then deploy again"
-      printf '%s\n' "$fresh"
-      exit 1 ;;
-  esac
-  if [ -n "$stale" ]; then
-    log refused gate "$(jq -nc --arg m "$stale" '{code: "stale_assets", msg: $m}')"
-    # --build-assets is the full rebuild (assets.build_cmd, an hour or more): say so, and send the reader to the stale lines first —
-    # a product that costs minutes (one the judge names) is the prepare step's repair; the switch repairs nothing
-    say "stale assets (the lines below name what): prepare again, '$(prepare_cmd)'; add --build-assets (the FULL rebuild '$(tget .assets.build_cmd)') only when a stale line asks for the whole set"
-    printf '%s\n' "$stale"
-    exit 4
-  fi
+# 4, 5
+trial_render "$state/run/$svc.unit"
+mark=$state/run/trial/$svc tried=switch
+if [ -r "$mark" ] && [ "$(sed -n 1p "$mark")" = "$(trial_key)" ]; then
+  assets=$(sed -n 2p "$mark") checked=$(sed -n 3p "$mark") tried=prepare
+  say "its prepare already tried this release with these settings"
+else
+  refused=refused
+  trial
 fi
-
-# 5
-# the environment service-host.sh gives this service (ops_service_env, the same reading, from the staged commit's table and hooks): the check
-# judges what the service will run with
-ccmd=$(tget .deploy.check_cmd)
-[ -r "$staging/deploy/hooks/launch.sh" ] || { mkdir -p "$state/env" && [ -e "$state/env/$svc.env" ] || : > "$state/env/$svc.env"; }  # (service-host.sh)
-check=; rc=0
-if [ -n "$ccmd" ]; then
-  check=$(hwc_ops=$tbl HWC_ROOT=$staging; cd "$staging" && { ops_service_env "$svc" "$state" || { echo "no environment for $svc: $state/env/$svc.env"; exit 78; }; } && eval "$ccmd")
-  rc=$?
+unit= prevunit=  # the release's rendered unit, when it differs from what is installed and loaded
+if [ -n "$has_unit" ] && { ! cmp -s "$rendered" "$(sv_unit "$label")" || ! sv_ready "$label"; }; then
+  unit=$rendered
+  [ ! -r "$(sv_unit "$label")" ] || { prevunit=$rendered.prev; cp "$(sv_unit "$label")" "$prevunit"; }
 fi
-checked=$(printf '%s' "$check" | jq -c . 2>/dev/null); checked=${checked:-null}  # jq exits 0 on empty input
-if [ "$rc" -ne 0 ]; then
-  log refused check "$checked"
-  say "the check failed (an environment that was not prepared fails here too: $(prepare_cmd)):"
-  printf '%s\n' "$check"
-  exit 5
-fi
-unit= prevunit= rendered=$state/run/$svc.unit  # the release's rendered unit, when it differs from what is installed and loaded
-if sv_render "$staging" "$label" "$svc" "$rendered"; then
-  if [ "$supervisor" = launchd ] && [ "$(tget .deploy.check_unit)" = true ] && ! uout=$(python3 -I "$here/unit-check.py" "$rendered" "$deploys/$link" "$staging" 2>&1); then
-    log refused check null
-    say "the release cannot start as its unit runs it (nothing was changed):"
-    printf '%s\n' "$uout" | tail -n 20
-    exit 5
-  fi
-  if ! cmp -s "$rendered" "$(sv_unit "$label")" || ! sv_ready "$label"; then
-    unit=$rendered
-    [ ! -r "$(sv_unit "$label")" ] || { prevunit=$rendered.prev; cp "$(sv_unit "$label")" "$prevunit"; }
-  fi
-fi
-log checked check "$checked" assets "\"$assets\""
+log checked check "$checked" assets "\"$assets\"" tried "\"$tried\""
 
 # 6
 if [ -n "$prev_dir" ] && [ ! -d "$deploys/$prev_dir" ]; then
@@ -187,6 +144,7 @@ if [ "$supervisor" = systemd ]; then
   (gate "$staging") || { sv_start $ran; exit 2; }  # again: until it stopped, the old release could still act
 fi
 backup=$state/backup/$svc
+rm -f -- "$mark"  # a mark is for one switch: a second one of this release tries it again
 ok=1
 [ -z "$gone" ] || sv_disable $gone || say "not every dropped unit was disabled:" $gone
 { [ -z "$changes" ] || files_apply "$ftree" "$backup" "$changes"; } && ln -sfn "$slug-$sha12" "$deploys/$link" || ok=

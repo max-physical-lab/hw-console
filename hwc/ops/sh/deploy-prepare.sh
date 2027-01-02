@@ -1,11 +1,28 @@
 # hwc ops deploy --prepare-only (sourced by deploy.sh, which has parsed the arguments and holds prepare.lock; not run).
 # ---- --prepare-only -----------------------------------------------------------------------------------------------------------------------
-# (its log lines are phases of their own, `preparing` `prepared` `prepare_refused`: a reader that counts a deploy from `staged` to `live` skips them)
+# (its log lines are phases of their own, `preparing` `prepared` `prepare_refused` `tried` `trial_refused`: a reader that counts a deploy from `staged` to `live` skips them)
 start_build() {  # deploy.build_cmd: needs only the release and its environment; finish_prepare waits for it
   bcmd=$(tget .deploy.build_cmd)
   [ -z "$bcmd" ] || { (cd "$staging" && eval "$bcmd") > "$state/logs/build-$sha12.log" 2>&1 < /dev/null & bpid=$!; }
 }
-finish_prepare() {  # warm, prune, say; ends in an exit
+trials() {  # the trial boot of each service this host runs a release of, side by side; a gated one is tried by its switch alone
+  gated=$(tget '(.deploy.gated // []) | join("|")')
+  for s in $(printf '%s' "$services" | tr '|' ' '); do
+    [ "$(ops_svc "$s" host)" = "$(plat_machine)" ] && ! ops_has "$gated" "$s" || continue
+    l=$(ops_svc "$s" link)
+    [ -L "$deploys/${l:-$s}" ] || continue
+    (
+      svc=$s link=${l:-$s} label=$(ops_svc "$s" label) refused=trial_refused mark=$state/run/trial/$s
+      mkdir -p "$state/run/trial" && rm -f -- "$mark" || exit 1
+      trial_render "$state/run/trial/$s.unit"
+      key=$(trial_key)
+      trial
+      printf '%s\n%s\n%s\n' "$key" "$assets" "$checked" > "$mark" && log tried
+    ) &
+  done
+  wait  # a failed trial refuses nothing here: it left no mark, so the switch tries again, and refuses there while the old release serves
+}
+finish_prepare() {  # try, prune, say; ends in an exit
   if [ -n "$bpid" ] && ! wait "$bpid"; then
     log prepare_refused gate '{"code": "build_failed", "msg": "deploy.build_cmd failed"}'
     say "deploy.build_cmd failed: tail of $state/logs/build-$sha12.log:"
@@ -13,12 +30,7 @@ finish_prepare() {  # warm, prune, say; ends in an exit
     exit 1
   fi
   [ -z "$bpid" ] || log built
-  # deploy.warm_cmd: the first run of a new release fills caches keyed by its directory (numba's, 25-60 s of a first check measured on felix):
-  # run here, in the prepare, so the switch's check is the warm one. Its failure is said and logged, never a refusal (the switch's check judges)
-  wcmd=$(tget .deploy.warm_cmd)
-  if [ -n "$wcmd" ]; then
-    if wout=$(cd "$staging" && eval "$wcmd" 2>&1); then say "warmed: $wcmd"; log warmed; else wrc=$?; say "warm_cmd exited $wrc (the switch's check will say more): $(printf '%s' "$wout" | tail -n 3 | cut -c1-200)"; log warm_failed rc "$wrc"; fi
-  fi
+  (export UV_NO_SYNC=1; trials)
   log prepared assets "\"$assets\""
 
   # the releases a prepare leaves behind. Never the one just prepared, never one a service runs (prune-deploys.sh); it holds deploy.lock for

@@ -12,7 +12,7 @@ from pathlib import Path
 
 from tests.deploy_toy import ASSETS, GIT, SH, calls, log_phases, prepare, repo, sha12_of, switch
 
-SLOW = ("uv sync", "make-assets", "repair-judge", "warm-up")  # what only a prepare may call
+SLOW = ("uv sync", "make-assets", "repair-judge")  # what only a prepare may call
 
 
 def releases(tmp: Path) -> list[str]:
@@ -46,7 +46,7 @@ def test_a_worktree_without_its_environment_is_not_prepared(tmp_path):
 
 
 def test_a_prepared_commit_switches_and_the_switch_calls_nothing_slow(tmp_path):
-    repo(tmp_path, assets=ASSETS, deploy={"warm_cmd": "warm-up"})
+    repo(tmp_path, assets=ASSETS)
     p = prepare(tmp_path, "--build-assets")
     assert p.returncode == 0, p.stdout + p.stderr
     after_prepare = len(calls(tmp_path))
@@ -166,12 +166,58 @@ def test_a_mac_that_is_not_the_services_host_is_refused_for_both_halves(tmp_path
         assert r.returncode == 64 and said in r.stderr, (args, r.stderr)
 
 
-def test_a_failing_warm_up_is_said_and_logged_and_does_not_refuse_the_prepare(tmp_path):
-    repo(tmp_path, assets=ASSETS, deploy={"warm_cmd": "warm-up"})
-    r = prepare(tmp_path, "--build-assets", warm_rc=3)
-    assert r.returncode == 0 and "warm_cmd exited 3" in r.stdout, r.stdout + r.stderr
-    assert [p["rc"] for p in log_phases(tmp_path) if p["phase"] == "warm_failed"] == [3]
-    assert any(c.startswith("warm-up") for c in calls(tmp_path))
+def _next_release(tmp_path, **deploy) -> None:
+    """A release goes live, then the next commit is there to deploy."""
+    r = repo(tmp_path, assets=ASSETS, deploy={"check_cmd": "check-up"} | deploy)
+    assert prepare(tmp_path, "--build-assets").returncode == 0
+    assert switch(tmp_path).returncode == 0
+    (r / "next").write_text("2\n")
+    for args in (("add", "next"), ("commit", "-qm", "the next commit")):
+        subprocess.run([*GIT, "-C", str(r), *args], check=True)
+    subprocess.run(["git", "-C", str(r), "push", "-q", "origin", "HEAD"], check=True)
+
+
+def _tried(tmp_path, since: int) -> list[str]:
+    return [c.split()[0] for c in calls(tmp_path)[since:] if c.startswith(("judge ", "check-up "))]
+
+
+def test_the_prepare_tries_the_release_and_the_switch_takes_its_word(tmp_path):
+    _next_release(tmp_path)
+    n = len(calls(tmp_path))
+    p = prepare(tmp_path, "--build-assets")
+    assert p.returncode == 0 and _tried(tmp_path, n) == ["judge", "check-up"], p.stdout + p.stderr
+    n = len(calls(tmp_path))
+    r = switch(tmp_path)
+    assert r.returncode == 0 and _tried(tmp_path, n) == [], r.stdout + r.stderr
+    assert [p["tried"] for p in log_phases(tmp_path) if p["phase"] == "checked"] == ["switch", "prepare"]
+
+
+def test_a_setting_changed_after_the_prepare_is_tried_again_by_the_switch(tmp_path):
+    _next_release(tmp_path)
+    assert prepare(tmp_path, "--build-assets").returncode == 0
+    (tmp_path / "state" / "env" / "sim.env").write_text("ARM_MACHINE=other\n")
+    n = len(calls(tmp_path))
+    r = switch(tmp_path)
+    assert r.returncode == 0 and _tried(tmp_path, n) == ["judge", "check-up"], r.stdout + r.stderr
+
+
+def test_a_failed_trial_passes_the_prepare_and_the_switch_keeps_the_old_release(tmp_path):
+    _next_release(tmp_path)
+    old = (tmp_path / "deploy" / "sim").resolve()
+    p = prepare(tmp_path, "--build-assets", check_rc=1)
+    assert p.returncode == 0 and "the check failed" in p.stdout, p.stdout + p.stderr
+    assert [x["svc"] for x in log_phases(tmp_path) if x["phase"] == "trial_refused"] == ["sim"]
+    r = switch(tmp_path, check_rc=1)
+    assert r.returncode == 5 and (tmp_path / "deploy" / "sim").resolve() == old, r.stdout + r.stderr
+
+
+def test_a_gated_service_is_tried_by_its_switch_alone(tmp_path):
+    _next_release(tmp_path, gated=["sim"], gate_cmd="true")
+    n = len(calls(tmp_path))
+    assert prepare(tmp_path, "--build-assets").returncode == 0
+    assert _tried(tmp_path, n) == []
+    r = switch(tmp_path)
+    assert r.returncode == 0 and _tried(tmp_path, n) == ["judge", "check-up"], r.stdout + r.stderr
 
 
 def test_a_prepare_leaves_the_environments_hwc_tools_in_the_release_and_neither_half_counts_them_as_dirt(tmp_path):
