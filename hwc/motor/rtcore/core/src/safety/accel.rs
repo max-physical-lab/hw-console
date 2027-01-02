@@ -177,7 +177,12 @@ impl AccelGuard {
                 dq[i] = q_deg[i] - self.prev_q_deg[i];
             }
             if self.n >= 2 {
-                let a = guard_reading(&dq, dt, &self.prev_v_deg_s, self.prev_dt);
+                let mut a = guard_reading(&dq, dt, &self.prev_v_deg_s, self.prev_dt);
+                // as the board reads it (FW_ACCEL_DT_MAX): a longer gap earns a velocity change no more time
+                let over = (0.5 * (dt + self.prev_dt) / (2.0 * SLEW_DT)).max(1.0);
+                for x in &mut a {
+                    *x *= over;
+                }
                 self.last_a = Some(a);
                 self.last_dq_deg = dq;
                 self.last_dt = dt;
@@ -362,6 +367,31 @@ mod jump_tests {
         let limit = (SLEW[0] + 2.0 * RAMP) * SLEW_DT;
         assert!(sent_after(0.999 * limit, 0.1).is_ok());
         assert!(sent_after(1.001 * limit, 0.1).is_err());
+    }
+
+    /// A bad target after a gap the jump guard credits in full is still an acceleration from rest.
+    #[cfg(machine = "stewart")]
+    #[test]
+    fn a_full_credit_step_after_a_long_gap_is_an_acceleration() {
+        let step = 0.999 * (SLEW[0] + 2.0 * RAMP) * SLEW_DT;
+        let gap = 0.08;
+        assert!(sent_after(step, gap).is_ok());
+        let mut guard = AccelGuard::new();
+        let mut q = [0.0; AXES];
+        assert!(guard.push(0.0, &q).is_ok());
+        assert!(guard.push(PERIOD, &q).is_ok());
+        q[0] = step;
+        let out = guard.push(PERIOD + gap, &q);
+        assert!(matches!(out, Err(GuardTrip::Accel { .. })), "{out:?}");
+    }
+
+    /// The numbers themselves, from the Stewart's header (2500 rpm behind 16:1, 10 ms of credit).
+    #[cfg(machine = "stewart")]
+    #[test]
+    fn the_stewarts_limits_in_degrees() {
+        let deg = |dt: f64| jump_limit_rad(0, dt, HZ).to_degrees();
+        assert!((deg(PERIOD) - 1.179).abs() < 1e-3, "{}", deg(PERIOD));
+        assert!((deg(1.0) - 9.432).abs() < 1e-3, "{}", deg(1.0));
     }
 
     /// Frames drained together are credited one period.
