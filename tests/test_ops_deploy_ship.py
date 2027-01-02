@@ -158,6 +158,23 @@ def test_a_unit_a_release_no_longer_ships_is_stopped_and_disabled_and_comes_back
     assert f"etc/systemd/system/{old}" not in bench.installed()
 
 
+def test_a_second_host_gets_its_own_pack_under_its_own_directories(bench):
+    table = json.loads((bench.repo / "deploy/ops.json").read_text())
+    table["hosts"]["mac"] = {"ip": "127.0.0.2", "ssh": "me@mac", "supervisor": "systemd",
+                             "deploy_dir": str(bench.tmp / "mac-deploy"), "state_dir": str(bench.tmp / "mac-state")}
+    table["services"]["twin"] = {"host": "mac", "port": 8766, "bind": "loopback", "label": "twin.service", "link": "twin"}
+    bench.write("deploy/ops.json", json.dumps(table))
+    bench.write("deploy/pack.sh", 'echo "$SHIP_HOST" > packed\n')
+    sha = bench.commit()
+    r = bench.run("--prepare-only", sha)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (bench.deploy / f"toy-{sha}/packed").read_text() == "pi\n"
+    assert (bench.tmp / "mac-deploy" / f"toy-{sha}/packed").read_text() == "mac\n"
+    r = bench.run("twin", sha)
+    assert os.readlink(bench.tmp / "mac-deploy/twin") == f"toy-{sha}", r.stdout + r.stderr
+    assert not (bench.deploy / "current").exists()
+
+
 def test_the_gate_refuses_a_switch_and_nothing_changes(bench):
     sha = bench.commit()
     assert bench.run("--prepare-only", sha).returncode == 0

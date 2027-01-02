@@ -1,19 +1,28 @@
-# hwc ops deploy when the table has `deploy.ship` (sourced by deploy.sh on the machine that has the repository; not run): the services' host
-# builds and fetches nothing. The same three commands, run from any machine that reaches that host by ssh:
+# hwc ops deploy when the table has `deploy.ship` (sourced by deploy.sh on the machine that has the repository; not run): the services' hosts
+# build and fetch nothing. The same three commands, run from any machine that reaches them by ssh (prepare and status go to every host a
+# service runs on, a switch to its service's; a host may set its own `deploy_dir` and `state_dir`):
 #   --prepare-only <sha|main>  the commit (one a pushed branch holds) is packed: `git archive` of ship.paths, then ship.pack_cmd (run in that tree,
 #                              $SHIP_REPO the checkout) adds what git does not hold and verifies it; COMMIT, the shell tools (.hwc-ops) and
 #                              release.sha256 go with it over ssh; the host checks it and names it <deploys>/<slug>-<sha12>
 #   <service> <sha|main>       the release's own deploy.sh switches on the host (a lost connection does not stop it); a live one is tagged here
 #   status                     the host's answer, against HEAD here: this checkout's tools and hooks are sent to a temporary directory and removed
-hname=$(jq -r '[.hosts // {} | to_entries[] | select(.value.role == "primary") | .key][0] // empty' "$hwc_ops")
-[ -z "$svc" ] || hname=$(ops_svc "$svc" host)
-target=$(jq -r --arg h "$hname" '.hosts[$h].ssh // empty' "$hwc_ops")
-[ -n "$target" ] || { echo "deploy: no ssh address for the host '$hname'" >&2; exit 78; }
-sudo=; [ "$(jq -r --arg h "$hname" '.hosts[$h].sudo // false' "$hwc_ops")" != true ] || sudo='sudo -n '
+hosts=$(jq -r '[.services[] | select(.label) | .host] | unique | .[]' "$hwc_ops")  # every host a service runs on
+at_host() {  # at_host <name>: aim `remote` at that host; its own deploy_dir and state_dir when the table gives it one
+  hname=$1
+  target=$(jq -r --arg h "$hname" '.hosts[$h].ssh // empty' "$hwc_ops")
+  [ -n "$target" ] || { echo "deploy: no ssh address for the host '$hname'" >&2; exit 78; }
+  sudo=; [ "$(jq -r --arg h "$hname" '.hosts[$h].sudo // false' "$hwc_ops")" != true ] || sudo='sudo -n '
+  hdeploys=$(jq -r --arg h "$hname" '.hosts[$h].deploy_dir // empty' "$hwc_ops")
+  hstate=$(jq -r --arg h "$hname" '.hosts[$h].state_dir // empty' "$hwc_ops")
+  dirs=
+  [ -z "$hdeploys" ] || dirs="HWC_DEPLOY_DIR=$(q "$hdeploys") "
+  [ -z "$hstate" ] || dirs="${dirs}HWC_STATE_DIR=$(q "$hstate") "
+  hdeploys=${hdeploys:-$deploys}
+}
 remote() { ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 "$target" "${sudo}sh -c $(q "$1")"; }
 release_deploy() {  # release_deploy <release dir> <arguments…>: that release's deploy.sh, on the host
   _rd=$1; shift
-  _cmd="HWC_SHIPPED=1 HWC_PLAT_MACHINE=$(q "$hname") HWC_OPS_FILE=$(q "$_rd/deploy/ops.json") sh $(q "$_rd/.hwc-ops/deploy.sh")"
+  _cmd="${dirs}HWC_SHIPPED=1 HWC_PLAT_MACHINE=$(q "$hname") HWC_OPS_FILE=$(q "$_rd/deploy/ops.json") sh $(q "$_rd/.hwc-ops/deploy.sh")"
   for _a in "$@"; do _cmd="$_cmd $(q "$_a")"; done
   printf '%s' "$_cmd"
 }
@@ -26,36 +35,45 @@ if [ -n "$status" ]; then  # this checkout's tools and hooks read whatever runs 
     cp -R "$here" "$tree/tools/.hwc-ops" || { say "cannot pack the status tools"; exit 1; }
   want=$head  # the commit the services are compared with: the one named, else HEAD
   [ -z "$ref" ] || want=$(git -C "$repo" rev-parse -q --verify "$ref^{commit}") || { say "no such commit: $ref"; exit 64; }
-  there="HWC_SHIPPED=1 HWC_PLAT_MACHINE=$(q "$hname") HWC_OPS_FILE=\"\$d/deploy/ops.json\" sh \"\$d/.hwc-ops/deploy.sh\" status $(printf '%s' "$want" | cut -c1-12)"
-  COPYFILE_DISABLE=1 tar --no-xattrs -C "$tree/tools" -cf - . | remote "d=\$(mktemp -d) || exit 1; trap 'rm -rf -- \"\${d:?}\"' EXIT; tar -xf - -C \"\$d\" && $there"
-  exit $?
+  rc=0
+  for h in $hosts; do
+    at_host "$h"
+    there="${dirs}HWC_SHIPPED=1 HWC_PLAT_MACHINE=$(q "$hname") HWC_OPS_FILE=\"\$d/deploy/ops.json\" sh \"\$d/.hwc-ops/deploy.sh\" status $(printf '%s' "$want" | cut -c1-12)"
+    COPYFILE_DISABLE=1 tar --no-xattrs -C "$tree/tools" -cf - . | remote "d=\$(mktemp -d) || exit 1; trap 'rm -rf -- \"\${d:?}\"' EXIT; tar -xf - -C \"\$d\" && $there" || rc=$?
+  done
+  exit $rc
 fi
 
 fetch_resolve
 if [ "$prepare" = 1 ]; then
   [ -n "$(git -C "$repo" branch -r --contains "$sha")" ] || { say "refused: $sha12 is on no pushed branch"; exit 2; }
-  tree=$(mktemp -d "${TMPDIR:-/tmp}/$slug-ship.XXXXXX") || exit 1
-  trap 'rm -rf -- "${tree:?}"' EXIT
-  git -C "$repo" show "$sha:deploy/ops.json" > "$tree/.table" || { say "$sha12 has no deploy/ops.json: this tool cannot ship it"; exit 64; }
-  tbl=$tree/.table
+  work=$(mktemp -d "${TMPDIR:-/tmp}/$slug-ship.XXXXXX") || exit 1
+  trap 'rm -rf -- "${work:?}"' EXIT
+  git -C "$repo" show "$sha:deploy/ops.json" > "$work/.table" || { say "$sha12 has no deploy/ops.json: this tool cannot ship it"; exit 64; }
+  tbl=$work/.table
   paths=$(tget '(.deploy.ship.paths // []) | join(" ")')
   pack=$(tget .deploy.ship.pack_cmd)
-  mkdir "$tree/release" || exit 1
-  git -C "$repo" archive -o "$tree/commit.tar" "$sha" -- $paths && tar -xf "$tree/commit.tar" -C "$tree/release" || { say "git archive failed"; exit 1; }
-  if [ -n "$pack" ] && ! (cd "$tree/release" && SHIP_REPO=$repo eval "$pack"); then
-    say "the pack step refused: $pack"
-    exit 4
-  fi
-  echo "$sha" > "$tree/release/COMMIT"
-  cp -R "$here" "$tree/release/.hwc-ops" || exit 1
-  (cd "$tree/release" && find . -type f ! -name release.sha256 | LC_ALL=C sort | while IFS= read -r f; do plat_sha256 "$f"; done > release.sha256) || exit 1
-  incoming=$deploys/.incoming-$sha12-$$
-  COPYFILE_DISABLE=1 tar --no-xattrs -C "$tree/release" -cf - . |
-    remote "mkdir -p $(q "$incoming") && tar -xf - -C $(q "$incoming") && HWC_INCOMING=$(q "$incoming") $(release_deploy "$incoming" --prepare-only "$sha12")"
-  exit $?
+  git -C "$repo" archive -o "$work/commit.tar" "$sha" -- $paths || { say "git archive failed"; exit 1; }
+  for h in $hosts; do  # packed once per host: what the pack step adds may be the host's own (wheels), $SHIP_HOST names it
+    at_host "$h"
+    tree=$work/$h
+    mkdir -p "$tree" && tar -xf "$work/commit.tar" -C "$tree" || { say "git archive failed"; exit 1; }
+    if [ -n "$pack" ] && ! (cd "$tree" && SHIP_REPO=$repo SHIP_HOST=$h && export SHIP_REPO SHIP_HOST && eval "$pack"); then
+      say "the pack step refused: $pack"
+      exit 4
+    fi
+    echo "$sha" > "$tree/COMMIT"
+    cp -R "$here" "$tree/.hwc-ops" || exit 1
+    (cd "$tree" && find . -type f ! -name release.sha256 | LC_ALL=C sort | while IFS= read -r f; do plat_sha256 "$f"; done > release.sha256) || exit 1
+    incoming=$hdeploys/.incoming-$sha12-$$
+    COPYFILE_DISABLE=1 tar --no-xattrs -C "$tree" -cf - . |
+      remote "mkdir -p $(q "$incoming") && tar -xf - -C $(q "$incoming") && HWC_INCOMING=$(q "$incoming") $(release_deploy "$incoming" --prepare-only "$sha12")" || exit $?
+  done
+  exit 0
 fi
 
-staging=$deploys/$slug-$sha12
+at_host "$(ops_svc "$svc" host)"
+staging=$hdeploys/$slug-$sha12
 remote "[ -r $(q "$staging/.hwc-ops/deploy.sh") ]"
 case $? in
   0) ;;

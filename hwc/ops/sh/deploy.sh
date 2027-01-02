@@ -100,6 +100,7 @@ if [ "$prepare$status" != 0 ]; then  # the host the services run on: the table's
 else
   host=$(ops_svc "$svc" host)
 fi
+[ -z "$shipped" ] || [ -n "$svc" ] || host=$(plat_machine)  # a shipped release is prepared and read on each host it was sent to
 if [ -z "$ship" ]; then
   m=$(plat_machine)
   what="the services run"; [ -z "$svc" ] || what="$svc runs"
