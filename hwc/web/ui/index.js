@@ -21,6 +21,7 @@ export { button, buttons, toggle, select, checkbox, textField, numberField, slid
 export { meter } from './meter.js';
 export { dial } from './dial.js';
 export { stick } from './stick.js';
+export { turnDial } from './turndial.js';
 export { seg } from './seg.js';
 export { note, progressRow, arming, ARM_MS } from './status.js';
 export { UNKNOWN, num, signed, int, length, show, round, sig } from './format.js';

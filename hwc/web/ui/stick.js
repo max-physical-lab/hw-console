@@ -3,7 +3,7 @@
 import { el } from './dom.js';
 import { describe, fail } from './errors.js';
 
-const clamp = (v) => Math.max(-1, Math.min(1, v));
+const clamp = (/** @type {number} */ v) => Math.max(-1, Math.min(1, v));
 
 /** @param {{ label: string, onInput: (x: number, y: number) => void }} o
  *  @returns {{ root: HTMLDivElement, set: (x: number, y: number) => void }} */
@@ -12,14 +12,15 @@ export function stick({ label, onInput }) {
   const knob = el('i', { class: 'stick-knob' });
   const pad = el('div', { class: 'stick-pad', role: 'group', 'aria-label': label }, knob);
   const root = el('div', { class: 'stick' }, pad, el('span', { class: 'stick-label' }, label));
+  /** @type {number | null} */
   let held = null;
-  const draw = (x, y) => { knob.style.left = `${50 + 50 * x}%`; knob.style.top = `${50 - 50 * y}%`; };
-  const at = (e) => {
+  const draw = (/** @type {number} */ x, /** @type {number} */ y) => { knob.style.left = `${50 + 50 * x}%`; knob.style.top = `${50 - 50 * y}%`; };
+  const at = (/** @type {PointerEvent} */ e) => {
     const r = pad.getBoundingClientRect();
     return [clamp((2 * (e.clientX - r.left)) / r.width - 1), clamp(1 - (2 * (e.clientY - r.top)) / r.height)];
   };
-  const move = (e) => { if (e.pointerId !== held) return; const [x, y] = at(e); draw(x, y); onInput(x, y); };
-  const end = (e) => { if (e.pointerId !== held) return; held = null; draw(0, 0); onInput(0, 0); };
+  const move = (/** @type {PointerEvent} */ e) => { if (e.pointerId !== held) return; const [x, y] = at(e); draw(x, y); onInput(x, y); };
+  const end = (/** @type {PointerEvent} */ e) => { if (e.pointerId !== held) return; held = null; draw(0, 0); onInput(0, 0); };
   pad.addEventListener('pointerdown', (e) => {
     if (held !== null || e.button !== 0) return;
     e.preventDefault();
@@ -28,7 +29,7 @@ export function stick({ label, onInput }) {
     move(e);
   });
   pad.addEventListener('pointermove', move);
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(type, end);
+  for (const type of /** @type {const} */ (['pointerup', 'pointercancel', 'lostpointercapture'])) pad.addEventListener(type, end);
   draw(0, 0);
-  return { root, set: (x, y) => { if (held === null) draw(clamp(x), clamp(y)); } };
+  return { root, set: (/** @type {number} */ x, /** @type {number} */ y) => { if (held === null) draw(clamp(x), clamp(y)); } };
 }

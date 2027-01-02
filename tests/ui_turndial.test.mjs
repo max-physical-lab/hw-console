@@ -53,20 +53,44 @@ test('a whole turn by button and key; a locked or unread dial asks nothing', () 
   assert.equal(face.getAttribute('aria-disabled'), 'true');
 });
 
-test('the panel: any number of axes, a dial for an endless one, a bar and slider for one with ends, words only for a fault', () => {
+test('a tilt arc: a degree is a degree from zero, counted the other way, never past its ends; typed, wheeled and keyed', () => {
+  const asked = [], dial = turnDial({ label: 'tilt', min: -35, max: 80, zero: 90, ccw: true, onTurn: (v) => asked.push(v) });
+  const face = dial.root.querySelector('[role=spinbutton]'), box = dial.root.querySelector('input');
+  dial.root.querySelector('svg').getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 });
+  const fire = (type, init) => face.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), init));
+  dial.set(0);
+  fire('pointerdown', point(60)); // 30° above level
+  fire('pointerup', point(60));
+  fire('pointerdown', point(270)); // behind: the nearer end
+  fire('pointerup', point(270));
+  fire('keydown', { key: 'Home' });
+  box.value = '12.34';
+  box.dispatchEvent(new Event('change'));
+  assert.deepEqual(asked, [30, 80, -35, 12.3]);
+  assert.equal(dial.root.querySelectorAll('button').length, 0);
+  Object.defineProperty(document, 'activeElement', { configurable: true, get: () => null });
+  fire('wheel', { deltaY: -100, deltaX: 0 });
+  assert.equal(asked.length, 4, 'a wheel passing over does nothing');
+  Object.defineProperty(document, 'activeElement', { configurable: true, get: () => face });
+  fire('wheel', { deltaY: -100, deltaX: 0 });
+  assert.equal(asked.at(-1), 13.3);
+  delete document.activeElement;
+});
+
+test('the panel: any number of axes, a a dial each, an arc for one with ends, words only for a fault', () => {
   const body = document.createElement('div'), asked = [];
   let read = null;
   const axes = [{ name: 'a', endless: true }, ...Array.from({ length: 5 }, (_, i) => ({ name: `b${i}`, min: -90, max: 90 }))];
   axesPanel(body, { data: { subscribe: (f) => { read = f; } }, axes, onTarget: (i, v) => asked.push([i, v]) });
   read({ q: [725, 0, 10, 20, 30, 40], fault: ['', '', 'not responding'] });
-  assert.equal(body.querySelectorAll('[role=spinbutton]').length, 1);
-  assert.equal(body.querySelectorAll('input[type=range]').length, 5);
+  assert.equal(body.querySelectorAll('[role=spinbutton]').length, 6);
+  assert.equal(body.querySelectorAll('circle.turn-ring').length, 1);
   assert.match(body.textContent, /5\.0°.*\+2 turns/);
   assert.equal(body.textContent.match(/not responding/g).length, 1);
-  const input = body.querySelectorAll('input[type=range]')[4];
-  input.value = '12';
-  input.dispatchEvent(new Event('input'));
-  assert.deepEqual(asked, [[5, 12]]);
+  const input = body.querySelectorAll('input.turn-type')[5];
+  input.value = '120';
+  input.dispatchEvent(new Event('change'));
+  assert.deepEqual(asked, [[5, 90]]);
 });
 
 test('why no target may be set is said once for the window, not once per axis', () => {

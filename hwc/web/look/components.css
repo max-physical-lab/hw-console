@@ -351,10 +351,10 @@ body[data-link="down"] .win .body { filter: grayscale(1); opacity: 0.6; }
 .eyecam-view canvas { border-radius: var(--radius-chip); }
 .eyecam-view p { margin: var(--space-2) 0 0; color: var(--panel-muted); font-size: var(--text-label); }
 
-/* a window of axes (control/panels/axes.js) and its endless axis's dial (ui/turndial.js): endless axes side by side, one with ends a row */
+/* a window of axes (control/panels/axes.js) and the axis dial (ui/turndial.js): the dials side by side */
 .axisbank { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); /* rem: a dial's buttons grow with the text */ gap: var(--space-5) var(--space-3); align-content: start; }
 .axisbank > * { grid-column: 1 / -1; min-width: 0; }
-.axisbank > .axiscell.endless { grid-column: auto; display: grid; justify-items: center; align-content: start; }
+.axisbank > .axiscell { grid-column: auto; display: grid; justify-items: center; align-content: start; }
 .turndial { width: 100%; max-width: 150px; }
 .turn-face { width: 100%; border-radius: 50%; touch-action: none; user-select: none; }
 .turn-face[role="spinbutton"] { cursor: grab; }
@@ -362,17 +362,15 @@ body[data-link="down"] .win .body { filter: grayscale(1); opacity: 0.6; }
 .dial .turn-ring { fill: none; } .turndial .dial-number { font-size: 17px; }
 .dial path.turn-hand { stroke: var(--sky); stroke-width: 5; stroke-linecap: round; }
 .turn-goal { fill: none; stroke: var(--amber); stroke-width: 2.5; }
+.turn-type { width: 8ch; max-width: 100%; text-align: center; font-family: var(--font-mono); }
 .turn-whole { display: flex; gap: var(--space-2); justify-content: center; }
-/* the reading of an axis with ends is longer than a window meter's 5ch ("-180.0 °"); the slider under it keeps its box inside */
-.win .axisbank .meter { grid-template-columns: minmax(34px, max-content) 1fr 8ch; }
-.axiscell > .row { margin-block: 0; }
 .turndial .dial-label { margin-bottom: var(--space-3); }
 .turn-whole > button { white-space: nowrap; padding-inline: var(--space-2); }
 /* The two-axis pad (ui/stick.js). */
 .stick { display: grid; justify-items: center; gap: var(--space-2); }
 .stick-pad { position: relative; width: 112px; aspect-ratio: 1; border-radius: 50%; border: 1px solid var(--panel-line);
-  background: var(--field); touch-action: none; user-select: none; cursor: grab; }
-.stick-pad::before, .stick-pad::after { content: ""; position: absolute; inset: 50% 14% auto; border-top: 1px solid var(--panel-line); }
-.stick-pad::after { inset: 14% auto 14% 50%; border-top: 0; border-left: 1px solid var(--panel-line); }
-.stick-knob { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: var(--accent); pointer-events: none; z-index: 1; }
+  --stick-line: linear-gradient(var(--panel-line), var(--panel-line));
+  background: var(--stick-line) center / 72% 1px no-repeat, var(--stick-line) center / 1px 72% no-repeat, var(--field);
+  touch-action: none; user-select: none; cursor: grab; }
+.stick-knob { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: var(--accent); pointer-events: none; }
 .stick-label { font: var(--text-data) var(--font-mono); color: var(--panel-muted); }

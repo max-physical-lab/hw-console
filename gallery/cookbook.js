@@ -32,6 +32,12 @@ const PARTS = {
     state.set('low supply', 'warn');
     return state.root;
   },
+  'turnDial: an endless axis, and a tilt seen from the side': () => {
+    const pan = ui.turnDial({ label: 'pan', onTurn: (v) => pan.set(v) }), tilt = ui.turnDial({ label: 'tilt', min: -35, max: 80, zero: 90, ccw: true, onTurn: (v) => tilt.set(12, v) });
+    pan.set(20);
+    tilt.set(12, 40);
+    return ui.row(pan.root, tilt.root);
+  },
   'row and key: equal parts, a legend': () => ui.row(ui.key('--sky', 'actual'), ui.key('--amber', 'target', { dash: true })),
   'plot: a titled time chart': () => {
     const chart = plot({ unit: 'V', range: [0, 15], series: [{ get: (s) => s.v, color: '--sky' }] }, { title: 'Supply', height: 60 });
@@ -43,7 +49,7 @@ const PARTS = {
 
 // made-up axes: two that turn without ends, six with ends
 const TURNING = [{ name: 'pan', endless: true }, { name: 'tilt', endless: true }];
-const RANGED = Array.from({ length: 6 }, (_, i) => ({ name: `axis ${i}`, min: -90, max: 90, unit: '°' }));
+const RANGED = Array.from({ length: 6 }, (_, i) => ({ name: `axis ${i}`, min: -90, max: 90 }));
 
 /** Toy axes that go to their target a step each tick. @param {number[]} start @param {string[]} [fault] */
 function toyAxes(start, fault = []) {
