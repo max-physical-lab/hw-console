@@ -9,7 +9,6 @@ hold whatever is asked of it and however often."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
 import math
 from typing import Any
 
@@ -21,11 +20,6 @@ NEAR = 8.0  # 1/s: close in, the velocity wanted is this many times the room lef
 FOLLOW = 20.0  # 1/s: how hard the acceleration goes after the velocity wanted
 SHARE_A, SHARE_J = 0.9, 0.6  # of the limits the stopping curve plans on; the rest is the following's room
 DONE_X, DONE_V, DONE_A = 1e-4, 2e-3, 0.5  # at rest on the goal (pose units, /s, /s^2): a snap this small is under every limit
-# At rest, friction (and a load) keeps a drive with no integral term short of its command: what is read is then integrated into the setpoint.
-TRIM_GAIN = 5.0  # 1/s
-TRIM_MAX = 0.6  # pose units: further short than this is not friction
-TRIM_DONE = 0.03  # pose units read off the goal that count as there
-TRIM_S = 2.0  # s it is tried for at one rest
 
 
 def stop_speed(d: float, a_max: float, j_max: float) -> float:
@@ -70,10 +64,7 @@ class Shaper:
 
     omega = 0.0  # (`Stream.state` reports a filter's bandwidth: this law has none)
 
-    def __init__(self, pose: ArrayLike, v_max: ArrayLike, a_max: ArrayLike, j_max: ArrayLike,
-                 read: Callable[[], ArrayLike] | None = None):
-        """`read`: where the axes are measured to be; given, `at` leans the setpoint (`offset`) until they are on a goal at rest."""
-        self.read = read
+    def __init__(self, pose: ArrayLike, v_max: ArrayLike, a_max: ArrayLike, j_max: ArrayLike):
         self.v_max, self.a_max, self.j_max = (np.array(v, float) for v in (v_max, a_max, j_max))
         self.reset(pose)
 
@@ -85,23 +76,6 @@ class Shaper:
         self._rates: np.ndarray | None = None
         self._limits = (self.v_max, self.a_max, self.j_max)
         self._t: float | None = None
-        self.offset = np.zeros_like(self.x)  # what `at` adds to the setpoint
-        self._trimming, self._rested = False, 0.0
-
-    def _trim(self, dt: float) -> None:
-        if self.read is None:
-            return
-        resting = (self._rates is None or not np.any(self._rates)) and bool(
-            np.all(np.abs(self.v) <= DONE_V) and np.all(np.abs(self.a) <= DONE_A) and np.all(np.abs(self.goal - self.x) <= DONE_X))
-        if not resting:
-            self._trimming, self._rested = True, 0.0
-            return
-        short = self.goal - np.array(self.read(), float)
-        short = np.where(np.abs(np.nan_to_num(short)) > TRIM_DONE, np.nan_to_num(short), 0.0)
-        self._rested += dt
-        self._trimming = self._rested < TRIM_S and bool(np.any(short))
-        if self._trimming:
-            self.offset = np.clip(self.offset + short * TRIM_GAIN * dt, -TRIM_MAX, TRIM_MAX)
 
     def set(self, pose: ArrayLike, speed: float | None = None, smooth: float = 1.0, together: bool = False) -> None:
         """`smooth`: the share of the jerk and acceleration limits used (0..1]."""
@@ -142,13 +116,10 @@ class Shaper:
         """The setpoint at host time `t` (s); a long gap is not run through at once."""
         dt = 0.0 if self._t is None else min(max(0.0, t - self._t), 0.05)
         self._t = t if self._t is None else max(self._t, t)
-        if dt > 0.0:
-            self.step(dt)
-            self._trim(dt)
-        return self.x + self.offset
+        return self.step(dt) if dt > 0.0 else self.x.copy()
 
     def moving(self) -> bool:
-        if self._trimming or (self._rates is not None and np.any(self._rates)):
+        if self._rates is not None and np.any(self._rates):
             return True
         return bool(np.any(np.abs(self.v) > DONE_V) or np.any(np.abs(self.a) > DONE_A) or np.any(np.abs(self.goal - self.x) > DONE_X))
 
