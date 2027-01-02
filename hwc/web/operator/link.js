@@ -8,7 +8,9 @@
 // and only while frames are due (a paused host sends none: frame.paused). A hello may name a longer silence (`silentMs`: a
 // simulated machine on a loaded computer, where nothing is at risk). retarget(url) moves the line to another host (a page that
 // switches machines without loading again): the old line is dropped, its messages with it, and the next is dialled at once.
+// A page the app shell has behind another one sends nothing that moves the machine (hello.verbs `drives`; a stop goes).
 import { makePlayout } from './playout.js';
+import { shown } from '../shell/embed.js';
 
 const RETRY_MS = 1000;
 const SILENT_MS = 4000;
@@ -39,6 +41,8 @@ export function makeLink({ url: first = wsUrl(), playout = blendedPacer, onHello
   retryMs = RETRY_MS, silentMs = SILENT_MS } = {}) {
   // ws: the current line; up: it is open; ever: a line has been up (a failed redial is not "no host"); due: frames are expected
   let ws = /** @type {WebSocket | null} */ (null), up = false, ever = false, ticking = false, heard = 0, due = false, silent = silentMs, url = first, redial = /** @type {any} */ (null);
+  let verbs = /** @type {any[]} */ ([]); // hello.verbs: which commands move the machine
+  const moves = (/** @type {any} */ msg) => verbs.some((v) => v.drives && !v.stop && v.type === msg.type && (v.action ?? null) === (msg.action ?? null));
   const guard = (/** @type {(m: any) => void} */ fn) => (/** @type {any} */ m) => { try { fn(m); } catch (e) { console.error(e); } }; // a handler that throws costs its own message only
   const [hello, frame, other] = [onHello, onFrame, onMessage].map(guard);
   const pacer = playout(frame);
@@ -61,7 +65,7 @@ export function makeLink({ url: first = wsUrl(), playout = blendedPacer, onHello
         if (hidden()) { frame(m); return; }
         pacer.push(m);
         if (!ticking) { ticking = true; raf(tick); }
-      } else if (m.type === 'hello') { due = true; silent = m.silentMs ?? silentMs; pacer.reset(); hello(m); }
+      } else if (m.type === 'hello') { due = true; verbs = m.verbs ?? []; silent = m.silentMs ?? silentMs; pacer.reset(); hello(m); }
       else ordered(m);
     };
     s.onclose = () => { if (s === ws) lost(); };
@@ -81,7 +85,7 @@ export function makeLink({ url: first = wsUrl(), playout = blendedPacer, onHello
 
   return {
     up: () => up,
-    send(/** @type {unknown} */ msg) { if (!ws || !up) return false; ws.send(JSON.stringify(msg)); return true; },
+    send(/** @type {unknown} */ msg) { if (!ws || !up || (!shown() && moves(msg))) return false; ws.send(JSON.stringify(msg)); return true; },
     url: () => url,
     /** @param {string} next */
     retarget(next) { // state 'moving' (not 'down': the page chose it); nothing of the old line is handed on after this

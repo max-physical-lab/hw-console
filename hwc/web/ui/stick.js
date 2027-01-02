@@ -1,4 +1,5 @@
-// A spring-centred two-axis pad: drag the knob, it returns on release. onInput(x, y) in -1..1, x right, y up; (0, 0) on release.
+// A spring-centred two-axis pad: drag the knob, it returns on release, or when the window loses focus. onInput(x, y) in -1..1, x right,
+// y up; (0, 0) on release.
 // set(x, y) draws a position that came from elsewhere (keys, the host); a pad being dragged ignores it.
 import { el } from './dom.js';
 import { describe, fail } from './errors.js';
@@ -20,7 +21,9 @@ export function stick({ label, onInput }) {
     return [clamp((2 * (e.clientX - r.left)) / r.width - 1), clamp(1 - (2 * (e.clientY - r.top)) / r.height)];
   };
   const move = (/** @type {PointerEvent} */ e) => { if (e.pointerId !== held) return; const [x, y] = at(e); draw(x, y); onInput(x, y); };
-  const end = (/** @type {PointerEvent} */ e) => { if (e.pointerId !== held) return; held = null; draw(0, 0); onInput(0, 0); };
+  const release = () => { if (held === null) return; held = null; draw(0, 0); onInput(0, 0); };
+  const end = (/** @type {PointerEvent} */ e) => { if (e.pointerId === held) release(); };
+  globalThis.window?.addEventListener('blur', release);
   pad.addEventListener('pointerdown', (e) => {
     if (held !== null || e.button !== 0) return;
     e.preventDefault();

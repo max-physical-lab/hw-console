@@ -17,7 +17,7 @@ let boths = null;
 
 const post = () => window.parent.postMessage({ hwc: 'shell', type: 'report', ...said }, '*'); // state words, nothing secret
 
-/** Whether the shell shows this page now (true outside a shell): a page behind another holds no lease and draws nothing. */
+/** Whether the shell shows this page now (true outside a shell): a page behind another holds no lease, moves nothing and draws nothing. */
 export const shown = () => visible;
 
 const showers = /** @type {(() => void)[]} */ ([]);
@@ -86,6 +86,8 @@ if (embedded) {
   window.addEventListener('message', (e) => {
     if (e.source !== window.parent || e.data?.hwc !== 'shell') return;
     if (e.data.type === 'show') {
+      // leaving the stage lets go of what a hand holds (keys, sticks: they end on blur), while the page may still say so
+      if (visible && !e.data.on) window.dispatchEvent(new Event('blur'));
       visible = !!e.data.on;
       if (visible) for (const fn of showers) fn();
     }
