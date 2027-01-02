@@ -14,10 +14,10 @@ import { has } from './verbmsg.js';
 import { sayWhy } from '../ui/why.js';
 import { cmd } from './proto/cmd.js';
 import { WHY, openGate } from './gate/gate.js';
-import { bindLock } from './gate/bind.js';
+import { bindLock, relock } from './gate/bind.js';
 import { endWord, inflight } from './proto/inflight.js';
 import { stopCues } from './stopcue.js';
-import { BOOTING, CLEARING, ENABLING } from './gate/powerstate.js';
+import { BOOTING, CLEARING, ENABLING, ON } from './gate/powerstate.js';
 import { stillOn } from './power/view.js';
 // The motor supply's switch on the Machine window (`power motor on|off`), shown while the host says how it stands (frame.host.power.motor).
 // Off cuts a holding machine's supply, so it takes two presses, as Release does.
@@ -147,10 +147,10 @@ export function powerCard(desk, send, { clock = () => performance.now(), later =
       twice('release', () => act('release'));
   }, { title: titles.release ?? 'Let go' }), 'power.release', 'power.release');
   const stop = tag(button('E-stop', () => act('stop'), { variant: 'danger', title: 'Stop now and hold', attrs: { 'data-stop': '' } }), 'power.stop', 'power.stop');
-  const park = bindLock(tag(button('Park', () => {
+  const park = tag(button('Park', () => {
     say('');
     cmd.run(send, 'park', null, {}, refuse);
-  }, { title: 'Go to the rest pose, then let go' }), 'park', 'power.park'), gate, 'park');
+  }, { title: 'Go to the rest pose, then let go' }), 'park', 'power.park'); // locked below, once the card's facts are declared
   const calibrate = calibrateButton({ send, gate, refuse });
   const dismiss = dismissButton({ send, gate, refuse });
   const restart = restartButton({ send, gate, refuse });
@@ -171,6 +171,9 @@ export function powerCard(desk, send, { clock = () => performance.now(), later =
   const no = (/** @type {string} */ action) => (can ? can[action] : 'no_report'); // null: may
   const noRelease = () => no('release') ?? (clock() - movedAt < policy.release.rest ? 'moving' : null);
   const sayNo = (/** @type {string | null} */ code) => (code == null ? null : code === 'no_report' ? NO_FRAME : words.power[code] ?? NOT_NOW);
+  // Park is a move: it waits for a machine a frame says is on (no line, no motors and no report all hold it, gate or not)
+  const parkWait = () => (p0?.state === ON ? null : sayNo(no('enable')) || WHY.off); // (|| : a host word may be empty)
+  bindLock(park, gate, 'park', parkWait);
 
   function paintLine() {
     const p = seen.progress;
@@ -227,6 +230,7 @@ export function powerCard(desk, send, { clock = () => performance.now(), later =
     const relNo = noRelease();
     lockNode(release, relNo !== null || held ? held || sayNo(relNo) || NOT_NOW : null);
     busyOr(release, 'power.release', 'Releasing…', live('release') ? CONFIRM : 'Release', 'Release');
+    relock(park);
     busyOr(park, 'park', 'Parking…', 'Park', 'Park');
     calibrate.paint();
     motor.paint(p0, switches, held);
