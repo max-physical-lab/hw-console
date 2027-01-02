@@ -9,6 +9,7 @@ import { el, put } from './ui.js';
 import { setVar } from './style.js';
 import { hubTarget } from './hubtarget.js';
 import { getJson } from '../shared/fetch.js';
+import { embedded } from '../shell/embed.js';
 
 
 // a hub (/api/hubs row) -> {label, state, tone, level}: pure. tone: whether it answers; level: how its drives' state is (the
@@ -131,11 +132,14 @@ export function hubSwitch({ here = hubTarget, get = () => getJson(`${here.origin
       page = row;
     paintHubs(root, segs, (doc?.hubs ?? []).map((h) => ({ ...h, self: !!mine(h) })), how);
   };
-  pollHubs(get, every, paint, () => {
+  if (!embedded)
+    pollHubs(get, every, paint, () => {
     root.dataset.stale = 'true';
     for (const s of segs.values())
       s.a.dataset.tone = 'down';
   });
+  if (embedded)
+    return { root, paint }; // the app shell's bar chooses the hub
   document.body.append(root);
   // where the switcher ends (--hubs-bottom): on a phone the console starts under it, whatever its rows wrap to (console-phone.css)
   if (typeof ResizeObserver !== 'undefined')

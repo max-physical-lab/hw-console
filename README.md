@@ -98,6 +98,23 @@ serve.mount(app, "/hwc/")          # hwc/web/ at /hwc/, Cache-Control: no-cache
 FK is one function over `robot.json` `kin.bodies` + `q` + `base` (`shared/kin/fk.js`, `q − qpos0`, bases `fixed | free {p, quat} | euler6 {pose}`); a legacy v1 `rig.json` is read through `shared/kin/rigv1.js` (`fromRigV1`). A walker gets an endless grid ground (`ground: 'endless'`, default for a free base) and a follow camera (`viewer.follow(true)`; `viewer.track(p)` is fed by `attachRobot`).
 Node and tsc see the same modules: `uv run hwc path web` (a tsc `paths` target) and `node --import "$(uv run hwc path resolver)" --test …` (maps `hwc/…`).
 
+## App shell: the machine module's contract
+
+One page for every machine of the lab: `/` of any hub serves the shell (`web/shell/`): a bar (machine, SIM | REAL, view, state, driver,
+Stop) over the machine's own page in a frame. A link says the place: `/?m=<project>&hub=<service>&view=<view>`.
+
+A machine is its own hub process and brings only this:
+1. **`deploy/ops.json`**: `title` (its name in the bar); each `services.<sim|real>` has `host`, `port`, `page` (the Control view) and
+   optionally `views: {"motions": "/x.html", "recordings": "/y.html", "system": "/z.html"}`. Nothing else lists machines.
+2. **`hwc ops deploy`**: a live deploy registers those hubs in the host's lab file (`~/.hwc/lab.json`, `$HWC_LAB_FILE`), which
+   `GET /api/hubs` (`serve/hubs.py`) serves as `machines`. Not running: shown as off.
+3. **`GET /api/deploy`** (`serve/deployinfo.py`), which the list asks; no `X-Frame-Options` / `frame-ancestors`.
+4. **The page**, opened as `<page>?embed=1`: its stage and panels. It draws no machine switcher, SIM | REAL switch or title card.
+   A page built on `control/console.js` does this and reports state, driver and Stop by itself. Any other page:
+   `import {embed} from 'hwc/shell/embed.js'; const bar = embed({stop}); bar?.report({state: 'on', tone: 'fine', driver: 'you'})`
+   (tone: fine | cool | hot | alarm; `embed` is null outside the shell).
+5. A page behind another holds no lease (`shown()`); the shell sends the theme.
+
 ## Serve and replay
 
 ```python

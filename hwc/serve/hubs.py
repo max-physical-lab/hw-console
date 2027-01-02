@@ -7,12 +7,19 @@ machines without loading again), at the hub's `port` on the page's own host name
 server, no Origin) and says what it heard: {schema, hubs: [{name, url, port, self, up, kind, device, power, sha, uptime_s}]}. A hub that does
 not answer within TIMEOUT_S is down. `self` marks the hub the request came to.
 
+The same answer lists every machine of the lab (`machines`, for the app shell: hwc/web/shell): this server's own and the ones
+`hwc ops deploy` registered on this host in the lab file (hwc/ops/sh/lab.sh), each hub with its views: [{id, title, self, hubs: [{name,
+url, views, self, up, …}]}].
+
 The functions take the loaded table (a mapping), the handler a function that returns it (the file may change between requests)."""
 
 from __future__ import annotations
 
 import asyncio
+import json
+import os
 from collections.abc import Callable, Mapping
+from pathlib import Path
 from typing import Any
 
 import aiohttp
@@ -20,6 +27,7 @@ from aiohttp import web
 
 SCHEMA = "hwc.hubs/1"
 TIMEOUT_S = 1.0
+LAB_ENV = "HWC_LAB_FILE"  # the lab file, else ~/.hwc/lab.json
 Ops = Mapping[str, Any]
 
 
@@ -62,15 +70,53 @@ async def probe(session: aiohttp.ClientSession, origin: str) -> dict[str, Any]:
     }
 
 
+def own_machine(ops: Ops) -> dict[str, Any]:
+    """This table's machine as the lab file lists one (hwc/ops/sh/lab.sh writes the same shape)."""
+    slug = str(ops.get("slug", ""))
+    return {
+        "id": ops.get("project", slug),
+        "title": ops.get("title") or slug.capitalize(),
+        "hubs": [{"name": r["name"], "origin": r["origin"], "views": {"control": ops["services"][r["name"]]["page"], **ops["services"][r["name"]].get("views", {})}} for r in table(ops)],
+    }
+
+
+def lab(ops: Ops) -> list[dict[str, Any]]:
+    """The lab's machines: the registered ones, this table's own in its place (or first). A missing or broken lab file is no other machine."""
+    path = Path(os.environ.get(LAB_ENV) or Path.home() / ".hwc" / "lab.json")
+    try:
+        found = [m for m in json.loads(path.read_text(encoding="utf-8"))["machines"] if m.get("id") and m.get("hubs")]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        found = []
+    own = own_machine(ops)
+    if not own["hubs"]:
+        return found
+    if all(m["id"] != own["id"] for m in found):
+        found.insert(0, own)
+    return [own if m["id"] == own["id"] else m for m in found]
+
+
 async def hubs(ops: Ops, here: str, schema: str = SCHEMA) -> dict[str, Any]:
-    """Every hub as it answers now; `self`: the one at `here` (the request's host:port)."""
+    """Every hub of this table as it answers now (`self`: the one at `here`, the request's host:port), and every machine of the lab."""
     rows = table(ops)
+    machines = lab(ops)
+    origins = list(dict.fromkeys([r["origin"] for r in rows] + [h["origin"] for m in machines for h in m["hubs"]]))
     async with aiohttp.ClientSession() as s:
-        probes = await asyncio.gather(*(probe(s, r["origin"]) for r in rows))
+        said = dict(zip(origins, await asyncio.gather(*(probe(s, o) for o in origins)), strict=True))
+
+    def mine(origin: str) -> bool:
+        return origin.endswith("//" + here)
+
     return {
         "schema": schema,
-        "hubs": [
-            {"name": r["name"], "url": r["url"], "port": r["port"], "self": r["origin"].endswith("//" + here), **p} for r, p in zip(rows, probes, strict=True)
+        "hubs": [{"name": r["name"], "url": r["url"], "port": r["port"], "self": mine(r["origin"]), **said[r["origin"]]} for r in rows],
+        "machines": [
+            {
+                "id": m["id"],
+                "title": m["title"],
+                "self": m["id"] == own_machine(ops)["id"],
+                "hubs": [{"name": h["name"], "url": h["origin"], "views": h["views"], "self": mine(h["origin"]), **said[h["origin"]]} for h in m["hubs"]],
+            }
+            for m in machines
         ],
     }
 

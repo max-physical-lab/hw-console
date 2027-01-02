@@ -5,6 +5,7 @@
 // - E-stop is never disabled (DV8). With the line down it is refused here and nothing is queued; an unanswered one stays said (stopcue.js).
 // - Release and Motor off let the machine go, so they take two presses within ARM_MS.
 // - `frame` is always the live machine's; `update` is the frame on show, which is a recording's while one plays.
+import { offerStop, report } from '../shell/embed.js';
 import { policy } from './policy.js';
 import { words } from './hostwords.js';
 import { setVar } from './style.js';
@@ -161,6 +162,7 @@ export function powerCard(desk, send, { clock = () => performance.now(), later =
       el('div', { class: 'cells three' }, enable, clear, release, stop, park, calibrate.start, calibrate.stop, restart.node, motor.node),
       lockLine.root, stopCue.root, said.root] });
   w.root.classList.add('machine');
+  offerStop(() => stop.click()); // the app shell's Stop is this one
 
   let last = '', why = /** @type {string | null} */ (null), held = /** @type {string | null} */ (null), p0 = /** @type {Power | null} */ (null), can = /** @type {Record<string, string | null> | null} */ (null), switches = false;
   let seen = /** @type {Seen} */ ({ status: { text: '–', tone: '' }, progress: null, dist: null, deg: null });
@@ -186,6 +188,7 @@ export function powerCard(desk, send, { clock = () => performance.now(), later =
   function show(/** @type {Seen} */ s) {
     seen = s;
     stateWord(word, s.status.text);
+    report({ state: s.status.text, tone: s.status.tone });
     word.className = `pword ${s.status.tone}`;
     paintLine();
   }

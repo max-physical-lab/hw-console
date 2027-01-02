@@ -187,6 +187,7 @@ restart_after() {  # restart_after <service> <sha12>: a service whose supervisor
   done
   say "$1: not answering $2 within $poll s after its restart (see $state/logs/$1.out.log and $1.err.log)"; log "$1" restarted false
 }
+. "$here/lab.sh"
 tag_live() {  # the name a rollback takes (a shipped release is tagged by the machine that has the repository: deploy-ship.sh)
   if [ -n "$shipped" ]; then log live; say "live: $url answers $sha12"; return; fi
   tag="deploy/$(date -u +%Y%m%dT%H%M%SZ)-$sha12"
@@ -200,6 +201,7 @@ tag_live() {  # the name a rollback takes (a shipped release is tagged by the ma
 }
 if [ -n "$ok" ] && answers "$sha12"; then
   tag_live
+  lab_register "$tbl" || say "the lab file was not written: the app shell does not list this deploy"
   if [ -n "$fcmd" ]; then
     files_list "$ftree" > "$state/$svc.files"
     at_boot=$(files_list "$ftree" | while IFS= read -r f; do

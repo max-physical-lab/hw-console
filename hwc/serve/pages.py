@@ -1,4 +1,5 @@
-"""A machine's own web directory on its server: the home page at `/`, every `<name>.html` stamped with the build that serves it (the page
+"""A machine's own web directory on its server: the app shell at `/` (hwc/web/shell, which shows this machine's `home` page and every
+other machine's), every `<name>.html` stamped with the build that serves it (the page
 loads itself again once its host runs another: hwc/web/shared/fresh.js), `assets/` and everything else gzipped (hwc.serve.gzipped)."""
 
 from __future__ import annotations
@@ -7,15 +8,17 @@ from pathlib import Path
 
 from aiohttp import web
 
-from hwc.serve import gzipped
+from hwc.serve import WEB, gzipped
 
 
 def add_pages(app: web.Application, web_dir: Path, *, home: str, build: str | None) -> None:
-    """`home`: the path `/` leads to; `build`: the commit the server runs, None: unstamped. Add the machine's other routes first: the
+    """`home`: this machine's Control page; `build`: the commit the server runs, None: unstamped. Add the machine's other routes first: the
     last one here takes every name."""
 
+    shell = (WEB / "shell" / "index.html").read_text(encoding="utf-8").replace("<head>", f'<head>\n<meta name="home" content="{home}">', 1)
+
     async def index(_request: web.Request) -> web.Response:
-        raise web.HTTPFound(home)
+        return web.Response(text=shell, content_type="text/html", headers={"Cache-Control": "no-cache"})
 
     async def page(request: web.Request) -> web.Response:
         # no validator, so a browser asks for all of it every time and never shows a page an older host stamped

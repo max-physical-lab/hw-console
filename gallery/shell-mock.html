@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shell mock</title>
+<link rel="stylesheet" href="../hwc/web/look/tokens.css">
+<link rel="stylesheet" href="../hwc/web/look/components.css">
+<link rel="stylesheet" href="../hwc/web/look/kinds.css">
+<link rel="stylesheet" href="../hwc/web/look/shell.css">
+</head>
+<body class="shell">
+<script type="module">
+  // The shell with made-up machines: the bar's look without any server.
+  import { startShell } from '../hwc/web/shell/shell.js';
+  const hub = (name, up, views) => ({ name, up, url: location.origin, views: Object.fromEntries(views.map((v) => [v, 'about:blank'])) });
+  const all = ['control', 'motions', 'recordings', 'system'];
+  startShell({ get: async () => ({ machines: [
+    { id: 'arm', title: 'Arm', self: true, hubs: [hub('sim', true, all), hub('real', true, all)] },
+    { id: 'gimbal', title: 'Gimbal', hubs: [hub('sim', true, ['control']), hub('real', false, ['control'])] },
+    { id: 'rover', title: 'Rover', hubs: [hub('sim', false, ['control'])] },
+  ] }) });
+</script>
+</body>
+</html>

@@ -31,6 +31,9 @@
 .mstate { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--ink-muted); }
 .mstate.fine { color: var(--ok-ink); } .mstate.hot { color: var(--warn-ink); } .mstate.alarm { color: var(--bad-ink); }
 
+/* inside the app shell (web/shell/): its bar says which machine and holds the page's top edge */
+html[data-embed] .console .head, html[data-embed] .machine-edge { display: none; }
+
 /* DRIVER (lease.js) */
 .console .driver { padding-left: 14px; }
 .console .lease { display: flex; align-items: center; gap: var(--space-1); flex: 1; min-width: 0; }

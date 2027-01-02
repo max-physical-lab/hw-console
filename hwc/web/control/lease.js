@@ -11,6 +11,7 @@ import { ARM_MS, arming, busyAnnounce, button, el, tag } from './ui.js';
 import { cmd } from './proto/cmd.js';
 import { endWord, inflight } from './proto/inflight.js';
 import { stateWord } from './notice.js';
+import { report, shown } from '../shell/embed.js';
 
 // who: what this page's claims call it (shown to the other pages), given by the page (makeLease's `who`)
 export { ARM_MS }; // a takeover's second press, within this (ui.js)
@@ -42,7 +43,7 @@ export const takeMsg = (v, who = 'this page') => (v.canClaim ? cmd.build('claim'
 // send(msg), up(): the link's; visible(): whether the page is seen (document.visibilityState); clock(): ms; every: setInterval.
 /** @param {{ send: (msg: any, opts?: { report?: boolean }) => unknown, who?: string, up?: () => boolean, visible?: () => boolean, clock?: () => number,
  *   every?: (fn: () => void, ms: number) => unknown, later?: (fn: () => void, ms: number) => unknown, refused?: ((r: any) => void) | null }} o */
-export function makeLease({ send, who = 'this page', up = () => true, visible = () => document.visibilityState === 'visible', clock = () => performance.now(),
+export function makeLease({ send, who = 'this page', up = () => true, visible = () => shown() && document.visibilityState === 'visible', clock = () => performance.now(),
   every = policy.every, later = policy.after, refused = null }) { // refused(r): a renewal the page cannot build (refusals.js routes it)
   const word = el('span', { class: 'lword', 'data-verb': 'claim', 'data-widget': 'lease.chip', title: 'who drives the machine' }, '–');
   const take = tag(button('Take control', () => {
@@ -67,6 +68,7 @@ export function makeLease({ send, who = 'this page', up = () => true, visible = 
   const paint = () => {
     stateWord(word, view.text);
     word.className = `lword ${view.tone}`;
+    report({ driver: view.text });
     const m = takeMsg(view, who), confirming = m?.action === 'take' && arm.live('take');
     take.hidden = !m;
     // a take asks (or a claim of a lapsed lease, while this page does not hold it yet): busy; else the label (not locked)
