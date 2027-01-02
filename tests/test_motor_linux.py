@@ -16,9 +16,9 @@ import pytest
 
 pytest.importorskip("numba", reason="the simulated drives need the motor extra")
 
-from hwc.motor import fwcfg, wire  # noqa: E402
-from hwc.motor.emu.board import Wiring  # noqa: E402
-from hwc.motor.linkvocab import MPWR_ON  # noqa: E402
+from hwc.motor import fwcfg, wire
+from hwc.motor.emu.board import Wiring
+from hwc.motor.linkvocab import MPWR_ON
 
 PAIR = Path(__file__).parent / "fixtures" / "motor" / "pair"
 
