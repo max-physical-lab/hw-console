@@ -18,8 +18,8 @@ from hwc.ops.config import check_ops, find_ops, find_root, load_ops
 from hwc.project import ConfigError
 
 # the shell tools behind `hwc ops <name> ...` (hwc/ops/sh/): each is run with the project's table in HWC_OPS_FILE and HWC_OPS_SH set
-SHELL_TOOLS = {"deploy": "deploy.sh", "install": "install.sh", "backup": "backup.sh", "prune": "prune-deploys.sh", "harvest": "harvest-assets.sh", "host": "service-host.sh", "crash": "crashreport.sh"}
-USAGE = "hwc ops check [FILE] [--json] | url SERVICE | port SERVICE | bind SERVICE | ssh HOST | state | table | gate SERVICE [--url U] [--force-human REASON] | deploy|install|backup|prune|harvest|host|crash ARGS   (FILE: --file, $HWC_OPS_FILE, else deploy/ops.json upward)"
+SHELL_TOOLS = {"deploy": "deploy.sh", "install": "install.sh", "backup": "backup.sh", "prune": "prune-deploys.sh", "harvest": "harvest-assets.sh", "host": "service-host.sh", "crash": "crashreport.sh", "remove": "remove.sh"}
+USAGE = "hwc ops check [FILE] [--json] | url SERVICE | port SERVICE | bind SERVICE | ssh HOST | state | table | gate SERVICE [--url U] [--force-human REASON] | deploy|install|backup|prune|harvest|host|crash ARGS | remove NAME   (FILE: --file, $HWC_OPS_FILE, else deploy/ops.json upward)"
 
 
 def run(argv: list[str], ops: Mapping[str, Any], root: Path, prefix: str | None = None, usage: str = USAGE) -> int:
@@ -51,8 +51,9 @@ def run(argv: list[str], ops: Mapping[str, Any], root: Path, prefix: str | None 
 
 def shell(name: str, args: list[str]) -> int:
     """Run one of the shell tools (SHELL_TOOLS) over the project's table; the tool's exit status is this command's (exec: nothing of ours stays)."""
+    beside = Path(args[0], "deploy", "ops.json") if name == "remove" and args else None  # `remove NAME` from the folder above it
     try:
-        table = find_ops()
+        table = beside.resolve() if beside and beside.is_file() else find_ops()
     except FileNotFoundError as e:
         print(e, file=sys.stderr)
         return 2

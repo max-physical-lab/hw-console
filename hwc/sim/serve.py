@@ -52,4 +52,5 @@ def serve(root: Path, *, port: int | None, bind: str | None, state_dir: Path | N
     app = make_sim_app(project.root, build=build, joints=joints, ops=ops, port=port, bind=bind, state_dir=state,
                        web_dir=own if (own / "control.html").is_file() else WEB / "operator" / "machine")
     if not check:
-        serve_with_signals(app, bind, port)
+        ready = f"ready: http://{bind}:{port}/control.html"
+        serve_with_signals(app, bind, port, print=lambda _: print(ready, flush=True))

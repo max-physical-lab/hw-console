@@ -18,7 +18,8 @@ def cmd_new(a: argparse.Namespace) -> int:
     from hwc.sim.new import new  # imported here: it pulls in mujoco
 
     try:
-        ok, lines = new(a.name, Path(a.source), root=Path(a.dir) if a.dir else None, port=a.port, like=Path(a.like) if a.like else None, rev=a.rev)
+        ok, lines = new(a.name, Path(a.source), root=Path(a.dir) if a.dir else None, port=a.port, like=Path(a.like) if a.like else None, rev=a.rev,
+                        accept=a.accept)
     except ConfigError as e:
         return _failed(e)
     print("\n".join(lines))
@@ -43,6 +44,7 @@ def register(sub: Any) -> None:
     p.add_argument("--port", type=int, default=8790)
     p.add_argument("--like", metavar="DIR", help="another machine's folder: take its hosts and allowed addresses")
     p.add_argument("--rev", help="the hwc commit to pin (default: this one)")
+    p.add_argument("--accept", action="store_true", help="a design without joints: take the ones suggested from its round parts")
     p.set_defaults(fn=cmd_new)
     p = sub.add_parser("sim", help="serve a machine that has nothing special (hwc.json `sim`)")
     p.add_argument("path", nargs="?")

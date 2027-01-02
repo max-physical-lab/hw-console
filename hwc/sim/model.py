@@ -374,11 +374,16 @@ def machine_joints(axes: list[Axis]) -> list[dict[str, Any]]:
 class NoJoints(ConfigError):
     """The design has nothing that moves, and the settings declare nothing: the folder is right, the joints are to write."""
 
+    def __init__(self, problems: list[Problem], suggested: dict[str, dict]):
+        super().__init__("design", problems)
+        self.suggested = suggested
+
 
 def _no_joints(doc: dict) -> NoJoints:
+    lines, suggested = candidates(doc, SERVOS)
     example = '{"sim": {"joints": {"first_joint": {"parts": ["link_a*"], "point": [x, y, z], "axis": [0, 1, 0], "limits": [-45, 45]}}}}'
-    return NoJoints("design", [Problem("joints", "the design has no moving joint: declare in hwc.json what moves\n" + "\n".join(candidates(doc, SERVOS)),
-                                       f"add to hwc.json sim: {example} (\"parent\": another declared joint; \"slides\": true; \"servo\": one of {', '.join(SERVOS)}), then run hwc sim")])
+    fix = f"add to hwc.json sim: {example} (\"parent\": another declared joint; \"slides\": true; \"servo\": one of {', '.join(SERVOS)}), then run hwc sim"
+    return NoJoints([Problem("joints", "the design has no moving joint: declare in hwc.json what moves\n" + "\n".join(lines), fix)], suggested)
 
 
 def compose(project: Project) -> tuple[Any, list[Axis], dict[str, Any]]:

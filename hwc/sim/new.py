@@ -106,7 +106,7 @@ def _diff(old: dict[str, dict[str, Any]], new: dict[str, dict[str, Any]]) -> lis
 
 def _config(name: str, sim: dict[str, str]) -> dict[str, Any]:
     return {"schema": "hwc.config/1", "id": name, "assets": "assets", "scenes": {"default": "assets/sim/robot.xml"},
-            "base": {"kind": "fixed", "body": "base"}, "joints": None, "home": "assets/sim/home.json",
+            "base": {"kind": "fixed", "body": "base"}, "home": "assets/sim/home.json",
             "rate": {"frame_hz": 50, "ctrl_hz": 200}, "actuators": {"kind": "external", "spec": "assets/sim/machine.json"}, "sim": sim}
 
 
@@ -170,7 +170,21 @@ def _range(j: dict[str, Any]) -> str:
     return f"{j['lo'] * k:.0f} .. {j['hi'] * k:.0f}"
 
 
-def _fresh(root: Path, name: str, source: Path, port: int, like: Path | None, rev: str | None) -> tuple[Result, list[str]]:
+def _built(root: Path, accept: bool) -> tuple[Result, list[str]]:
+    """Builds the folder; with `accept`, a design without joints takes the suggested ones into hwc.json first."""
+    try:
+        return build(load_project(root)), []
+    except NoJoints as e:
+        if not (accept and e.suggested):
+            raise
+        config = json.loads((root / "hwc.json").read_text())
+        config["sim"]["joints"] = e.suggested
+        (root / "hwc.json").write_text(json.dumps(config, indent=1) + "\n")
+        said = [f"accepted {n}: parts {t['parts']}, axis {t['axis']} (no limits yet: add them in hwc.json)" for n, t in e.suggested.items()]
+        return build(load_project(root)), said
+
+
+def _fresh(root: Path, name: str, source: Path, port: int, like: Path | None, rev: str | None, accept: bool) -> tuple[Result, list[str]]:
     """Makes and builds the folder beside `root` and moves it there only when it built: a failure leaves nothing behind."""
     with tempfile.TemporaryDirectory(dir=root.parent, prefix=f".{root.name}.") as tmp:
         work = Path(tmp) / root.name
@@ -179,10 +193,11 @@ def _fresh(root: Path, name: str, source: Path, port: int, like: Path | None, re
         if like and subprocess.run(["uv", "lock", "-q"], cwd=work).returncode:  # the host installs from it
             lines.append("uv lock failed: run it before the first deploy")
         try:
-            built = build(load_project(work))
+            built, said = _built(work, accept)
         except NoJoints:  # the folder is where the joints get written: keep it
             _keep(work, root)
             raise
+        lines += said
         if built.ok:
             _keep(work, root)
     return built, lines
@@ -194,7 +209,8 @@ def _keep(work: Path, root: Path) -> None:
         shutil.move(item, root / item.name)
 
 
-def new(name: str, source: Path, *, root: Path | None = None, port: int = 8790, like: Path | None = None, rev: str | None = None) -> tuple[bool, list[str]]:
+def new(name: str, source: Path, *, root: Path | None = None, port: int = 8790, like: Path | None = None, rev: str | None = None,
+        accept: bool = False) -> tuple[bool, list[str]]:
     """-> (built, the lines to print)."""
     if not re.fullmatch(r"[a-z][a-z0-9-]*", name):
         raise _fail("name", f"{name!r}: lower-case letters, digits and '-'")
@@ -207,10 +223,10 @@ def new(name: str, source: Path, *, root: Path | None = None, port: int = 8790, 
         except ConfigError:  # a machine still waiting for its joints
             old = {}
         _take(source.resolve(), root)
-        lines = _diff(old, _joints(root))
-        built = build(load_project(root))
+        built, said = _built(root, accept)
+        lines = said + _diff(old, _joints(root))
     else:
-        built, lines = _fresh(root, name, source.resolve(), port, like, rev)
+        built, lines = _fresh(root, name, source.resolve(), port, like, rev, accept)
     if built.ok:
         service = json.loads((root / "deploy" / "ops.json").read_text())["services"]["sim"]
         lines += _report(root, built) + ["", f"try it: uv run hwc sim {root}    (http://127.0.0.1:{service['port']}/)"]

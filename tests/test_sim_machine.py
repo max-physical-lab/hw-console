@@ -117,3 +117,31 @@ def test_a_design_without_joints_asks_for_them_and_takes_them(tmp_path):
 def test_a_shipped_release_names_its_commit(tmp_path):
     (tmp_path / "COMMIT").write_text("0123456789abcdef0123\n")
     assert parse_describe(git_describe(tmp_path)) == ("0123456789ab", False)
+
+
+def _rod(name: str, radius: float, length: float, at: tuple[float, float, float]) -> tuple[dict, dict]:
+    """A 24-sided cylinder along x."""
+    turns = np.linspace(0, 2 * np.pi, 24, endpoint=False)
+    ring = np.stack([np.zeros(24), radius * np.cos(turns), radius * np.sin(turns)], axis=1)
+    points = (np.concatenate([ring, ring + [length, 0, 0], [[0, 0, 0], [length, 0, 0]]]) + at).astype("<f4")
+    faces = [f for i in range(24) for j in [(i + 1) % 24] for f in ((i, j, 24 + j), (i, 24 + j, 24 + i), (48, j, i), (49, 24 + i, 24 + j))]
+    body, shape = _box(name, name, (1, 1, 1), (0, 0, 0), 20)
+    shape = {"positions": base64.b64encode(points.tobytes()).decode(), "indices": base64.b64encode(np.array(faces, "<u4").tobytes()).decode()}
+    return body, shape
+
+
+def test_joints_are_suggested_from_coaxial_round_parts(tmp_path):
+    parts = [_box("foot", "foot", (100, 60, 20), (-50, -30, 0), 400), _rod("bearing_608", 11, 7, (-20, 0, 60)),
+             _rod("drive_shaft", 4, 60, (-30, 0, 60)), _rod("pulley", 15, 8, (20, 0, 60)), _rod("pan_head_screw", 3, 12, (-30, 0, 60))]  # fmt: skip
+    design = {"format": "built 1", "bodies": [b for b, _ in parts], "shapes": {b["shape"]: s for b, s in parts}, "joints": [],
+              "plan": {"bodies": [[b["shape"], 0] for b, _ in parts], "linkage": {"joints": [], "hinges": []}}}  # fmt: skip
+    source = tmp_path / "export.json"
+    source.write_text(json.dumps(design))
+    with pytest.raises(ConfigError) as refused:
+        new("belt", source, root=tmp_path / "belt", rev="0" * 12)
+    said = refused.value.problems[0].message
+    assert "pulley: centre [24, 0, 60], radius 15.0, axis [1, 0, 0]" in said and '"pulley": {' in said, said
+    ok, lines = new("belt", source, root=tmp_path / "belt", accept=True)
+    assert ok, lines
+    joint = json.loads((tmp_path / "belt" / "hwc.json").read_text())["sim"]["joints"]["pulley"]
+    assert sorted(joint["parts"]) == ["drive_shaft", "pulley"] and joint["axis"] == [1.0, 0.0, 0.0]

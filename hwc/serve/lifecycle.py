@@ -73,6 +73,6 @@ def serve_with_signals(app: web.Application, host: str, port: int, received: lis
     loop = asyncio.new_event_loop()
     for sig in STOP_SIGNALS:
         loop.add_signal_handler(sig, on_signal, sig, got)
-    serve_app.run_app(app, host=host, port=port, print=None, loop=loop, handle_signals=False, access_log=None, **run_args)
+    serve_app.run_app(app, host=host, port=port, loop=loop, handle_signals=False, access_log=None, **{"print": None, **run_args})
     if got:
         sys.exit(SIGNAL_EXIT + got[0])
