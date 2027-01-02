@@ -101,7 +101,7 @@ def _hosts(hosts: Obj | None) -> list[Problem]:
         if (h := _obj(raw)) is None:
             out.append(Problem(f"hosts.{name}", "must be an object {ip, ssh}", f'"{name}": {{"ip": "100.64.0.2", "ssh": "me@100.64.0.2"}}'))
             continue
-        out += _typed(f"hosts.{name}", h, HOST_KEYS, ("ip", "ssh"))
+        out += _typed(f"hosts.{name}", h, HOST_KEYS, ("ssh",))  # no `ip`: ssh's config has it (endpoints.host_ip)
         if "supervisor" in h and h["supervisor"] not in SUPERVISORS:
             out.append(Problem(f"hosts.{name}.supervisor", f"{h['supervisor']!r}, expected one of {', '.join(SUPERVISORS)}", '"supervisor": "systemd"'))
         if isinstance(h.get("ip"), str):

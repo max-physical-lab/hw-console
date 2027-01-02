@@ -5,7 +5,9 @@ The messages are the interface: a missing service or host names what the table h
 
 from __future__ import annotations
 
+import ipaddress
 import os
+import subprocess
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -53,7 +55,20 @@ def bind_addr(ops: Mapping[str, Any], name: str) -> str:
         return LOOPBACK
     if s["host"] not in ops["hosts"]:
         raise ValueError(f"service {name!r}: host {s['host']!r} has no tailnet ip, so bind 'tailnet' is impossible")
-    return str(ops["hosts"][s["host"]]["ip"])
+    return host_ip(ops["hosts"][s["host"]])
+
+
+def host_ip(host: Mapping[str, Any]) -> str:
+    """A host's tailnet ip: the table's `ip`, else the HostName this computer's ssh config gives its `ssh`, so the address of a machine is
+    written in one place outside every repository. A shipped release carries it (deploy-ship.sh)."""
+    if "ip" in host:
+        return str(host["ip"])
+    said = subprocess.run(["ssh", "-G", str(host["ssh"])], capture_output=True, text=True, check=False).stdout
+    name = next((line.split()[1] for line in said.splitlines() if line.startswith("hostname ")), "")
+    try:
+        return str(ipaddress.ip_address(name))
+    except ValueError:
+        raise ValueError(f"no address for {host['ssh']!r}: give it a numeric HostName in ~/.ssh/config") from None
 
 
 def url(ops: Mapping[str, Any], name: str) -> str:

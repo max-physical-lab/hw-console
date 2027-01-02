@@ -20,6 +20,12 @@ at_host() {  # at_host <name>: aim `remote` at that host; its own deploy_dir and
   hdeploys=${hdeploys:-$deploys}
 }
 remote() { ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 "$target" "${sudo}sh -c $(q "$1")"; }
+bake_ip() {  # bake_ip <ops.json to send>: an address the table leaves to ssh's config is written into it (the host binds that ip)
+  [ -z "$(jq -r --arg h "$hname" '.hosts[$h].ip // empty' "$1")" ] || return 0
+  ip=$(ssh -G "$target" | awk '$1 == "hostname" {print $2}')
+  case $ip in *[!0-9.]* | '') say "no address for $hname: give '$target' a numeric HostName in ~/.ssh/config"; exit 78 ;; esac
+  jq --arg h "$hname" --arg ip "$ip" '.hosts[$h].ip = $ip' "$1" >"$1.ip" && mv "$1.ip" "$1"
+}
 release_deploy() {  # release_deploy <release dir> <arguments…>: that release's deploy.sh, on the host
   _rd=$1; shift
   _cmd="${dirs}HWC_SHIPPED=1 HWC_PLAT_MACHINE=$(q "$hname") HWC_OPS_FILE=$(q "$_rd/deploy/ops.json") sh $(q "$_rd/.hwc-ops/deploy.sh")"
@@ -38,6 +44,7 @@ if [ -n "$status" ]; then  # this checkout's tools and hooks read whatever runs 
   rc=0
   for h in $hosts; do
     at_host "$h"
+    bake_ip "$tree/tools/deploy/ops.json" || exit 1
     there="${dirs}HWC_SHIPPED=1 HWC_PLAT_MACHINE=$(q "$hname") HWC_OPS_FILE=\"\$d/deploy/ops.json\" sh \"\$d/.hwc-ops/deploy.sh\" status $(printf '%s' "$want" | cut -c1-12)"
     COPYFILE_DISABLE=1 tar --no-xattrs -C "$tree/tools" -cf - . | remote "d=\$(mktemp -d) || exit 1; trap 'rm -rf -- \"\${d:?}\"' EXIT; tar -xf - -C \"\$d\" && $there" || rc=$?
   done
@@ -63,6 +70,7 @@ if [ "$prepare" = 1 ]; then
       exit 4
     fi
     say "packed for $hname: $(( $(date +%s) - t0 )) s"
+    bake_ip "$tree/deploy/ops.json" || exit 1
     echo "$sha" > "$tree/COMMIT"
     cp -R "$here" "$tree/.hwc-ops" || exit 1
     incoming=$hdeploys/.incoming-$sha12-$$ store=$hdeploys/.store

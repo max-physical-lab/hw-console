@@ -198,3 +198,10 @@ def test_hwc_ops_check_reports_problems_with_a_fix(tmp_path, capsys):
     assert main(["ops", "check", str(root / "deploy" / "ops.json")]) == 1
     out = capsys.readouterr().out
     assert '"slug"' in out and "fix:" in out and "FAILED" in out
+
+
+def test_a_host_without_ip_takes_it_from_ssh_config():
+    assert "hosts.a.ip" not in problems(hosts={"a": {"ssh": "me@192.0.2.7"}})
+    assert endpoints.host_ip({"ssh": "me@192.0.2.7"}) == "192.0.2.7"  # what `ssh -G` says for a literal address needs no config file
+    with pytest.raises(ValueError, match="no address for 'no-such-alias'"):
+        endpoints.host_ip({"ssh": "no-such-alias"})
