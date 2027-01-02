@@ -1,0 +1,3 @@
+/* The machine page: a dial per joint, what each motor carries, and the three presses. */
+.win .buttons {display:flex;gap:6px;flex-wrap:wrap}
+.win .buttons > * {flex:1}

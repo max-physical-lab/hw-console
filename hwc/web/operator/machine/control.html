@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>hw-console</title>
+<link rel="stylesheet" href="/hwc/look/control-page.css">
+<link rel="stylesheet" href="/hwc/operator/deskpage.css">
+<link rel="stylesheet" href="/hwc/operator/machine/page.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/","hwc/":"/hwc/"}}</script>
+</head>
+<body>
+<div id="status" class="sys">Connecting…</div>
+<script type="module">
+import { startMachinePage } from 'hwc/operator/machine/page.js';
+await startMachinePage();
+</script>
+</body>
+</html>

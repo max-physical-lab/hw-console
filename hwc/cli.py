@@ -16,6 +16,7 @@ from hwc.ops import ops_cli
 from hwc.project import ConfigError, load_project
 from hwc.robot import robot_hash
 from hwc.schemas import Problem
+from hwc.sim import cli as sim_cli
 from hwc.source import newer_than, source_hash
 
 
@@ -238,6 +239,7 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("out")
     q.add_argument("--friction", default=world_friction(), metavar='"S T R"', help="floor and colliding props' friction (default: %(default)s)")
     p.set_defaults(fn=cmd_world)
+    sim_cli.register(sub)
     ops_cli.register(sub)
     a = ap.parse_args(argv)
     return a.fn(a)

@@ -124,6 +124,10 @@ def _display(model: bytes) -> dict[str, bytes]:
 
 def build(project: Project, verify: bool = True) -> Result:
     r = Result()
+    if "sim" in project.config:  # the scene and home are made from the design or model first
+        from hwc.sim.model import make
+
+        make(project)
     check = check_project(project, assets=False)
     if not check.ok:
         r.errors = check.errors

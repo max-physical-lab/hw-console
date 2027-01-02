@@ -1,0 +1,164 @@
+"""`hwc new`: the folder of a machine with nothing special, from a design export or an MJCF / URDF. Run again with a newer
+design it keeps hwc.json (the hand-written settings) and says which joints changed."""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+from importlib.metadata import distribution
+from pathlib import Path
+from typing import Any
+
+import mujoco
+
+import hwc
+from hwc.build import Result, build
+from hwc.project import ConfigError, load_project
+from hwc.schemas import Problem
+from hwc.sim.model import compose, machine_joints
+
+HWC_GIT = "https://github.com/max-physical-lab/hw-console"
+MODELS = (".xml", ".urdf", ".mjcf")
+
+
+def _fail(where: str, message: str, fix: str | None = None) -> ConfigError:
+    return ConfigError("hwc new", [Problem(where, message, fix)])
+
+
+def _rev() -> str:
+    """The hwc commit this tool is: the pin of the new machine."""
+    url = json.loads(distribution("hwc").read_text("direct_url.json") or "{}")
+    if commit := url.get("vcs_info", {}).get("commit_id"):
+        return commit[:12]
+    at = Path(hwc.__file__).resolve().parents[1]
+    done = subprocess.run(["git", "-C", str(at), "rev-parse", "--short=12", "HEAD"], capture_output=True, text=True)
+    if done.returncode:
+        raise _fail("--rev", "cannot tell which hwc commit this is", "name it: --rev <commit>")
+    return done.stdout.strip()
+
+
+def _model_files(source: Path) -> list[Path]:
+    """The model file and the meshes and textures it names, all under its folder."""
+    spec = mujoco.MjSpec.from_file(str(source))
+    root = source.parent.resolve()
+    named = [(spec.meshdir, m.file) for m in spec.meshes] + [(spec.texturedir, t.file) for t in spec.textures]
+    files = [source.resolve()] + [(root / (folder or "") / file).resolve() for folder, file in named if file]
+    if outside := [f for f in files if not f.is_relative_to(root)]:
+        raise _fail("--from", f"{outside[0]} is outside the model's folder", "put the model and its meshes in one folder")
+    return sorted(set(files))
+
+
+def _take(source: Path, root: Path) -> dict[str, str]:
+    """Copies the source into the machine's folder; -> the key of hwc.json's `sim` that names it."""
+    if source.suffix == ".json":
+        if source.resolve() != (root / "design.json").resolve():
+            shutil.copyfile(source, root / "design.json")
+        return {"design": "design.json"}
+    if source.suffix not in MODELS:
+        raise _fail("--from", f"{source.name}: not a design export (.json), an MJCF (.xml) or a URDF")
+    for f in _model_files(source):
+        to = root / "model" / f.relative_to(source.parent.resolve())
+        to.parent.mkdir(parents=True, exist_ok=True)
+        if f != to.resolve():
+            shutil.copyfile(f, to)
+    return {"model": f"model/{source.name}"}
+
+
+def _joints(root: Path) -> dict[str, dict[str, Any]]:
+    _, axes, _ = compose(load_project(root))
+    return {j["name"]: j for j in machine_joints(axes)}
+
+
+def _diff(old: dict[str, dict[str, Any]], new: dict[str, dict[str, Any]]) -> list[str]:
+    lines = [f"joint added: {n}" for n in new if n not in old] + [f"joint removed: {n}" for n in old if n not in new]
+    for name in new.keys() & old.keys():
+        was, now = old[name], new[name]
+        lines += [f"{name}: {k} {was[k]} -> {now[k]}" for k in ("lo", "hi", "park", "servo") if was[k] != now[k]]
+    return lines or ["joints unchanged"]
+
+
+def _config(name: str, sim: dict[str, str]) -> dict[str, Any]:
+    return {"schema": "hwc.config/1", "id": name, "assets": "assets", "scenes": {"default": "assets/sim/robot.xml"},
+            "base": {"kind": "fixed", "body": "base"}, "joints": None, "home": "assets/sim/home.json",
+            "rate": {"frame_hz": 50, "ctrl_hz": 200}, "actuators": {"kind": "external", "spec": "assets/sim/machine.json"}, "sim": sim}
+
+
+def _ops(name: str, port: int, like: Path | None) -> dict[str, Any]:
+    """The machine's deploy table; `like`: another machine's folder, whose hosts and allowed addresses this one takes."""
+    other = json.loads((like / "deploy" / "ops.json").read_text()) if like else {}
+    hosts = {n: {**h, "sync": h.get("sync", "--no-dev")} for n, h in other.get("hosts", {}).items()}
+    host = next(iter(hosts), "local")
+    sim = {"host": host, "port": port, "bind": "tailnet" if hosts else "loopback", "label": f"com.{name}.sim",
+           "page": "/control.html", "state_subdir": "sim"}  # fmt: skip
+    doc: dict[str, Any] = {"schema": "hwc.ops/1", "project": name, "slug": name, "title": name.capitalize(),
+                           "env_prefix": name.upper().replace("-", "_"), "state_dir": f"~/{name}-state", "deploy_dir": f"~/deploy/{name}",
+                           "launchd_prefix": f"com.{name}", "hosts": hosts, "services": {"sim": sim}}  # fmt: skip
+    if hosts:
+        doc["allow"] = other.get("allow", {})
+        doc["assets"] = {"dirs": ["assets"], "marker": "assets/robot.json", "fresh_cmd": "test -s assets/robot.json"}
+        doc["deploy"] = {"check_cmd": "uv run --frozen hwc sim --check",
+                         "ship": {"paths": ["."], "pack_cmd": 'UV_PROJECT_ENVIRONMENT="$SHIP_REPO/.venv" uv run --frozen hwc build'}}  # fmt: skip
+    return doc
+
+
+def _pyproject(name: str, rev: str) -> str:
+    return (f'[project]\nname = "{name}"\nversion = "0.1.0"\nrequires-python = ">=3.13"\ndependencies = ["hwc"]\n\n'
+            f'[tool.uv.sources]\nhwc = {{ git = "{HWC_GIT}", rev = "{rev}" }}\n')  # fmt: skip
+
+
+def _create(root: Path, name: str, source: Path, port: int, like: Path | None, rev: str | None) -> None:
+    root.mkdir(parents=True, exist_ok=True)
+    sim = _take(source, root)
+    (root / "hwc.json").write_text(json.dumps(_config(name, sim), indent=1) + "\n")
+    (root / "deploy").mkdir(exist_ok=True)
+    (root / "deploy" / "ops.json").write_text(json.dumps(_ops(name, port, like), indent=1) + "\n")
+    (root / "pyproject.toml").write_text(_pyproject(name, rev or _rev()))
+    (root / ".gitignore").write_text("assets/\n.venv/\n")
+    if not (root / ".git").exists():
+        subprocess.run(["git", "init", "-q", str(root)], check=True)
+
+
+def _report(root: Path, built: Result) -> list[str]:
+    facts = json.loads((load_project(root).assets / "sim" / "machine.json").read_text())
+    lines = [f"{j['name']:<16} {'mm ' if j['slides'] else 'deg'} {_range(j):<14} {j['servo']}{'  (assumed)' if j['assumed'] else ''}" for j in facts["joints"]]
+    lines.append(f"mass {facts['mass_kg']:.2f} kg" if "mass_kg" in facts else "mass: the model's own")
+    if facts["passive"]:
+        lines.append(f"no motor found (held or geared): {', '.join(facts['passive'])}")
+    if facts["note"]:
+        lines.append(facts["note"])
+    return lines + [p.text() for p in built.errors]
+
+
+def _range(j: dict[str, Any]) -> str:
+    if j["hi"] - j["lo"] > 1e4:
+        return "turns freely"
+    k = 1.0 if j["slides"] else 57.29578
+    return f"{j['lo'] * k:.0f} .. {j['hi'] * k:.0f}"
+
+
+def new(name: str, source: Path, *, root: Path | None = None, port: int = 8790, like: Path | None = None, rev: str | None = None) -> tuple[bool, list[str]]:
+    """-> (built, the lines to print)."""
+    if not re.fullmatch(r"[a-z][a-z0-9-]*", name):
+        raise _fail("name", f"{name!r}: lower-case letters, digits and '-'")
+    if not source.is_file():
+        raise _fail("--from", f"{source} is no file")
+    root = (root or Path(name)).resolve()
+    again = (root / "hwc.json").is_file()
+    if again:
+        old = _joints(root)
+        _take(source.resolve(), root)
+        lines = _diff(old, _joints(root))
+    else:
+        _create(root, name, source.resolve(), port, like, rev)
+        lines = [f"made {root}"]
+    built = build(load_project(root))
+    if built.ok:
+        service = json.loads((root / "deploy" / "ops.json").read_text())["services"]["sim"]
+        lines += _report(root, built) + ["", f"try it: uv run hwc sim {root}    (http://127.0.0.1:{service['port']}/)"]
+        if service["host"] != "local":
+            lines.append(f"put it on {service['host']}: git add -A && git commit -m import && uv run hwc ops deploy --prepare-only main && uv run hwc ops deploy sim main")
+    else:
+        lines += [p.text() for p in built.errors]
+    return built.ok, lines

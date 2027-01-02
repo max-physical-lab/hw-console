@@ -104,6 +104,7 @@ fi
 # the environment service-host.sh gives this service (ops_service_env, the same reading, from the staged commit's table and hooks): the check
 # judges what the service will run with
 ccmd=$(tget .deploy.check_cmd)
+[ -r "$staging/deploy/hooks/launch.sh" ] || { mkdir -p "$state/env" && [ -e "$state/env/$svc.env" ] || : > "$state/env/$svc.env"; }  # (service-host.sh)
 check=; rc=0
 if [ -n "$ccmd" ]; then
   check=$(hwc_ops=$tbl HWC_ROOT=$staging; cd "$staging" && { ops_service_env "$svc" "$state" || { echo "no environment for $svc: $state/env/$svc.env"; exit 78; }; } && eval "$ccmd")

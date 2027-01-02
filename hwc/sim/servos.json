@@ -1,0 +1,12 @@
+{
+ "el05": {"match": ["el05", "edulite 05"], "stall_nm": 6.0, "speed_rad_s": 22.5, "armature": 0.004,
+  "name": "RobStride EL05", "source": "EL05 user manual 251112: 6 N·m peak, 430 rpm no load at 48 V (speed scaled to 24 V: estimate)"},
+ "sts3215": {"match": ["sts3215"], "stall_nm": 2.94, "speed_rad_s": 4.72, "armature": 0.002,
+  "name": "Feetech STS3215-C018", "source": "Feetech product page, 12 V: 30 kg·cm stall, 0.222 s/60°"},
+ "scs0009": {"match": ["scs0009"], "stall_nm": 0.226, "speed_rad_s": 10.47, "armature": 0.0002,
+  "name": "Feetech SCS0009", "source": "Feetech SCS0009 sheet A/0, 6 V: 2.3 kg·cm stall, 0.1 s/60°"},
+ "jgy370": {"match": ["jgy-370", "jgy370"], "stall_nm": 0.216, "speed_rad_s": 16.8, "armature": 0.001,
+  "name": "ASLONG JGY-370 worm gear motor", "source": "seeedstudio.com ASLONG JGY-370 12 V 160 rpm: 2.2 kg·cm stall"},
+ "assumed": {"match": [], "stall_nm": 2.0, "speed_rad_s": 5.0, "armature": 0.002,
+  "name": "assumed servo", "source": "no motor found in the design: a mid-size bus servo is assumed"}
+}

@@ -18,7 +18,7 @@ FILE = "hwc.json"
 BASE_KINDS = ("fixed", "free", "euler6")
 ACTUATOR_KINDS = ("mj_position", "external")
 SPEC_KEYS = ("bus", "mcu", "imu")
-TOP = ("schema", "id", "assets", "scenes", "base", "joints", "home", "rate", "actuators", "specs", "modes", "scenarios", "tol", "parity")
+TOP = ("schema", "id", "assets", "scenes", "base", "joints", "home", "rate", "actuators", "specs", "modes", "scenarios", "tol", "parity", "sim")
 REQUIRED = ("schema", "id", "scenes", "base", "rate", "actuators")
 JOINT_NAME = re.compile(r"[a-z0-9_]{1,40}")
 ID = re.compile(r"[a-z][a-z0-9_-]{0,39}")
@@ -182,7 +182,15 @@ def validate_config(doc: Any) -> list[Problem]:  # noqa: C901
     if "parity" in doc and v.obj("parity", doc["parity"], ("traj",), ("traj",), '"parity": {"traj": "duck_sim.identity:main"}'):
         if not (isinstance(doc["parity"].get("traj"), str) and CALLABLE.fullmatch(doc["parity"]["traj"])):
             v.bad("parity.traj", f"{doc['parity'].get('traj')!r} must be 'module.path:function'", '"traj": "duck_sim.identity:main"')
+    if "sim" in doc:
+        _sim(v, doc["sim"])
     return v.out
+
+
+def _sim(v: _V, val: Any) -> None:
+    fix = '"sim": {"design": "design.json"}  or  {"model": "robot.urdf", "joints": {"hip": {"servo": "sts3215"}}}'
+    if v.obj("sim", val, ("design", "model", "omit", "stand_mm", "joints", "title"), (), fix) and ("design" in val) == ("model" in val):
+        v.bad("sim", "names its source once: 'design' (a design export) or 'model' (an MJCF or URDF)", fix)
 
 
 def _scenes(v: _V, val: Any, present: bool) -> None:

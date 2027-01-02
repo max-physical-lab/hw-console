@@ -69,6 +69,9 @@ class MujocoPlant:
             "q": [round(float(v), 5) for v in q],
             "at": np.array([self.data.qpos[a] for a, _ in self.adr]) * self.scale,
             "tau": [round(float(self.data.actuator_force[a]), 4) for a in self.act],
+            # what each motor carries, as a share of the most it gives (0 where the scene states no limit)
+            "load": [round(abs(float(self.data.actuator_force[a])) / top if (top := float(self.model.actuator_forcerange[a, 1])) else 0.0, 3)
+                     for a in self.act],
         }
         if (base := self.scene.base()) is not None:
             out["base"] = base

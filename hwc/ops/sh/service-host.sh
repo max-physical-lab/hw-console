@@ -37,6 +37,8 @@ _hwc_pfx=$(ops_prefix)
 . "$here/venv.sh"  # venv_for_service: a release's uv runs in its shared environment
 state=$(ops_state)
 envfile="$state/env/$svc.env"
+hook="$root/deploy/hooks/launch.sh"
+[ -r "$hook" ] || { mkdir -p "$state/env" && [ -e "$envfile" ] || : > "$envfile"; }  # a default machine has no environment of its own
 [ -r "$envfile" ] || { echo "service-host: no $envfile (the service's environment file, sourced as sh)" >&2; exit 78; }
 ops_service_env "$svc" "$state" || { echo "service-host: needs jq and $hwc_ops, and a readable $envfile" >&2; exit 78; }
 _hwc_pfx=$(ops_prefix)
@@ -70,10 +72,9 @@ for f in "$logs/$svc.out.log" "$logs/$svc.err.log"; do
   fi
 done
 
-hook="$root/deploy/hooks/launch.sh"
-[ -r "$hook" ] || { echo "service-host: no $hook: it sets \`module\` and the arguments (set --) for \$svc \$ip \$port \$state" >&2; exit 78; }
 module=
-. "$hook"
+if [ -r "$hook" ]; then . "$hook"  # it sets `module` and the arguments (set --) from $svc $ip $port $state
+else module=hwc.cli; eval "set -- sim --port \"\$port\" --bind \"\$ip\" --state-dir \"\$${_hwc_pfx}_STATE_DIR\""; fi
 [ -n "$module" ] || { echo "service-host: $hook did not set \`module\`" >&2; exit 78; }
 probe=$(ops_probe "$svc")
 child= py= stopping= wedged= answered= fails=0
