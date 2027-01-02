@@ -3,6 +3,9 @@
 body:not(.phone) .topbar.sys {left:auto;right:12px;width:320px;display:grid;justify-content:stretch;padding:0;border-left:3px solid var(--sky);overflow:hidden}
 body:not(.phone) .topbar h1,body:not(.phone) .topbar .sec {padding:8px 10px;margin:0;gap:4px}
 body:not(.phone) .topbar .sec {border:0;border-top:1px solid var(--sys-line)}
+/* the captions are a column: options that wrap stay under the options */
+body:not(.phone) .topbar .sec {position:relative;padding-left:68px}
+body:not(.phone) .topbar .sec > b {position:absolute;left:10px;top:9px;height:24px;display:flex;align-items:center;padding:0}
 .topbar h1::before {content:"SIM";background:var(--sky);color:var(--bg-edge);width:auto;height:auto;padding:3px 7px;border-radius:5px;letter-spacing:.1em}
 .topbar h1 output {margin-left:auto;color:var(--ink-muted);font-size:11px}
 .topbar .sec b {min-width:40px}
