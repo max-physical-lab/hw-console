@@ -211,7 +211,7 @@ def test_a_host_without_ip_takes_it_from_ssh_config():
 
 
 def test_an_unresolvable_host_fails_only_who_needs_it(tmp_path):
-    ops = {"project": "arm", "services": {"sim": {"host": "near", "port": 8730, "bind": "tailnet", "page": "/control.html"},
+    ops = {"project": "arm", "slug": "arm", "services": {"sim": {"host": "near", "port": 8730, "bind": "tailnet", "page": "/control.html"},
                                           "far": {"host": "runner", "port": 8731, "bind": "tailnet", "page": "/control.html"}},
            "hosts": {"near": {"ip": "100.64.0.2", "ssh": "me@100.64.0.2"}, "runner": {"ssh": "no-such-alias"}}}  # fmt: skip
     assert [r["name"] for r in hubs.table(ops)] == ["sim"] and hubs.siblings(ops, 8730) == []
