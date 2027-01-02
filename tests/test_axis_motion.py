@@ -48,3 +48,19 @@ def test_a_path_rests_at_its_ends_stretches_to_the_limits_and_a_loop_goes_round(
     assert np.allclose(v[0], 0, atol=1) and np.allclose(x[-1], points[-1], atol=0.1)
     loop = Path(points, 8.0, V, A, loop=True)
     assert np.allclose(loop(loop.duration), [360, 0], atol=1e-6)  # closed the short way: one turn on
+
+
+def test_a_rest_short_of_the_goal_is_leaned_out_and_ends():
+    """A drive that stops `friction` short of its command (no integral term): the setpoint leans until it reads on the goal, then rests."""
+    friction, real = 0.25, np.zeros(2)
+    shaper = Shaper([0, 0], V, A, J, read=lambda: real)
+    shaper.set([30.0, 30.0])
+    for k in range(600):
+        out = shaper.at(k * 0.01)
+        real[:] = np.where(np.abs(out - real) > friction, out - np.sign(out - real) * friction, real)
+    assert np.all(np.abs(real - 30.0) < 0.05) and not shaper.moving()
+    stuck = Shaper([0, 0], V, A, J, read=lambda: np.zeros(2))
+    stuck.set([5.0, 0.0])
+    for k in range(600):
+        stuck.at(k * 0.01)
+    assert np.all(np.abs(stuck.offset) <= 0.6) and not stuck.moving()
