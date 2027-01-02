@@ -166,7 +166,7 @@ export function makeInflight(clock = realClock) {
       return end(key, 'shown');
     },
     /** The host refused the command: refused. Its refusal names the ask (the action, and `ask`, the
-     *  sequence cmd.run stamped, echoed by host/contract/verbs.py refusal), so it ends exactly that ask. A refusal with no ask, or with
+     *  sequence cmd.run stamped, echoed by hwc/serve/verbs.py refusal), so it ends exactly that ask. A refusal with no ask, or with
      *  the seq of an older ask of the same key, ends nothing (the wait lapses). */
     refuse(/** @type {string} */ type, /** @type {string | null} */ action = null, /** @type {number | null} */ ask = null, /** @type {string | null} */ why = null) {
       const key = keyOf(type, action);

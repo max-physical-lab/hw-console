@@ -2,7 +2,7 @@
 
 `EventLog`: what happened on the link, in order: a ring in memory and, with a path, one JSON object a line.
 Thread-safe: `add(kind, **fields)` stamps the event with the link clock. With `raw_by_daemon=True` (and a path) `raw_base`
-names where the rtcore daemon writes the session's raw log (rtcore/crates/sp2-daemon/src/rawlog.rs); this process writes none.
+names where the rtcore daemon writes the session's raw log (rtcore/daemon/src/rawlog.rs); this process writes none.
 
 The raw log, as read here: every byte that crossed the wire, with its direction and link time: the TARGETs and POWER/CONFIG
 frames written (`down`, the exact frame) and what was read (`up`, the chunk as the pipe gave it, garbage included). Records

@@ -176,7 +176,7 @@ class Orders:
         hold of a host that fell silent ends here, for this motion's sake."""
         r = self._r
         if (client := self._client()) is None:
-            raise LinkError("sp2-daemon IPC not connected")
+            raise LinkError("daemon IPC not connected")
         board_hold = r.machine.motion_hold()
         with self._asking("motion"):
             with r.lock:
@@ -203,7 +203,7 @@ class Orders:
         stream, whose first target goes out at the next pass."""
         r, mode, start = self._r, ready.mode, None
         if (client := self._client()) is None:
-            raise LinkError("sp2-daemon IPC not connected")
+            raise LinkError("daemon IPC not connected")
         with self._asking("trajectory"):
             self._tell_zeros(client)
         if (late := self.cal_late) is not None or self._zeros.sent is not None:
@@ -350,7 +350,7 @@ class Orders:
         failure on record (rule 13)."""
         try:
             if (client := self._client()) is None:
-                raise RtError("sp2-daemon client is not connected: no trim freeze was sent")
+                raise RtError("daemon client is not connected: no trim freeze was sent")
             client.rpc(CMD_FREEZE_TRIM, timeout_s=ANSWER_S)
         except Exception as e:  # one settle path: refused, unanswered and non-RtError all record, log and raise
             self.trim_freeze_failed = f"{type(e).__name__}: {e}"

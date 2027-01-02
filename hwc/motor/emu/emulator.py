@@ -62,7 +62,7 @@ CHUNK = (
     1 / HOST_HZ
 )  # plant s the world advances between two looks at the pty: one host tick. The hub's link time follows the world while the world lags (hwc/motor/clock.py
 # AHEAD), so a coarser step moved it several host periods at once, and the tick loop restarts its schedule from now at a whole period late
-# (host/served/rtrun.py `_loop`: the ticks in between are not run). Measured 12-07, one oscar under 6 busy loops, 20 s of an enabled machine at scale 1:
+# (hwc/serve/machine/runner.py `_loop`: the ticks in between are not run). Measured 12-07, one oscar under 6 busy loops, 20 s of an enabled machine at scale 1:
 # 4 ms: 453 and 460 host ticks per link s of 800 (overruns 3432, 2910); one period: 710 and 726 (1080, 897); the world's pace within 5 %.
 
 
@@ -80,7 +80,7 @@ def relabelled(out: bytes, turns: dict[int, int], mdef) -> bytes:
     """`out`, the G474's bytes on their way to the pty, with its first STATUS's read of each leg in `turns` moved that many whole motor turns
     (TURN), and `turns` emptied; with no STATUS in `out`, both as they were. A relabel of the G474's read with no step in the drive's count
     (#929's mislabel), which the firmware's own restart check (fw_turn.c fw_restart_seen) never sees: the host's relabel detector
-    (rtcore/crates/sp2-core/src/safety/turnjump.rs) is its only judge, on either runner (#1516). A frame that does not parse (a
+    (rtcore/core/src/safety/turnjump.rs) is its only judge, on either runner (#1516). A frame that does not parse (a
     partial one at the end) is passed on as it came."""
     if not turns:
         return out
@@ -370,7 +370,7 @@ class Emulator:
         their count standing still on the G474's own clock: deaf, to the host, 11-30).
         The bytes after the last delimiter are given to the board too, as they came: the board takes each USB packet as it lands, its console
         words matched byte by byte before the deframer (firmware/g474/src/usb_link.c:175-183 hal_core_usb_rx -> dfu_watch :159 -> watch_log
-        :138-141), and a console word ("LOG!\n") has no delimiter. Held for the next frame, a host that wrote nothing after it (sp2-daemon's
+        :138-141), and a console word ("LOG!\n") has no delimiter. Held for the next frame, a host that wrote nothing after it (the daemon's
         `fw log` reads with its writes paused) was never answered (#1509). The frame they begin is stamped whole when its delimiter comes,
         and only its rest is given then. They go at once and move no frame's stamp: every frame is stamped as it was without them."""
         with self._rx_lock:

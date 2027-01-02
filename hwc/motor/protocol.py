@@ -1,4 +1,4 @@
-"""`sp2.rt/19` IPC binary + JSON wire codec matching `rtcore/crates/sp2-daemon/src/protocol.rs` (PROTOCOL: the daemon names it in its ping
+"""`sp2.rt/19` IPC binary + JSON wire codec matching `rtcore/daemon/src/protocol.rs` (PROTOCOL: the daemon names it in its ping
 reply, and the machine repo's machine.py refuses a daemon that speaks another)."""
 
 from __future__ import annotations
@@ -11,11 +11,11 @@ import struct
 from typing import Any, NamedTuple
 
 
-PROTOCOL = "sp2.rt/19"  # what each version added: rtcore/crates/sp2-daemon/src/protocol.rs PROTOCOL
+PROTOCOL = "sp2.rt/19"  # what each version added: rtcore/daemon/src/protocol.rs PROTOCOL
 MAX_IPC_FRAME = 8 * 1024 * 1024
 KIND_JSON_CMD, KIND_BIN_POSE = 0x01, 0x02
 KIND_BIN_TELEMETRY, KIND_BIN_TAPE, KIND_JSON_EVENT = 0x81, 0x82, 0x83
-CMD_FREEZE_TRIM = "freeze_trim"  # IpcCommand::FreezeTrim (rtcore/crates/sp2-daemon/src/protocol.rs): a Stop's trim freeze, sent by the Stop's run (the machine repo's orders.py freeze_trim)
+CMD_FREEZE_TRIM = "freeze_trim"  # IpcCommand::FreezeTrim (rtcore/daemon/src/protocol.rs): a Stop's trim freeze, sent by the Stop's run (the machine repo's orders.py freeze_trim)
 _HEADER = struct.Struct("<IB")
 
 
@@ -56,11 +56,11 @@ FLAG_TRIM_FROZEN = 16
 FLAG_TRIPPED = 32
 FLAG_CLEARABLE = 64
 FLAG_ROTATION = 128  # the latched trip is the body IMU's rotation guard (GuardTrip::GyroResidual)
-# the telemetry's link counters in their order (then max_gap, f64), as rtcore/crates/sp2-daemon/src/link_stats.rs names them (#1325)
+# the telemetry's link counters in their order (then max_gap, f64), as rtcore/daemon/src/link_stats.rs names them (#1325)
 LINK_COUNTS = ("sent", "dropped", "status", "missed", "bad", "losses", "reconnects", "enables_acked")
 # the engine's counts after them, in their order: the pose filter's output shaft checks (#1515), the motions `invalidate_motion` abandoned (#1325)
 # the holds it re-aimed where it found the machine again (`resynced`, #1540) and the ticks the pose
-# filter stood outside the error ball of the certified stream targets (`tube_exits`, sp2-core tube.rs: #1539) and the pose streams braked
+# filter stood outside the error ball of the certified stream targets (`tube_exits`, rtcore/core tube.rs: #1539) and the pose streams braked
 # because no target came within the last one's TTL (`stream_expiries`: #1876)
 ENGINE_COUNTS = (
     "crank_shortfalls",
@@ -126,7 +126,7 @@ class Telemetry(NamedTuple):
     # the moving-gyro alarm (#1617): the body IMU's rotation less the encoders' over its window, degrees (None: not watching), and its state
     gyro_resid_deg: float | None = None
     gyro_state: str | None = None
-    # ms of link time since the daemon received the command the machine is following (sp2-core `TickOutput::aim_age_s`); None: no pose stream is
+    # ms of link time since the daemon received the command the machine is following (rtcore/core `TickOutput::aim_age_s`); None: no pose stream is
     # followed (a hold, a planned move, a machine that is not on)
     aim_age_ms: float | None = None
     # how many times the daemon's engine dropped its trim since it was made (#1995): a count nothing takes back

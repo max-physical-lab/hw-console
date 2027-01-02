@@ -1,4 +1,4 @@
-// A replay whose runs carry a scene and free props (a ball): startReplay({ ...sceneReplay(), ... }). A run plays in its own scene
+// A replay whose runs carry a scene and free props (a thrown object): startReplay({ ...sceneReplay(), ... }). A run plays in its own scene
 // (its static parts are chosen at boot, so another scene's run reloads the page with ?scene=). A prop is `meta.props` (its build
 // pose, as a hello's) with `extra.<name>_p` [mm] and `extra.<name>_quat` [w,x,y,z] per frame.
 import { makeProps } from '../operator/props.js';

@@ -1,4 +1,4 @@
-// The power-state vocabulary: ONE owner on the page. The host reports the machine's state as `host.power.state` (host/base/linkvocab.py
+// The power-state vocabulary: ONE owner on the page. The host reports the machine's state as `host.power.state` (hwc/motor/linkvocab.py
 // POWER_STATES, the firmware's fw_state order); the page reads that value, never display text. A value the page does not know, or a
 // frame that has none, is 'unknown', and 'unknown' is never a stopped state: a row that needs off/stopped or on/stopped locks on it.
 // A consumer checks the state names and the Stop set against its host's own copy in its own tests.
@@ -16,7 +16,7 @@ export const UNKNOWN = 'unknown';
 // fault is one: the firmware's STOP on a fault keeps the state fault and brakes the drives (fw_power.c), so a fault frame after a Stop
 // means the machine stopped.
 export const STOPPED = Object.freeze([OFF, STOPPED_STATE, FAULT]);
-// the states a verb row's `power` need admits (host/contract/verbs.py: any | on | off | off-or-stopped | on-or-stopped); `any` has no set
+// the states a verb row's `power` need admits (hwc/serve/verbs.py: any | on | off | off-or-stopped | on-or-stopped); `any` has no set
 const NEEDS = /** @type {Readonly<Record<string, readonly string[]>>} */ (Object.freeze({ on: Object.freeze([ON]), off: Object.freeze([OFF]), 'off-or-stopped': Object.freeze([OFF, STOPPED_STATE]),
   'on-or-stopped': Object.freeze([ON, STOPPED_STATE]) }));
 

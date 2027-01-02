@@ -8,7 +8,7 @@
 // errors are the session's or the world's (every page). A type hwc has no use for goes to onOther (the machine's). The line itself (dial, redial,
 // the silence watchdog, ordering) is hwc's (hwc/web/operator/link.js); this file adds the hub (hubtarget.js: `retarget` moves the line
 // to another machine's hub without loading again), the lease URL
-// (role=gui: host/session/leasing.py) and the dispatch by message type. Frames are handed on at the host's
+// (role=gui: hwc/serve/control/lease.py) and the dispatch by message type. Frames are handed on at the host's
 // pace by makeHandOn (operator/playout.js). A handler that throws is logged and costs its own message only.
 import { makeLink as makeHwcLink } from '../operator/link.js';
 import { makeHandOn } from '../operator/playout.js';
@@ -42,7 +42,7 @@ export function makeLink({ onHello = (..._a) => {}, onFrame = (..._a) => {}, onP
   onRefused = (..._a) => {}, onError = (..._a) => {}, onDown = (..._a) => {}, onOpen = (..._a) => {}, onWarming = (..._a) => {},
   onOther = (..._a) => {}, onReadiness = (..._a) => {}, onEnded = (..._a) => {}, onRecorded = (..._a) => {}, onRuns = (..._a) => {}, onFan = (..._a) => {}, onJobs = (..._a) => {}, onRoutines = (..._a) => {},
   now = () => performance.now() } = {}) {
-  // role=gui: a person's page (host/session/leasing.py: with this server's own Origin, which a browser sends, it may take the lease)
+  // role=gui: a person's page (hwc/serve/control/lease.py: with this server's own Origin, which a browser sends, it may take the lease)
   const query = '?progress=1&role=gui';
   // the types a verb answers to this page only (their own function: onMessage's chain stays under the complexity limit):
   // a routines verb's answer (hwc/web/control/script/main.js; the Playground gives no hook), the fan's or lamp's state as the board answered it (panels/fan.js)

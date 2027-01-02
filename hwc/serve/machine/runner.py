@@ -54,7 +54,7 @@ class LoopStats:
         ago = time.monotonic() - at
         if ago >= hold_s or ms < quiet_s * 1e3:
             return None
-        return (ms, ago, "sp2-daemon")
+        return (ms, ago, "daemon")
 
 
 class Runner:
@@ -152,7 +152,7 @@ class Runner:
             # else is a bug on that path, and it still ends here, with its type, rather than escaping with `failed` left "under way".
             failure = f"{type(err).__name__}: {err}"
             unsent = (
-                f"the host's stop did not reach sp2-daemon ({failure})"
+                f"the host's stop did not reach the daemon ({failure})"
                 if isinstance(err, (ValueError, LinkError))
                 else f"the host's stop failed before its outcome was known ({failure})"
             ) + "; the board's host-quiet hold is the backstop"
@@ -172,13 +172,13 @@ class Runner:
         self._pending_snap = snap
         self.period.update(snap)
         self.tripped = (
-            (self.machine.last_trip or "sp2-daemon guard trip")
+            (self.machine.last_trip or "daemon guard trip")
             if snap.tripped
             else (None if snap.state == "on" else self.tripped)
         )
         if rising:
             self.doubt(
-                self.tripped or "sp2-daemon guard trip", rotation
+                self.tripped or "daemon guard trip", rotation
             )  # (once per trip: the trip stays latched in the telemetry)
 
     def on_tape(self, samples: list[TapeSample]) -> None:
