@@ -107,3 +107,19 @@ test('drop discards what is held, frames and queued messages alike, and forgets 
   b.p.reset();
   assert.deepEqual(b.got, [...Array(10).keys(), 'msg'], 'reset (a new connection) hands on what the same line had sent');
 });
+
+test('while the machine follows a hand (host.stream.moving) the picture is at most one 30 Hz frame behind, at once; after, smoothed again', () => {
+  let t = 100;
+  const p = makeHandOn(() => {}, () => t);
+  const send = (i, moving) => { // every 5th frame comes 150 ms late: jitter that holds a smoothed picture far behind
+    t = 100 + i * FRAME + (i % 5 === 0 ? 0.15 : 0);
+    p.push({ w: 100 + i * FRAME, i, host: { stream: { moving } } });
+    p.tick();
+  };
+  for (let i = 0; i < 100; i++) send(i, false);
+  assert.ok(p.delay() > 0.1, `smoothed: ${p.delay()}`);
+  send(101, true);
+  assert.ok(p.delay() <= 1 / 30, `live: ${p.delay()}`);
+  send(102, false);
+  assert.ok(p.delay() > 0.1, `smoothed again: ${p.delay()}`);
+});

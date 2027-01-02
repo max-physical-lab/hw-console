@@ -73,6 +73,9 @@ export function makePlayout({ delay = 80 } = {}) {
 // of them - the exact host frames and the ordering a control page's refusals ride on. Pure: clock and hand-on injected.
 const Q = 0.99; // quantile of the lag spread the delay covers (1 % of frames may come late)
 const MAX_QUEUE = 120; // frames held at most (2 s): past it, all are handed on
+// while the machine is following a hand (a frame's host.stream.moving) the picture is kept no further behind than the median
+// jitter, at most LIVE_CAP_S, and comes down at once: what is dragged is seen, not smoothed (2027-01-02: 190-250 ms held otherwise)
+const LIVE_Q = 0.5, LIVE_CAP_S = 1 / 30;
 
 /** @typedef {{ w?: number, run?: () => void, [k: string]: any }} Held a frame, or after()'s {run} */
 /** @param {(frame: any) => void} deliver @param {() => number} now s @param {{ windowS?: number, maxDelayS?: number, easeRatePerS?: number }} [o] */
@@ -92,8 +95,9 @@ export function makeHandOn(deliver, now, { windowS = 3, maxDelayS = 0.25, easeRa
       lags.shift();
     const ls = lags.map((l) => l[1]).sort((a, b) => a - b);
     base = base === null ? ls[0] : Math.min(ls[0], base + ease);
-    const want = Math.min(maxDelayS, Math.max(0, ls[Math.floor(Q * (ls.length - 1))] - base));
-    delay = Math.max(want, delay - ease);
+    const live = !!f.host?.stream?.moving, quantile = live ? LIVE_Q : Q;
+    const want = Math.min(live ? LIVE_CAP_S : maxDelayS, Math.max(0, ls[Math.floor(quantile * (ls.length - 1))] - base));
+    delay = live ? want : Math.max(want, delay - ease);
     q.push(f);
     if (q.length > MAX_QUEUE)
       flush();
