@@ -206,7 +206,7 @@ def run_to(board: Board, t_end: float, ghost: Ghost | None = None) -> None:
         w.emit()
 
 
-def _wait(board: Board, state: str, limit: float, ghost: Ghost | None = None) -> None:
+def wait_state(board: Board, state: str, limit: float, ghost: Ghost | None = None) -> None:
     end = board.world.p.t + limit
     while board.app.state != state:
         if board.world.p.t > end:
@@ -233,7 +233,7 @@ def configure(board: Board) -> None:
     w, app = board.world, board.app
     app.rx(w.p.t, wire.encode(board.calib.config(1), app.mdef))
     w.emit()
-    _wait(board, "off", 10)
+    wait_state(board, "off", 10)
 
 
 def bring_up(board: Board) -> Ghost:
@@ -250,7 +250,7 @@ def bring_up(board: Board) -> Ghost:
     w.emit()
     start = w.p.outputs() + board.err  # (in the firmware's own coordinates: what its q says)
     ghost = Ghost(board, start)
-    _wait(board, "on", 10, ghost)
+    wait_state(board, "on", 10, ghost)
     app.prove(True)
     t0, walk = w.p.t, float(np.abs(start - board.err).max() / WALK_RATE)
     while w.p.t < t0 + walk + 1.0:
