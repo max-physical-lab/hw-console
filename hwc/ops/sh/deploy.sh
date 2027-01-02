@@ -33,7 +33,7 @@
 #
 # --PREPARE-ONLY (deploy-prepare.sh, sourced; helpers below) (one at a time: lockf on <state>/run/prepare.lock; the switch is never blocked by it; no service is named, nothing is restarted)
 #   1 fetch, resolve the sha                          2 the worktree (reused if there), uv sync --frozen into the shared environment of its uv.lock,
-#   then deploy.build_cmd starts beside what follows (waited for before the trial boots)
+#   then deploy.build_cmd starts beside what follows (waited for before the trial boots; the switch refuses a release whose build did not succeed, exit 3)
 #   3 assets: --assets-from (harvest-assets.sh), else --build-assets (assets.build_cmd, in the staged checkout, in the foreground: the caller
 #     runs this under a job manager), else an APFS clone of a running deploy's (assets.clone_from; $svc is each service in turn); then judged by
 #     assets.repair_cmd (else fresh_cmd): it may repair a cheap staleness itself, in the staged checkout, and says so; stale -> exit 4

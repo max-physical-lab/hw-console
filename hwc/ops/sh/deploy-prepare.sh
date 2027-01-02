@@ -3,7 +3,7 @@
 # (its log lines are phases of their own, `preparing` `prepared` `prepare_refused` `tried` `trial_refused`: a reader that counts a deploy from `staged` to `live` skips them)
 start_build() {  # deploy.build_cmd: needs only the release and its environment; finish_prepare waits for it
   bcmd=$(tget .deploy.build_cmd)
-  [ -z "$bcmd" ] || { (cd "$staging" && eval "$bcmd") > "$state/logs/build-$sha12.log" 2>&1 < /dev/null & bpid=$!; }
+  [ -z "$bcmd" ] || { : > "$staging/.hwc-ops/unbuilt"; (cd "$staging" && eval "$bcmd") > "$state/logs/build-$sha12.log" 2>&1 < /dev/null & bpid=$!; }
 }
 trials() {  # the trial boot of each service this host runs a release of, side by side; a gated one is tried by its switch alone
   gated=$(tget '(.deploy.gated // []) | join("|")')
@@ -29,7 +29,7 @@ finish_prepare() {  # try, prune, say; ends in an exit
     tail -n 20 "$state/logs/build-$sha12.log"
     exit 1
   fi
-  [ -z "$bpid" ] || log built
+  [ -z "$bpid" ] || { rm -f -- "$staging/.hwc-ops/unbuilt"; log built; }
   (export UV_NO_SYNC=1; trials)
   log prepared assets "\"$assets\""
 

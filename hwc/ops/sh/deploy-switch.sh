@@ -52,6 +52,7 @@ notready() {  # notready <what is missing>: exit 3, logged, with the line that m
   exit 3
 }
 [ -d "$staging" ] || notready "no worktree $staging"
+[ ! -e "$staging/.hwc-ops/unbuilt" ] || notready "deploy.build_cmd did not succeed in $staging"
 if [ -n "$shipped" ]; then  # a shipped release is its files and their checksums: no repository and no environment
   (cd "$staging" && plat_sha256 -c --status release.sha256) || { say "$staging was altered: its files do not match release.sha256"; exit 7; }
   marker=  # its assets were packed and are covered by the checksums

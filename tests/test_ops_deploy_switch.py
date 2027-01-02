@@ -211,6 +211,14 @@ def test_a_failed_trial_passes_the_prepare_and_the_switch_keeps_the_old_release(
     assert r.returncode == 5 and (tmp_path / "deploy" / "sim").resolve() == old, r.stdout + r.stderr
 
 
+def test_a_release_whose_build_failed_is_not_switched_to(tmp_path):
+    repo(tmp_path, assets=ASSETS, deploy={"build_cmd": "false"})
+    assert prepare(tmp_path, "--build-assets").returncode == 1
+    r = switch(tmp_path)
+    assert r.returncode == 3 and "build_cmd did not succeed" in r.stdout, r.stdout + r.stderr
+    assert not (tmp_path / "deploy" / "sim").exists()
+
+
 def test_a_gated_service_is_tried_by_its_switch_alone(tmp_path):
     _next_release(tmp_path, gated=["sim"], gate_cmd="true")
     n = len(calls(tmp_path))
