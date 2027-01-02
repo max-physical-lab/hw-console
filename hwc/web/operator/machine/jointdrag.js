@@ -5,6 +5,10 @@ import { bodyTransforms } from '../../shared/kin/fk.js';
 
 const PROBE = 1e-3; // rad or mm: the step the screen direction is measured over
 
+/** where the joints are asked to end up: a stream's target, not the ramp on its way there (host.qTarget). A new target built
+ * on the ramp would stop every other joint where it happens to be. @param {any} frame @returns {number[]} */
+export const goalOf = (frame) => frame.stream?.target ?? frame.host.qTarget;
+
 /** @param {any} ctx @param {{ controls: { enabled: boolean }, state: () => { hello: any, frame: any } | null, send: (m: object) => boolean }} o */
 export function jointDrag(ctx, { controls, state, send }) {
   const { v, robot, parts } = ctx;
@@ -71,7 +75,7 @@ export function jointDrag(ctx, { controls, state, send }) {
     const along = screen(hit.point.clone().addScaledVector(way, PROBE)).sub(screen(hit.point)).divideScalar(PROBE);
     // seen end on, the point hardly moves on the screen: a sideways drag turns it, 100 px a radian (or 100 mm)
     if (along.length() < (slides ? 0.2 : 20)) along.set(slides ? 1 : 100, 0);
-    grab = { id: e.pointerId, i: found.i, along, x: e.clientX, y: e.clientY, target: [...s.frame.host.qTarget] };
+    grab = { id: e.pointerId, i: found.i, along, x: e.clientX, y: e.clientY, target: [...goalOf(s.frame)] };
   }
 
   function move(e) {

@@ -5,7 +5,7 @@ import { embed } from '../../shell/embed.js';
 import { startDeskPage } from '../deskpage.js';
 import { axesPanel } from '../../control/panels/axes.js';
 import { button, el, meter } from '../../ui/index.js';
-import { jointDrag } from './jointdrag.js';
+import { goalOf, jointDrag } from './jointdrag.js';
 
 const DEG = 180 / Math.PI;
 const WINDOWS = {
@@ -62,7 +62,7 @@ export async function startMachinePage({ windows = {}, panels: mine = () => ({})
       axesPanel(joints, {
         axes: axes.map((a) => a.dial), data: { subscribe: (f) => { dials = f; } },
         onTarget: (i, v) => {
-          const target = [...last.host.qTarget];
+          const target = [...goalOf(last)];
           target[slot[i]] = v / axes[i].k;
           post({ type: 'stream', target });
         },
@@ -92,7 +92,7 @@ export async function startMachinePage({ windows = {}, panels: mine = () => ({})
         const names = driven?.(hello, m);
         if (names && names.join() !== shown) { shown = names.join(); build(names); }
         const off = m.host.power.state === 'off';
-        dials({ q: index.map((j, i) => m.q[j] * axes[i].k), target: slot.map((k, i) => m.host.qTarget[k] * axes[i].k), lock: off ? 'Motors are off' : null });
+        dials({ q: index.map((j, i) => m.q[j] * axes[i].k), target: slot.map((k, i) => goalOf(m)[k] * axes[i].k), lock: off ? 'Motors are off' : null });
         loads.forEach((bar, i) => {
           const v = m.load?.[slot[i]] ?? 0;
           bar.set(v, `${Math.round(v * 100)} %`, v > HIGH ? 'bad' : 'ok');
