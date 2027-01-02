@@ -1,5 +1,5 @@
 // The shell's address and machine list, pure: ?m=<machine>&hub=<name>&view=<name> says where a link opens.
-/** @typedef {{ name: string, url: string, views: Record<string, string>, up?: boolean, self?: boolean, kind?: string, power?: string | null, sha?: string | null, uptime_s?: number, speed?: number, driver?: string | null }} Hub */
+/** @typedef {{ name: string, url: string, views: Record<string, string>, up?: boolean, self?: boolean, kind?: string, power?: string | null, sha?: string | null, uptime_s?: number, apart?: boolean, speed?: number, driver?: string | null }} Hub */
 /** @typedef {{ id: string, title: string, self?: boolean, hubs: Hub[] }} Machine */
 export const VIEWS = Object.freeze([['control', 'Control'], ['motions', 'Motions'], ['recordings', 'Recordings'], ['system', 'System']]);
 
@@ -21,8 +21,11 @@ export const address = (m, hub, view) => `?${new URLSearchParams({ m, hub, view 
 export const passed = (search) => [...new URLSearchParams(search)].filter(([k]) => !['m', 'hub', 'view', 'embed'].includes(k));
 
 /** The frame's address: the hub's view in embed mode. @param {Hub} hub @param {string} view @param {[string, string][]} [extra] */
-export function frameUrl(hub, view, extra = []) {
+export function frameUrl(hub, view, extra = [], own = '') {
   const url = new URL(hub.views[view] ?? hub.views.control, hub.url);
+  // a hub on the shell's own address is framed by that address's IPv6 spelling: another site to the browser, so another process, and a
+  // frame that hangs cannot hang the shell's Stop (ports alone do not separate processes on plain http)
+  if (hub.apart && url.hostname === own && /^\d+(\.\d+){3}$/.test(own)) url.hostname = `[::ffff:${own}]`;
   for (const [k, v] of extra) url.searchParams.set(k, v);
   url.searchParams.set('embed', '1');
   return url.href;

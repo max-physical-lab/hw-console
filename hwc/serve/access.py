@@ -78,7 +78,7 @@ class Allow:
             return False
         try:
             o, here = urlsplit(origin), urlsplit(f"//{request.host}")
-            sibling = o.username is None and o.password is None and o.hostname == here.hostname and o.port in self.siblings
+            sibling = o.username is None and o.password is None and canonical(o.hostname) == canonical(here.hostname) and o.port in self.siblings
             return o.netloc == request.host or sibling
         except ValueError:
             return False
@@ -94,7 +94,7 @@ class Allow:
             host = urlsplit(f"//{request.host}").hostname
         except ValueError:
             return f"host {request.host!r} is not a host name"
-        if host not in self.hosts:
+        if canonical(host) not in self.hosts:
             return f"host {request.host} is not this computer"
         origin = request.headers.get("Origin")
         if origin is not None and not self.own(request) and _hostname(origin) not in self.names and not self._stop_from_lab(request, origin):
@@ -111,6 +111,13 @@ class Allow:
         if ((b := _ip(self.bound)) is not None and _ip(peer) == b) or self._listed(peer):
             return None
         return f"{peer} is not on this host's allow-list ({self.hint})"
+
+
+def canonical(host: str | None) -> str | None:
+    """A host name as it is compared: an IPv4 address written as IPv6 (`::ffff:a.b.c.d`) is the IPv4 one. The app shell frames a hub
+    by that spelling (hwc/web/shell/route.js): to a browser another site than its own page, so the frame runs in its own process."""
+    ip = _ip(host)
+    return host if ip is None else str(ip)
 
 
 def _hostname(url: str) -> str | None:

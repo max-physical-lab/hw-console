@@ -6,7 +6,7 @@ import socket
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-from hwc.serve import hubs
+from hwc.serve import access, hubs
 
 OPS = {
     "hosts": {"main": {"ip": "100.64.0.2"}},
@@ -106,3 +106,9 @@ def test_the_overview_gets_speed_and_driver_and_the_computers_named_as_the_table
     assert (real["speed"], real["driver"]) == (0.5, "bot") and "host" not in real
     assert [c["name"] for c in d["computers"]] == ["me"]  # this one and the hub's are the same: listed once
     assert 0 <= d["computers"][0]["disk"] <= 1
+
+
+def test_an_address_written_as_ipv6_is_the_same_host():
+    allow = access.Allow.parse("", "100.64.0.2", siblings=[8731])
+    assert access.canonical("::ffff:6440:2") == "100.64.0.2"
+    assert access.canonical("::ffff:6440:2") in allow.hosts and access.canonical("::ffff:6440:3") not in allow.hosts

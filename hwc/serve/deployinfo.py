@@ -102,7 +102,7 @@ def handler(
     async def serve(_request: web.Request) -> web.Response:
         if not cached:  # git and the consumer's readers block: off the loop that sends the frames
             cached.append(await asyncio.get_running_loop().run_in_executor(None, build))
-        out: dict[str, Any] = {**cached[0], "uptime_s": round(time.time() - started, 1), "host": hostinfo.facts()}
+        out: dict[str, Any] = {**cached[0], "uptime_s": round(time.time() - started, 1), "host": hostinfo.facts(), "apart": True}  # (apart: may be framed by its IPv6 spelling, access.canonical)
         if (hub := _request.app.get(HUB)) is not None and (now := hub.now()):
             out["live"] = now
         if live_status is not None and (power := live_status()) is not None:

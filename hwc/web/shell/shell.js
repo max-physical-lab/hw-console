@@ -40,10 +40,10 @@ function choices(label) {
         }
         if (root.children[at_] !== a) root.insertBefore(a, root.children[at_] ?? null); // the list's order, whenever a link was made
         /** @type {HTMLElement} */ (a.lastChild).textContent = i.text;
-        if (i.picture) { // none until its page has drawn one; once there it stays
+        if (i.picture !== undefined) { // its room is kept from the start, so no button moves when a picture comes; once there it stays
           let img = a.querySelector('img');
           if (!img) a.prepend(img = el('img', { class: 'sh-pic', alt: '' }));
-          if (img.getAttribute('src') !== i.picture) img.setAttribute('src', i.picture);
+          if (i.picture && img.getAttribute('src') !== i.picture) img.setAttribute('src', i.picture);
         }
         if (i.href) a.setAttribute('href', i.href); else a.removeAttribute('href');
         a.setAttribute('aria-current', i.on ? 'page' : 'false');
@@ -111,7 +111,7 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
     // a hub that does not run gets no frame (a browser's error page is not a view of the app); one that came back is loaded then
     if (f || h.up === false) return f;
     const node = el('iframe', { class: 'off', title: `${machine.title} ${h.name} ${view}`, allow: 'clipboard-write; fullscreen' });
-    f = { node, said: {}, url: frameUrl(h, view, extra) };
+    f = { node, said: {}, url: frameUrl(h, view, extra, location.hostname) };
     extra = [];
     node.addEventListener('load', () => {
       send(f, { type: 'theme', theme: getTheme() });
@@ -165,7 +165,9 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
     } else if (own) warm(); // the overview shows every model: their pages draw them
   }
 
-  const both = (/** @type {import('./route.js').Machine} */ m) => current()?.said.both !== undefined && m.hubs.filter((h) => h.up !== false).length > 1;
+  // a page framed by the IPv6 spelling reaches only a hub that knows it (`apart`): an older one would refuse the other picture's socket
+  const both = (/** @type {import('./route.js').Machine} */ m) => current()?.said.both !== undefined && m.hubs.filter((h) => h.up !== false).length > 1
+    && (!current()?.node.src.includes('[::ffff:') || m.hubs.every((h) => h.up === false || h.apart));
 
   function paint() {
     const place = resolve(machines, at);
@@ -177,10 +179,11 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
       if (next) history.pushState(null, '', address(next.machine.id, next.hub.name, next.view));
       paint();
     };
+    // System is the lab's view: no machine is marked in it
     machinesNav.paint(machines.map((m) => {
       const to = resolve(machines, { m: m.id, hub: hub.name, view });
       const up = m.hubs.some((h) => h.up !== false);
-      return { id: m.id, text: m.title, on: m.id === machine.id, tone: up ? 'up' : 'off', title: up ? '' : `${m.title} is not running`, picture: pictureOf(m.id),
+      return { id: m.id, text: m.title, on: view !== 'system' && m.id === machine.id, tone: up ? 'up' : 'off', title: up ? '' : `${m.title} is not running`, picture: pictureOf(m.id),
         href: to ? address(m.id, to.hub.name, to.view) : null };
     }), (id) => go({ m: id }));
     hubsNav.paint(machine.hubs.slice().sort((a, b) => Number(b.name === 'sim') - Number(a.name === 'sim')).map((h) => ({

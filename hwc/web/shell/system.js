@@ -14,9 +14,9 @@ export function facts(m) {
   const up = hubs.filter((h) => h.up !== false);
   const name = (/** @type {import('./route.js').Hub} */ h) => h.name.toUpperCase();
   return {
-    hubs: hubs.map((h) => ({ id: h.name, text: name(h), state: h.up === false ? 'off' : BROKEN.includes(h.power ?? '') ? 'fault' : 'running' })),
+    hubs: hubs.map((h) => ({ id: h.name, text: name(h), state: h.up === false ? 'off' : BROKEN.includes(h.power ?? '') ? 'fault' : 'running',
+      power: h.up === false || h.power == null ? null : LIT.includes(h.power) })), // null: the hub reports none
     speed: up.find((h) => h.speed != null)?.speed ?? null,
-    power: up.filter((h) => h.power != null).map((h) => ({ text: name(h), on: LIT.includes(h.power ?? '') })),
     driver: up.filter((h) => h.driver).map((h) => `${name(h)}: ${h.driver}`).join(', '),
     wrong: up.filter((h) => BROKEN.includes(h.power ?? '')).map((h) => `${name(h)}: motor power fault.`).join(' '),
     info: up.map((h) => `${name(h)} ${String(h.sha ?? '').slice(0, 7)}, up ${age(h.uptime_s)}`).join(' · '),
@@ -26,10 +26,10 @@ export function facts(m) {
 /** @param {string} title @param {(hub: string) => void} open */
 function tile(title, open) {
   const pic = el('button', { type: 'button', class: 'sys-pic', 'aria-label': `${title}: version and uptime` });
-  const hubs = el('div', { class: 'sys-hubs' }), power = el('div', { class: 'sys-power' }), driver = el('p', { class: 'sys-driver' });
+  const hubs = el('div', { class: 'sys-hubs' }), driver = el('p', { class: 'sys-driver' });
   const wrong = el('p', { class: 'sys-wrong' }), info = el('p', { class: 'sys-info', hidden: '' });
   const speed = dial({ label: 'Speed', unit: 'x', max: 1, digits: 1 });
-  const root = card(title, pic, hubs, el('div', { class: 'sys-live' }, speed.root, power), driver, wrong, info);
+  const root = card(title, pic, hubs, el('div', { class: 'sys-live' }, speed.root), driver, wrong, info);
   root.classList.add('sys-tile');
   pic.addEventListener('click', () => { info.hidden = !info.hidden; });
   let last = '';
@@ -48,11 +48,11 @@ function tile(title, open) {
       if (text === last) return;
       last = text;
       hubs.replaceChildren(...f.hubs.map((h) => {
-        const b = el('button', { type: 'button', class: 'btn', 'data-state': h.state, title: h.state === 'off' ? `${h.text} is not running` : `open ${h.text}` }, el('i', { 'aria-hidden': 'true' }), h.text);
+        const b = el('button', { type: 'button', class: 'btn', 'data-state': h.state, title: h.state === 'off' ? `${h.text} is not running` : `open ${h.text}${h.power === null ? '' : h.power ? ', motor power on' : ', motor power off'}` }, el('i', { 'aria-hidden': 'true' }), h.text);
+        if (h.power !== null) b.append(el('span', { class: 'sys-bolt', 'data-on': h.power ? '1' : '0', role: 'img', 'aria-label': h.power ? 'motor power on' : 'motor power off' }, '⚡︎'));
         b.addEventListener('click', () => open(h.id));
         return b;
       }));
-      power.replaceChildren(...(f.power.length ? [el('span', {}, 'Motor power'), ...f.power.map((p) => el('span', { class: 'sys-lamp', 'data-on': p.on ? '1' : '0', title: p.on ? 'powered' : 'not powered' }, el('i', { 'aria-hidden': 'true' }), p.text))] : []));
       driver.textContent = f.driver ? `Driven by ${f.driver}` : '';
       wrong.textContent = f.wrong;
       info.textContent = f.info;

@@ -27,6 +27,7 @@ import aiohttp
 from aiohttp import web
 
 from hwc.serve import hostinfo
+from hwc.serve.access import canonical
 
 SCHEMA = "hwc.hubs/1"
 TIMEOUT_S = 1.0
@@ -73,6 +74,7 @@ async def probe(session: aiohttp.ClientSession, origin: str) -> dict[str, Any]:
         "power": power.get("state"),
         "sha": d.get("sha"),
         "uptime_s": d.get("uptime_s"),
+        **({"apart": True} if d.get("apart") else {}),
         **({"speed": live["speed"]} if "speed" in live else {}),
         **({"driver": driver} if driver else {}),
         **({"host": d["host"]} if "host" in d else {}),
@@ -126,7 +128,8 @@ async def hubs(ops: Ops, here: str, schema: str = SCHEMA) -> dict[str, Any]:
         said = dict(zip(origins, await asyncio.gather(*(probe(s, o) for o in origins)), strict=True))
 
     def mine(origin: str) -> bool:
-        return origin.endswith("//" + here)
+        to, at = urlsplit(origin), urlsplit(f"//{here}")
+        return (to.hostname, to.port) == (canonical(at.hostname), at.port)
 
     def told(origin: str) -> dict[str, Any]:
         return {k: v for k, v in said[origin].items() if k != "host"}

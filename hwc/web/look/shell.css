@@ -75,17 +75,14 @@ html[data-hub="real"] .sh-bar { box-shadow: inset 0 3px 0 var(--red); }
 .sys-pic img { width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
 .sys-hubs { display: flex; justify-content: center; gap: var(--space-4); }
 .sys-hubs button { display: flex; align-items: center; justify-content: center; gap: var(--space-2); min-width: 92px; min-height: 36px; font-weight: var(--weight-strong); }
-.sys-hubs i, .sys-lamp i { width: var(--mark-size); height: var(--mark-size); border-radius: 50%; box-shadow: inset 0 0 0 1px var(--ink-muted); }
+.sys-hubs i { width: var(--mark-size); height: var(--mark-size); border-radius: 50%; box-shadow: inset 0 0 0 1px var(--ink-muted); }
 .sys-hubs [data-state="running"] i { background: var(--ok-ink); box-shadow: none; }
 .sys-hubs [data-state="fault"] i { background: var(--red); box-shadow: none; }
 .sys-live { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
 .sys-live .dial { width: 96px; }
 .sys-live .dial[hidden] { display: none; }
-.sys-power { display: flex; align-items: center; gap: var(--space-4); color: var(--ink-muted); }
-.sys-power:empty { display: none; }
-.sys-lamp { display: flex; align-items: center; gap: var(--space-2); }
-.sys-lamp[data-on="1"] { color: var(--ink); }
-.sys-lamp[data-on="1"] i { background: var(--amber); box-shadow: 0 0 6px var(--amber); }
+.sys-bolt { color: var(--ink-muted); opacity: var(--disabled-opacity); }
+.sys-bolt[data-on="1"] { color: var(--amber); opacity: 1; }
 .sys-tile p { margin: 0; }
 .sys-tile p:empty, .sys-tile p[hidden] { display: none; }
 .sys-wrong { color: var(--bad-ink); font-weight: var(--weight-strong); }
