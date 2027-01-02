@@ -74,7 +74,7 @@ that says what moves (its joints), or a few lines per joint that `hwc new` write
    - `SKILL.md`
    - one call each: `artifact-type/v3/kernel/` + `cad.mjs`, `piece-1.txt` to `piece-5.txt`
    - `project/`: `main.asm.txt`, `manifest.txt`, `design.json`, every `*.part.txt` and `*.step*.txt` (no `*.mesh|stress|test.txt`)
-2. Set up `$cad` as `SKILL.md` says, then export (one long kernel run, in the background): `$cad model.export F/project
+2. Set up `$cad` as `SKILL.md` says (only its section `## To make or change the design` is needed: the setup line), then export (one long kernel run, in the background): `$cad model.export F/project
    '{"file":"x.json","minutes":20}'`. `x.json` lands in the directory you run it from. If it says `This needs more of the kernel`, fetch
    the files it names and run again.
    **From URDF / MJCF** instead: skip 1 and 2; the meshes lie beside the file. A GLB alone has no joints: write an MJCF for it.
