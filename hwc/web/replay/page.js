@@ -21,6 +21,7 @@
 //   onFrame(state, run, ctx)     after q/base are drawn at every change (player.js: t, i, q, base, extra, ended)
 // The transport (Play, Restart, the time, the speed) is locked 'No run is loaded' until a run is accepted. A failed open with no
 // run before it leaves none loaded (the pick shows none). A run whose robot_hash is not the build's plays with a warning.
+import '../shell/embed.js'; // inside the app shell: its theme, and no drawing while out of sight
 import { boot as hwcBoot } from '../shared/boot.js';
 import { getTheme, initTheme, setTheme, setThemeKey } from '../shared/theme.js';
 import { centerBetweenDocks, orbit } from '../operator/camera.js';

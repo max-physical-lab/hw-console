@@ -56,3 +56,4 @@ body { background: radial-gradient(ellipse at 50% 20%, var(--bg-center), var(--b
 .rkind[data-kind="real"] { color: var(--bad-ink); border-color: currentColor; } .rkind[data-kind="emu"] { color: var(--soft-ink); border-color: currentColor; }
 .ract { display: flex; align-items: center; gap: var(--space-2); } .rdl { font-size: var(--text-ui-s); color: var(--soft-ink); }
 @media (max-width: 600px) { .rruns .rrun { grid-template-columns: 3.5em minmax(0, 1fr); } .rruns .ract { grid-column: 1 / -1; } }
+html[data-embed] header.topbar { display: none; } /* the app shell's bar names the view */

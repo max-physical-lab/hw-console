@@ -15,6 +15,7 @@ import { cmd } from '../proto/cmd.js';
 import { inflight } from '../proto/inflight.js';
 import { rowOf, setVerbs } from '../verbmsg.js';
 import { el } from '../ui.js';
+import '../../shell/embed.js'; // inside the app shell: its bar names the view, its theme
 import { makeEditor } from './editor.js';
 import { makePlan } from './compileloop.js';
 import { makeRunData } from './rundata.js';
