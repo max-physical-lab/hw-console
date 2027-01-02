@@ -128,24 +128,25 @@ bool fw_reply_hazard(const fw_t *f, int leg) {
     return (!isnan(l->asked) && f->now < l->asked + FW_REPLY_PENDING) || f->now < l->reply_due;
 }
 
-static void f5(fw_t *f, int leg, double x, int rpm) {
+/* -> whether the drive gets it (now or from the queue) */
+static bool f5(fw_t *f, int leg, double x, int rpm) {
     fw_frame fr;
     /* an adopted drive (enabled at power-up) is never sent an absolute target: its command coordinates are its 0x31's shifted by a Δ no
      * register gives (servo42d-model §5), so "F5 where it reads" moves it by Δ, and the F3 0 of a Release then finds it running and is
      * refused (bench 12-04: leg 4 after a motor power cycle, every Release, Stop between or not). It is held by its own reference,
      * brought to rest by F7 (fw_boot.c adopted_at), and gets F5 only after a reboot's 0x92 */
-    if (f->leg[leg].adopted) return;
+    if (f->leg[leg].adopted) return false;
 #if FW_ENDLESS
-    if (fw_fold_holds(&f->leg[leg])) return;
+    if (fw_fold_holds(&f->leg[leg])) return false;
 #endif
-    if (f->nctl && fw_ctl_leg_waiting(f, leg)) return; /* a 0x92 or F3 for this drive is still waiting for its bus: its F5 would overtake it (the next tick sends it) */
+    if (f->nctl && fw_ctl_leg_waiting(f, leg)) return false; /* a 0x92 or F3 for this drive is still waiting for its bus: its F5 would overtake it (the next tick sends it) */
     /* a target the 24-bit F5 field cannot hold (or NaN) is a fault, not a clipped count or an undefined cast */
     double counts = x * (FW_ABS_AXIS / FW_TWO_PI);
     if (!(fabs(counts) <= 8388607.0)) {
         char m[96];
         snprintf(m, sizeof m, "leg %d: F5 target %.4g rad is outside the drive's range, not sent", leg, x);
         fw_fail(f, m, false);
-        return;
+        return false;
     }
     if (can42d_f5(&fr, f->addr[leg], (uint16_t)rpm, (uint8_t)f->cfg.acc, (int32_t)can42d_quant(x)))
         f->f5_clipped++;
@@ -154,14 +155,21 @@ static void f5(fw_t *f, int leg, double x, int rpm) {
     if (fw_reply_hazard(f, leg)) { /* waits with the control frames (the next F5 of its stream holds the same: one is queued per drive) */
         f->f5_deferred++;
         fw_ctl_push(f, leg, &fr);
-        return;
-    }
-    fw_tx(f, leg, &fr);
+    } else if (!fw_tx(f, leg, &fr))
+        return false;
+#if FW_F5_LEAD_MS
+    f->leg[leg].f5_counts = (int32_t)can42d_quant(x);
+    f->leg[leg].f5_full = rpm == (int)f->cfg.rpm;
+    f->leg[leg].f5_at = f->now;
+#endif
+    return true;
 }
 
 void fw_f5(fw_t *f, int leg, double x) {
 #if FW_F5_LEAD_MS
     f->leg[leg].ref_t = NAN; /* (at full speed: it is there before the next one) */
+    f->leg[leg].ref_to = x;
+    f->leg[leg].ref_v = 0.0;
     f->leg[leg].ref = x;
 #endif
     f5(f, leg, x, f->cfg.rpm);
@@ -179,10 +187,10 @@ static void fw_f5_match(fw_t *f, int leg, double x) {
     double to = can42d_quant(x) * (FW_TWO_PI / FW_ABS_AXIS), way = to - l->ref;
     double rpm = ceil(fabs(way) / (FW_F5_LEAD_MS * 1e-3) * (60.0 / FW_TWO_PI));
     int field = way == 0.0 || !(rpm < f->cfg.rpm) ? (int)f->cfg.rpm : (int)rpm; /* (there already: a stand is held at full speed) */
+    l->ref_t = f->now;
+    if (!f5(f, leg, x, field)) return; /* (not sent: the drive goes on as it was) */
     l->ref_to = to;
     l->ref_v = copysign(field * (FW_TWO_PI / 60.0), way);
-    l->ref_t = f->now;
-    f5(f, leg, x, field);
 }
 #endif
 
@@ -204,10 +212,21 @@ void fw_set_target_all(fw_t *f) { /* `self.target = N (q - c)`: the setter, the 
     fw_play_reset(&f->play);
 }
 
+#if FW_F5_LEAD_MS
+/* the drive has this very target at full speed, and got it not long ago */
+static bool stands(const fw_t *f, int leg, double x) {
+    const fw_leg *l = &f->leg[leg];
+    return l->f5_full && l->f5_counts == (int32_t)can42d_quant(x) && f->now < l->f5_at + FW_F5_REFRESH;
+}
+#endif
+
 /* an F5 to drive `leg` whose hold is centred at `mid` (G474 s): the trajectory LAG before it while on
  * and streaming, else the target in force */
 void fw_stream(fw_t *f, int leg, double mid) {
     if (f->state != FW_ON || !fw_play_on(&f->play)) {
+#if FW_F5_LEAD_MS
+        if (stands(f, leg, f->leg[leg].target)) return;
+#endif
         if (isfinite(f->leg[leg].target)) fw_f5(f, leg, f->leg[leg].target);
         return;
     }
@@ -217,7 +236,7 @@ void fw_stream(fw_t *f, int leg, double mid) {
     fw_q_range(f, leg, &lo, &hi);
     q = q < lo ? lo : q > hi ? hi : q;
 #if FW_F5_LEAD_MS
-    fw_f5_match(f, leg, motor(f, leg, q));
+    if (!stands(f, leg, motor(f, leg, q))) fw_f5_match(f, leg, motor(f, leg, q));
 #else
     fw_f5(f, leg, motor(f, leg, q));
 #endif

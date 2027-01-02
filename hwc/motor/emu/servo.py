@@ -145,6 +145,9 @@ def stall_err(kp: float, tick: float, rpm: float) -> float:
     return math.radians(math.ceil(math.degrees(STALL_MARGIN * w * (1 / kp + tick / 2))))
 
 
+CLOSE_RPM = 1500.0  # SR_CLOSE's top speed (servo42d-model §3)
+
+
 def f5_slew(acc: int) -> float:
     return math.inf if acc == 0 else 20000 / (256 - acc) * RPM
 
@@ -168,8 +171,13 @@ class Servo:
         p, q = self.p, self.queue
         while q and q[0][0] <= t:
             _, self.target, self.v, self.slew = q.popleft()
-        if self.slew == math.inf:
-            self.r, self.rd = self.target, 0.0
+        cap = self.v
+        if self.slew == math.inf:  # acc 0: the speed field limits the reference, which moves to the target at it
+            step = self.v * p["dt"]
+            self.r, self.rd = self.r + _clip(self.target - self.r, step), 0.0
+            # (not the velocity loop below the drive's top speed: this P-only loop would lose a loaded axis moving slowly, which a
+            # SERVO42D does not; after a blockage it therefore catches up faster than the bench's drive)
+            cap = max(self.v, CLOSE_RPM * RPM)
         else:
             e = self.target - self.r
             vdes = _sign(e) * min(self.v, math.sqrt(2 * self.slew * abs(e)))
@@ -178,6 +186,6 @@ class Servo:
         # Ki, as the bench saw it: a standing error decays with p["ti"] s (protection §7). Absent: none (the fit's P-only cascade).
         if "ti" in p:
             self.bias = _clip(self.bias + (self.r - theta) * p["dt"] / p["ti"], INTEGRAL_MAX)
-        w = _clip(p["kp"] * (self.r + self.bias - theta) + p["ff"] * self.rd, self.v)
+        w = _clip(p["kp"] * (self.r + self.bias - theta) + p["ff"] * self.rd, cap)
         a = p["kv"] * (w - omega)
         return _clip(a, ceiling(p, a, omega))

@@ -12,7 +12,8 @@ A port that ends is started again RESTART_S later, as the machine's service mana
 `kill` (the process dies), `freeze <s>` (the computer stands still for s), `unplug <s>` (the adapters leave the USB for s),
 `lag <s>` (what the adapters have for the computer stands s in the USB, once, then comes), `cut <s>` (the drives' supply drops
 outside the host for s, whatever the controller says).
-`mark` starts the record of where the axes truly are, `span` says it: `SIM span [lo, ...] [hi, ...]` rad.
+`mark` starts the record of where the axes truly are, `span` says it: `SIM span [lo, ...] [hi, ...]` rad; `f5` says the F5s the
+drives got since: `SIM f5 [[leg, s, speed rpm], ...]`.
 Stdin's EOF stops it."""
 
 from __future__ import annotations
@@ -233,6 +234,8 @@ def fail(line: str, port: Port, adapter: Adapter, span: Span) -> float:
         span.mark()
     elif word == "span":
         span.say()
+    elif word == "f5":
+        span.say_f5()
     elif word == "lag":
         adapter.held = adapter.t() + float(arg[0])
     elif word == "cut":
@@ -271,6 +274,7 @@ class Span:
 
     def mark(self) -> None:
         self.lo = self.hi = self.world.p.outputs().copy()
+        self.since = self.world.p.t
 
     def take(self) -> None:
         now = self.world.p.outputs()
@@ -280,6 +284,14 @@ class Span:
         print(
             f"SIM span {json.dumps([self.lo.tolist(), self.hi.tolist()])}", flush=True
         )
+
+    def say_f5(self) -> None:
+        got = [
+            [e[1], e[0], e[4]]
+            for e in self.world.p.drives[0].log  # (one record, of all drives)
+            if e[2] == "f5" and e[0] >= self.since
+        ]
+        print(f"SIM f5 {json.dumps(got)}", flush=True)
 
 
 def send(fd: int, buf: bytearray) -> None:

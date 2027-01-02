@@ -120,6 +120,16 @@ class Host:
         self.sim.stdin.write(line + "\n")
         self.sim.stdin.flush()
 
+    def f5s(self) -> np.ndarray:
+        """The F5s the drives got since the last `mark`: (leg, s, speed rpm) each."""
+        self.fail("f5")
+        assert self.sim.stdout
+        while True:
+            line = self.sim.stdout.readline()
+            assert line, "the simulation ended"
+            if line.startswith("SIM f5 "):
+                return np.array(json.loads(line.removeprefix("SIM f5 ")))
+
     def span(self) -> tuple[np.ndarray, np.ndarray]:
         """The simulation's truth since the last `mark`: the lowest and highest the axes have been, rad."""
         self.fail("span")
@@ -251,6 +261,36 @@ def test_a_released_machine_left_alone_takes_the_next_enable_where_it_stood(host
     assert host.health.misses == (0, 0)
     np.testing.assert_allclose(host.q(), q, atol=math.radians(0.2))
     host.move([0.0, math.radians(5)], 1.0)
+
+
+def test_a_moving_axis_is_sent_the_paths_speed_and_a_standing_one_is_left_in_peace(
+    host,
+):
+    """A dash to each target (every F5 at the drive's top speed) and one F5 repeated while it stands are both loud on the real
+    drives (gimbal, 2027-01-02)."""
+    host.switch_on_and_enable()
+    host.pump(lambda: host.health.quiet[1] == 1, 10)
+    start = host.q()
+    host.send(wire.MotionCmd(4, host.health.quiet[0]))
+    t0 = time.monotonic()
+
+    def ramp():
+        s = time.monotonic() - t0
+        way = s * s if s < 0.5 else s - 0.25  # up to 1 rad/s in 0.5 s
+        return wire.Target(s, start + np.array([way, 0.0]))
+
+    host.pump(lambda: time.monotonic() - t0 > 0.5, 5, stream=ramp)
+    host.fail("mark")
+    host.pump(lambda: time.monotonic() - t0 > 1.5, 5, stream=ramp)
+    got = host.f5s()
+    rpm = got[got[:, 0] == 0, 2]
+    path = 1.0 * 6.0 * 60.0 / (2 * math.pi)  # (pan turns its motor six times)
+    assert 0.8 * path < np.median(rpm) < 1.2 * path
+    host.rest(1.0)
+    host.fail("mark")
+    host.rest(1.0)
+    standing = host.f5s()
+    assert 0 < np.sum(standing[:, 0] == 0) <= 12  # (one per FW_F5_REFRESH)
 
 
 def test_replies_that_stood_in_the_usb_under_a_fast_move_are_no_restarted_drive(host):

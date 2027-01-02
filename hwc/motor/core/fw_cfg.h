@@ -172,6 +172,9 @@ static const double fw_ft_t[9] = {FW_FT(0), FW_FT(1), FW_FT(2), FW_FT(3), FW_FT(
 #ifndef FW_F5_LEAD_MS
 #define FW_F5_LEAD_MS 0
 #endif
+/* s after which the stream sends a standing target again (a lost frame is made good), where FW_F5_LEAD_MS is on. A drive whines while one and the
+ * same F5 keeps coming: on the gimbal (2027-01-02) 165 mg at 736 Hz holding with an F5 every 3.75 ms, 68 mg and no 736 Hz without */
+#define FW_F5_REFRESH 0.1
 #define FW_CURRENT_MA_MIN 100  /* 0x83, the no-save form: each drive's working current comes from the host's CONFIG (host/base/currents.py), within */
 #define FW_CURRENT_MA_MAX 3000 /* the 42D's own range (servo42d/04: max 3000) */
 /* the boot's provisioning numbers (stall, silence, the F5 speed, the default working current, the work
