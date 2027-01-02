@@ -5,12 +5,12 @@
 import { button, el } from '../ui/index.js';
 import { getTheme, initTheme } from '../shared/theme.js';
 import { systemView } from './system.js';
-import { address, frameUrl, passed, resolve, VIEWS } from './route.js';
+import { address, frameUrl, mapped, passed, resolve, VIEWS } from './route.js';
 
 const POLL_MS = 2000;
 const STOP_MS = 1500; // a Stop not confirmed by then is said to be unconfirmed
 const SAID_MS = 5000;
-const READY_MS = 3000; // a frame by the IPv6 spelling that has said nothing by then is reloaded by the plain address
+const ROUTE_MS = 10000; // the IPv6 spelling has this long after the plain address has answered; then there is no route to it here
 const WARM_MS = 1500; // the other machines' pages start this long after the one on screen, so it has the line first
 const PICTURE = 'hwc.portrait.'; // + machine id: its model's picture, as its own page last drew it (kept: a machine that is off has one)
 
@@ -22,6 +22,23 @@ const keep = (id, picture) => { try { localStorage.setItem(PICTURE + id, picture
 /** What this address's own pages keep in the browser (not the shell's pictures), for a frame of theirs under another address. */
 function carried() {
   try { return `hwc.carry:${JSON.stringify(Object.fromEntries(Object.entries(localStorage).filter(([k]) => !k.startsWith(PICTURE))))}`; } catch { return ''; }
+}
+
+/** Whether this browser (and what is between) opens the shell's address by its IPv6 spelling. The same small request goes to both
+ * spellings at the same moment, so a slow machine or line slows both alike: no only when the plain one answers and the other is
+ * refused or has no route. */
+function opens() {
+  const other = mapped(location.hostname);
+  if (!other) return Promise.resolve(false);
+  const cut = new AbortController();
+  const ask = (/** @type {string} */ host, /** @type {AbortSignal=} */ signal) =>
+    fetch(`${location.protocol}//${host}:${location.port || 80}/api/deploy`, { method: 'HEAD', mode: 'no-cors', cache: 'no-store', signal });
+  const plain = ask(location.hostname);
+  const spelled = ask(other, cut.signal).then(() => true, () => false);
+  return plain.then(() => {
+    const t = setTimeout(() => cut.abort(), ROUTE_MS);
+    return spelled.finally(() => clearTimeout(t));
+  }, () => true); // the plain one does not answer either: not the spelling's fault
 }
 
 /** One choice of a few, each a link to a place. @param {string} label */
@@ -73,8 +90,8 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
   stage.append(empty, system.root);
   root.append(bar, stage);
 
-  let plainOnly = false; // this browser (or what is between) does not open the IPv6 spelling
-  /** @type {Map<string, { node: HTMLIFrameElement, said: Record<string, any>, url: string, heard?: boolean }>} */
+  let spell = /** @type {boolean | null} */ (null); // frames go by the IPv6 spelling; null until asked, and no frame is made before
+  /** @type {Map<string, { node: HTMLIFrameElement, said: Record<string, any>, url: string }>} */
   const frames = new Map();
   let machines = /** @type {import('./route.js').Machine[]} */ ([]);
   let computers = /** @type {{ name: string }[]} */ ([]);
@@ -116,24 +133,11 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
     const id = `${machine.id}/${h.name}/${view}`;
     let f = frames.get(id);
     // a hub that does not run gets no frame (a browser's error page is not a view of the app); one that came back is loaded then
-    if (f || h.up === false) return f;
+    if (f || h.up === false || spell === null) return f;
     const node = el('iframe', { class: 'off', title: `${machine.title} ${h.name} ${view}`, allow: 'clipboard-write; fullscreen' });
-    const plain = frameUrl(h, view, extra);
-    f = { node, said: {}, url: plainOnly ? plain : frameUrl(h, view, extra, location.hostname) };
+    f = { node, said: {}, url: frameUrl(h, view, extra, spell ? location.hostname : '') };
+    if (f.url !== frameUrl(h, view, extra) && new URL(h.url).origin === location.origin) node.name = carried();
     extra = [];
-    if (f.url !== plain) {
-      if (new URL(h.url).origin === location.origin) node.name = carried();
-      // a page that stays blank is worse than an unprotected Stop: silent while its hub answers, it is loaded the plain way, once
-      const made = f;
-      setTimeout(() => {
-        if (made.heard) return;
-        fetch(new URL('/api/deploy', h.url).href, { mode: 'no-cors', signal: AbortSignal.timeout(STOP_MS) }).then(() => {
-          if (made.heard) return;
-          plainOnly = true;
-          node.src = made.url = plain;
-        }, () => {}); // the hub does not answer either: not the address's fault
-      }, READY_MS);
-    }
     node.addEventListener('load', () => {
       send(f, { type: 'theme', theme: getTheme() });
       send(f, { type: 'show', on: key === id });
@@ -175,8 +179,8 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
     else if (moved && document.activeElement?.tagName === 'IFRAME') /** @type {HTMLElement} */ (document.activeElement).blur(); // keys never stay with a hidden page
     system.root.hidden = !own;
     if (own) system.paint(machines, pictureOf, computers);
-    empty.textContent = f || own ? '' : `${shownName} is not running`;
-    empty.hidden = !!f || own;
+    empty.textContent = f || own || spell === null ? '' : `${shownName} is not running`;
+    empty.hidden = !!f || own || spell === null;
     document.title = shownName;
     document.documentElement.dataset.hub = place.hub.name;
     paintEnd();
@@ -227,7 +231,6 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
     const found = [...frames].find(([, o]) => o.node.contentWindow === e.source);
     if (!found) return;
     const [id, f] = found;
-    f.heard = true;
     if (e.data.type !== 'report') return;
     const { hwc: _h, type: _t, picture, ...said } = e.data;
     f.said = said;
@@ -252,6 +255,7 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
   initTheme(() => frames.forEach((f) => send(f, { type: 'theme', theme: getTheme() })));
 
   const read = () => get().then((doc) => { machines = doc.machines; computers = doc.computers ?? []; paint(); }, () => {});
+  opens().then((yes) => { spell = yes; paint(); });
   read();
   setInterval(() => { if (document.visibilityState === 'visible') read(); }, poll);
   return { paint, set: (/** @type {import('./route.js').Machine[]} */ list) => { machines = list; paint(); } };

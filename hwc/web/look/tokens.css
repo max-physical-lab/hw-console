@@ -68,6 +68,7 @@
   --hover: rgba(0, 0, 0, 0.05);
   --shadow-raised: 0 12px 40px rgba(0, 0, 0, 0.35); /* the phone's open bar */
   --shadow-sheet: 0 -8px 30px rgba(0, 0, 0, 0.18);  /* the phone's sheet, rising */
+  --picture-shadow: drop-shadow(0 0 1px rgba(0, 0, 0, 0.45)) drop-shadow(0 6px 8px rgba(0, 0, 0, 0.2)); /* a model's picture: a white one still has an edge on a white card */
 
   /* backdrop: soft studio gradient behind the transparent canvas */
   --bg-center: #f7f7f5;

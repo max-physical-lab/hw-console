@@ -15,7 +15,7 @@ html[data-hub="real"] .sh-bar { box-shadow: inset 0 3px 0 var(--red); }
 .sh-set a i { display: none; width: var(--mark-size); height: var(--mark-size); border-radius: 50%; }
 /* the machines: its model's picture, its name, a dot for running or not */
 .sh-bar > .sh-set:first-child a { min-height: 38px; padding: 0 var(--space-3) 0 var(--space-2); }
-.sh-set a .sh-pic { width: 32px; height: 32px; flex: none; }
+.sh-set a .sh-pic { width: 32px; height: 32px; flex: none; filter: var(--picture-shadow); }
 .sh-set a .sh-pic:not([src]) { visibility: hidden; } /* room, no square */
 .sh-set a[data-tone="up"] i, .sh-set a[data-tone="off"] i { display: block; order: 1; background: var(--ok-ink); }
 .sh-set a[data-tone="off"] i { background: none; box-shadow: inset 0 0 0 1px var(--ink-muted); }
@@ -73,7 +73,7 @@ html[data-hub="real"] .sh-bar { box-shadow: inset 0 3px 0 var(--red); }
 .sys-tile > h2 { justify-content: center; margin: 0; }
 .sys-tile > h2 > :last-child { margin-left: 0; }
 .sys-pic { display: grid; grid-template: 100% / 100%; place-items: center; height: clamp(180px, 26vh, 320px); padding: 0; border: 0; background: none; cursor: pointer; }
-.sys-pic img { width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
+.sys-pic img { filter: var(--picture-shadow); width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
 .sys-hubs { display: flex; justify-content: center; gap: var(--space-4); }
 .sys-hubs button { display: flex; align-items: center; justify-content: center; gap: var(--space-2); min-width: 92px; min-height: 36px; font-weight: var(--weight-strong); }
 .sys-hubs i { width: var(--mark-size); height: var(--mark-size); border-radius: 50%; box-shadow: inset 0 0 0 1px var(--ink-muted); }

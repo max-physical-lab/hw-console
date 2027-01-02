@@ -1,8 +1,7 @@
 // A machine's page inside the app shell (web/shell/shell.js): `?embed=1` in a frame. The shell owns the bar (which machine, which hub,
 // the view, the state, who drives, Stop), so the page hides its own switcher and title and tells the shell what the bar shows.
 // hwc's console, lease and power card report by themselves; a page built otherwise calls embed({stop}) and report().
-//   page -> shell  {hwc:'shell', type:'ready'}: it opened (the shell else reloads it by the hub's plain address)
-//                  {hwc:'shell', type:'report', state?, tone?, driver?, both?}
+//   page -> shell  {hwc:'shell', type:'report', state?, tone?, driver?, both?}
 //   shell -> page  {hwc:'shell', type:'stop' | 'show' | 'theme' | 'both', on?, theme?}
 import { setTheme } from '../shared/theme.js';
 
@@ -82,7 +81,6 @@ function takeOver() {
 
 if (embedded) {
   takeOver();
-  window.parent.postMessage({ hwc: 'shell', type: 'ready' }, '*');
   throttleHidden();
   document.documentElement.dataset.embed = '';
   window.addEventListener('message', (e) => {
