@@ -48,3 +48,19 @@ test('the baked sheet keeps its name and corners with a few triangles, packed, t
     assert.ok(Math.abs(Math.min(...along)) < 0.05 && Math.abs(Math.max(...along) - 40) < 0.05);
   }
 });
+
+test('a preview texture is averaged down; what is not averaged is kept', async () => {
+  const { shrinkPng } = await import('../hwc/pngsmall.mjs');
+  // 4 x 2 RGB, rows with filter 0: left half 10, right half 30
+  const row = Buffer.from([0, 10, 10, 10, 10, 10, 10, 30, 30, 30, 30, 30, 30]);
+  const { deflateSync, inflateSync, crc32 } = await import('node:zlib');
+  const chunk = (kind, data) => { const b = Buffer.alloc(12 + data.length); b.writeUInt32BE(data.length, 0); b.write(kind, 4, 'latin1'); data.copy(b, 8); b.writeUInt32BE(crc32(b.subarray(4, 8 + data.length)), 8 + data.length); return b; };
+  const ihdr = Buffer.from([0, 0, 0, 4, 0, 0, 0, 2, 8, 2, 0, 0, 0]);
+  const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(Buffer.concat([row, row]))), chunk('IEND', Buffer.alloc(0))]);
+  const small = shrinkPng(png, 2);
+  assert.equal(small.readUInt32BE(16), 2);
+  assert.equal(small.readUInt32BE(20), 1);
+  assert.deepEqual([...inflateSync(small.subarray(41, 41 + small.readUInt32BE(33)))], [0, 10, 10, 10, 30, 30, 30]);
+  assert.equal(shrinkPng(png, 64), null);
+  assert.equal(shrinkPng(Buffer.from('not a png'), 2), null);
+});

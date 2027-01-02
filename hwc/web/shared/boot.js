@@ -77,7 +77,7 @@ export async function boot(container, status, { coalesce = false, simplify = 0, 
   return { v, parts, kin, drawn, robot, raw, catalog, robotHash: await hash, ...more };
 }
 
-// The preview's geometry replaced by the display model's, part for part: same nodes, so nothing moves. A failed download leaves
+// The preview's geometry and textures replaced by the display model's, part for part: same nodes, so nothing moves. A failed download leaves
 // the preview, said in the console.
 async function sharpen(v, parts, drawn, url) {
   try {
@@ -87,6 +87,8 @@ async function sharpen(v, parts, drawn, url) {
       if (!from) throw new Error(`${url}: part ${id} of the preview is not in it`);
       part.geometry.dispose();
       part.geometry = from.geometry;
+      const now = /** @type {any} */ (part.material), sharp = /** @type {any} */ (from.material);
+      if (now.map && sharp.map) now.map = sharp.map; // the preview's textures are small
     }
     drawn.batches.refill();
     v.stage.moved();

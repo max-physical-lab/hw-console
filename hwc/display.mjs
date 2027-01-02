@@ -1,13 +1,14 @@
 // The display model: a GLB made small for drawing it, from the model as built. Same nodes, meshes, names and materials; each part
 // simplified until its surface would move more than a bound in millimetres (the GLB's unit), then packed with EXT_meshopt_compression:
 // positions stay float32 (exponential filter), normals become octahedral int8, indices are reordered for the codec. A preview is the
-// same at a coarse bound without normals or small parts, small enough to draw while the display model downloads.
+// same at a coarse bound without normals or small parts, its textures small, small enough to draw while the display model downloads.
 //   node display.mjs <model.glb> <out.glb> <error mm> [<preview.glb> <preview error mm>]
 // Prints one JSON line per file written: triangles before and after, bytes.
 // Not gltfpack: it bounds error relative to each mesh, not in millimetres, and its quantization moves the parts' names and transforms.
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { MeshoptEncoder as E } from './web/vendor/meshoptimizer/meshopt_encoder.mjs';
 import { MeshoptSimplifier as S } from './web/vendor/meshoptimizer/meshopt_simplifier.mjs';
+import { shrinkPng } from './pngsmall.mjs';
 
 const GLB_MAGIC = 0x46546c67, MESHOPT = 'EXT_meshopt_compression', QUANT = 'KHR_mesh_quantization';
 const SIZE = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 };
@@ -18,6 +19,7 @@ const ARRAY_BUFFER = 34962, ELEMENT_ARRAY_BUFFER = 34963;
 const BITS = 13, PREVIEW_BITS = 9; // positions' mantissa: under 0.07 mm, and 1 mm, at half a metre from the origin
 const PREVIEW_LARGE = 80; // mm: a larger part keeps its outline in a preview
 const PREVIEW_SMALL = 15; // mm: a part no larger waits for the display model (a preview keeps one triangle of it, for its name)
+const PREVIEW_PIXELS = 64; // a preview's textures, longer side: the page swaps the full ones in with the geometry
 const NORMAL_WEIGHT = 0.5; // how much a normal's change counts against a collapse, beside millimetres of surface
 
 function readGlb(file) {
@@ -122,7 +124,8 @@ function bake(source, error, coarse) {
   for (const image of gltf.images ?? []) {
     if (image.bufferView === undefined) continue;
     const old = source.gltf.bufferViews[image.bufferView], bytes = source.bin.subarray(old.byteOffset ?? 0, (old.byteOffset ?? 0) + old.byteLength);
-    image.bufferView = views.push({ buffer: 0, byteOffset: append(bytes), byteLength: bytes.byteLength }) - 1;
+    const kept = (coarse && shrinkPng(bytes, PREVIEW_PIXELS)) || bytes;
+    image.bufferView = views.push({ buffer: 0, byteOffset: append(kept), byteLength: kept.byteLength }) - 1;
   }
   const add = (list) => [...new Set([...(list ?? []), MESHOPT, QUANT])];
   gltf.extensionsUsed = add(gltf.extensionsUsed);
