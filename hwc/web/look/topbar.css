@@ -87,3 +87,4 @@ body.sim-paused .chip-row { top: calc(var(--bar-bottom, var(--bar-h)) + var(--sp
 .topbar.more .sec { flex-wrap: nowrap; padding: var(--space-1) 0; }
 .topbar.more .sec + .sec { border-left: 0; margin-left: 0; padding: var(--space-2) 0 0; border-top: 1px solid var(--sys-line); margin-top: var(--space-2); }
 .topbar.more .sec > b { min-width: 6.5ch; }
+html[data-embed] .topbar.sys > h1 { display: none; } /* the app shell's bar names the machine and SIM | REAL */

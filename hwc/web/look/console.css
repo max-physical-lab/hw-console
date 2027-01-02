@@ -34,6 +34,8 @@
 /* inside the app shell (web/shell/): its bar says which machine and holds the page's top edge */
 html[data-embed] .console .head, html[data-embed] .machine-edge { display: none; }
 /* the shell's bar holds the one Stop (it presses this one too): visibility keeps the card's grid, and click() still works */
+/* the bar says who drives: only a button that acts (Take control) keeps the row */
+html[data-embed] .console .driver:not(:has(button:not([hidden]))), html[data-embed] .console .lease > :is(b, .lword) { display: none; }
 html[data-embed] [data-stop] { visibility: hidden; }
 html[data-embed] .stopdock { display: none; }
 

@@ -1,7 +1,7 @@
 /* The app shell (web/shell/): one bar across the width, the machine's page under it. Nothing of the page can reach under the bar. */
 html, body.shell { height: 100%; margin: 0; overflow: hidden; }
 body.shell { display: flex; flex-direction: column; background: var(--bg-edge); font: var(--text-ui) var(--font-ui); color: var(--ink); }
-.sh-bar { display: flex; align-items: center; gap: var(--space-5); height: 48px; padding: 0 var(--space-5); flex: none;
+.sh-bar { display: flex; align-items: center; gap: var(--space-5); height: 52px; padding: 0 var(--space-5); flex: none;
   border-bottom: 1px solid var(--card-line); background: var(--card); white-space: nowrap; }
 html[data-hub="real"] .sh-bar { box-shadow: inset 0 3px 0 var(--red); }
 .sh-set { display: flex; gap: 2px; }
@@ -13,6 +13,12 @@ html[data-hub="real"] .sh-bar { box-shadow: inset 0 3px 0 var(--red); }
 .sh-set a[aria-current="page"] { background: var(--field); color: var(--ink); font-weight: var(--weight-strong); }
 .sh-set a[data-tone="off"] { opacity: var(--disabled-opacity); }
 .sh-set a i { display: none; width: var(--mark-size); height: var(--mark-size); border-radius: 50%; }
+/* the machines: its model's picture, its name, a dot for running or not */
+.sh-bar > .sh-set:first-child a { min-height: 38px; padding: 0 var(--space-3) 0 var(--space-2); }
+.sh-set a .sh-pic { width: 32px; height: 32px; flex: none; }
+.sh-set a b.sh-pic { display: grid; place-content: center; border-radius: var(--radius-control); background: var(--field); color: var(--ink-muted); }
+.sh-set a[data-tone="up"] i, .sh-set a[data-tone="off"] i { display: block; order: 1; background: var(--ok-ink); }
+.sh-set a[data-tone="off"] i { background: none; box-shadow: inset 0 0 0 1px var(--ink-muted); }
 .sh-set a[data-tone="sim"] i, .sh-set a[data-tone="real"] i { display: block; background: var(--sky); }
 .sh-set a[data-tone="real"] i { background: var(--red); }
 .sh-end { display: flex; align-items: center; gap: var(--space-5); margin-left: auto; min-width: 0; }
@@ -39,4 +45,12 @@ html[data-hub="real"] .sh-bar { box-shadow: inset 0 3px 0 var(--red); }
   .sh-set + .sh-set { padding-left: var(--space-3); }
   .sh-bar > .sh-set:nth-child(2), .sh-bar > .sh-set:nth-child(3) { padding-left: 0; border-left: 0; }
   .sh-driver { display: none; }
+}
+
+/* phone: five machines in one line, each its picture over its name */
+@media (max-width: 600px) {
+  .sh-bar > .sh-set:first-child { order: 0; flex: none; width: 100%; justify-content: space-between; }
+  .sh-bar > .sh-set:first-child a { flex-direction: column; gap: 0; flex: 1; min-width: 0; padding: var(--space-1) 0; position: relative; font-size: var(--text-ui-s); }
+  .sh-bar > .sh-set:first-child a i { position: absolute; top: 4px; right: 12px; }
+  .sh-end { order: 3; margin-left: auto; }
 }

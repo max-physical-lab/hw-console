@@ -10,12 +10,18 @@ const POLL_MS = 2000;
 const STOP_MS = 1500; // a Stop not confirmed by then is said to be unconfirmed
 const SAID_MS = 5000;
 const WARM_MS = 1500; // the other machines' pages start this long after the one on screen, so it has the line first
+const PICTURE = 'hwc.portrait.'; // + machine id: its model's picture, as its own page last drew it (kept: a machine that is off has one)
+
+/** @param {string} id */
+const kept = (id) => { try { return localStorage.getItem(PICTURE + id) ?? ''; } catch { return ''; } };
+/** @param {string} id @param {string} picture */
+const keep = (id, picture) => { try { localStorage.setItem(PICTURE + id, picture); } catch { /* shown for this visit only */ } };
 
 /** One choice of a few, each a link to a place. @param {string} label */
 function choices(label) {
   const root = el('nav', { class: 'sh-set', 'aria-label': label });
   const made = /** @type {Map<string, HTMLAnchorElement>} */ (new Map());
-  /** @param {{ id: string, text: string, href: string | null, on: boolean, tone?: string, title?: string }[]} items @param {(id: string) => void} go */
+  /** @param {{ id: string, text: string, href: string | null, on: boolean, tone?: string, title?: string, picture?: string }[]} items @param {(id: string) => void} go */
   return {
     root,
     paint(items, go) {
@@ -33,6 +39,15 @@ function choices(label) {
           root.append(a);
         }
         /** @type {HTMLElement} */ (a.lastChild).textContent = i.text;
+        if (i.picture !== undefined) {
+          let pic = /** @type {HTMLElement | null} */ (a.querySelector('.sh-pic'));
+          if (!pic || pic.dataset.of !== i.picture) { // its first letter until its page has drawn one
+            pic?.remove();
+            pic = i.picture ? el('img', { class: 'sh-pic', alt: '', src: i.picture }) : el('b', { class: 'sh-pic', 'aria-hidden': 'true' }, i.text.slice(0, 1));
+            pic.dataset.of = i.picture;
+            a.prepend(pic);
+          }
+        }
         if (i.href) a.setAttribute('href', i.href); else a.removeAttribute('href');
         a.setAttribute('aria-current', i.on ? 'page' : 'false');
         a.dataset.tone = i.tone ?? '';
@@ -57,6 +72,7 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
   /** @type {Map<string, { node: HTMLIFrameElement, said: Record<string, any>, url: string }>} */
   const frames = new Map();
   let machines = /** @type {import('./route.js').Machine[]} */ ([]);
+  const pictures = /** @type {Map<string, string>} */ (new Map());
   const ask = new URLSearchParams(location.search);
   let at = { m: ask.get('m'), hub: ask.get('hub'), view: ask.get('view') }, key = '';
   let extra = passed(location.search); // for the first page only
@@ -159,12 +175,13 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
     machinesNav.paint(machines.map((m) => {
       const to = resolve(machines, { m: m.id, hub: hub.name, view });
       const up = m.hubs.some((h) => h.up !== false);
-      return { id: m.id, text: m.title, on: m.id === machine.id, tone: up ? '' : 'off', title: up ? '' : `${m.title} is not running`,
+      return { id: m.id, text: m.title, on: m.id === machine.id, tone: up ? 'up' : 'off', title: up ? '' : `${m.title} is not running`, picture: pictures.get(m.id) ?? kept(m.id),
         href: to ? address(m.id, to.hub.name, to.view) : null };
     }), (id) => go({ m: id }));
     hubsNav.paint(machine.hubs.slice().sort((a, b) => Number(b.name === 'sim') - Number(a.name === 'sim')).map((h) => ({
       id: h.name, text: h.name.toUpperCase(), on: h.name === hub.name, tone: h.up === false ? 'off' : h.name,
-      title: h.up === false ? `${h.name.toUpperCase()} is not running` : '', href: address(machine.id, h.name, view),
+      title: h.up === false ? `${h.name.toUpperCase()} is not running`
+        : h.power === 'fault' ? `${h.name.toUpperCase()}: motor power fault` : h.name === 'real' ? 'the real machine' : '', href: address(machine.id, h.name, view),
     })).concat(both(machine) ? [{ id: 'both', text: 'BOTH', on: !!current()?.said.both, tone: '', title: 'the other one beside this, view only', href: address(machine.id, hub.name, view) }] : []),
     (id) => {
       if (id === 'both') return send(current(), { type: 'both', on: !current()?.said.both });
@@ -179,10 +196,17 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
 
   window.addEventListener('message', (e) => {
     if (e.data?.hwc !== 'shell' || e.data.type !== 'report') return;
-    const f = [...frames.values()].find((o) => o.node.contentWindow === e.source);
-    if (!f) return;
-    const { hwc: _h, type: _t, ...said } = e.data;
+    const found = [...frames].find(([, o]) => o.node.contentWindow === e.source);
+    if (!found) return;
+    const [id, f] = found;
+    const { hwc: _h, type: _t, picture, ...said } = e.data;
     f.said = said;
+    const machine = id.split('/')[0];
+    if (typeof picture === 'string' && picture.startsWith('data:image/') && pictures.get(machine) !== picture) {
+      pictures.set(machine, picture);
+      keep(machine, picture);
+      paint();
+    }
     if (f !== current()) return;
     paintEnd();
     paint();

@@ -17,6 +17,8 @@ import { attachRobot } from './robot.js';
 import { asRobot } from './kin/rigv1.js';
 import { fetchBytes, makeTally, parseJson } from './fetchbytes.js';
 import { robotHash } from './provenance.js';
+import { portrait } from './portrait.js';
+import { embedded, report } from '../shell/embed.js';
 
 const SILENT = { begin(..._a) {}, bytes(..._a) {}, end(..._a) {} };
 const NAMES = { catalog: 'catalog.json', robot: 'robot.json', model: 'model.glb', provenance: 'provenance.json' };
@@ -58,6 +60,7 @@ export async function boot(container, status, { coalesce = false, simplify = 0, 
   const drawn = attachRobot(v, parts.byId, robot, { scene, followCentre });
   const kin = attach(drawn, { v, parts, robot, raw });
   const more = extend({ v, parts, kin, drawn, robot, raw, catalog, status });
+  if (embedded) report({ picture: portrait(v, parts.root) }); // the shell's machine switcher
   progress.end('scene');
   return { v, parts, kin, drawn, robot, raw, catalog, robotHash: await hash, ...more };
 }

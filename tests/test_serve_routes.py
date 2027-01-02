@@ -45,8 +45,8 @@ def test_pages_are_stamped_and_never_taken_from_a_cache(tmp_path: Path):
         app = web.Application()
         add_pages(app, tmp_path, home="/control.html", build="abc")
         async with TestClient(TestServer(app)) as c:
-            r = await c.get("/", allow_redirects=False)
-            assert r.status == 302 and r.headers["Location"] == "/control.html"
+            shell = await (await c.get("/")).text()  # the app shell, told this machine's page
+            assert '<meta name="home" content="/control.html">' in shell
             r = await c.get("/control.html")
             assert (await r.text()).count('<meta name="build" content="abc">') == 1 and "ETag" not in r.headers
             assert (await c.get("/nope.html")).status == 404
