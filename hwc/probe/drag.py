@@ -2,7 +2,7 @@
 
     python drag.py [--url ws://127.0.0.1:8730/ws] [--tap stamps.txt] [--secs 6] [--hz 60] [--mm 12] [--check]
 
-A circle in x, y (pose axes 0 and 1) is sent as `stream` targets at `--hz`. Reported, ms, p50 / p95:
+A circle in axes 0 and 1 (x, y in mm; a pan and tilt in rad) is sent as `stream` targets of `--axes` numbers at `--hz`, radius `--mm`. Reported, ms, p50 / p95:
   net      a command the hub refuses at once, answered: the network there and back plus the server's loop
   goal     a target sent → a frame that shows it (or a later one) as `stream.target`
   motion   the shift at which the frames' pose best follows what was sent (and the share of the circle it covers)
@@ -41,17 +41,21 @@ def both(values: list[float]) -> list[float]:
     return [round(pct(values, 0.5), 1), round(pct(values, 0.95), 1)]
 
 
-def path(i: int, hz: float, mm: float) -> list[float]:
+def path(i: int, hz: float, mm: float, axes: int = 6) -> list[float]:
     a = 2 * math.pi * 0.5 * i / hz  # half a turn a second
     r = mm * (1 + i * 1e-5)  # (never the same target twice: a frame's and a stamp's target name their sample)
-    return [
-        round(r * math.sin(a), 6),
-        round(r * (1 - math.cos(a)) / 2, 6),
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-    ]
+    return [round(r * math.sin(a), 6), round(r * (1 - math.cos(a)) / 2, 6), *[0.0] * (axes - 2)]
+
+
+def pose_of(frame: dict) -> list[float]:
+    """Where the machine is told to be now."""
+    host = frame["host"]
+    return host["pose"] if "pose" in host else host["qTarget"]
+
+
+def goal_of(frame: dict) -> list[float] | None:
+    host = frame["host"]
+    return (host.get("stream") or {}).get("target") or host.get("goal")
 
 
 async def power_on(
@@ -111,15 +115,16 @@ async def run(a: argparse.Namespace) -> dict:
             await asyncio.sleep(0.03)
         await power_on(ws, frames, notes)
         await asyncio.sleep(1)
-        await ws.send_json({"type": "mode", "mode": "stream"})
-        await until(lambda f: f.get("mode") == "stream", "in stream mode")
-        await ws.send_json({"type": "stream", "target": path(0, a.hz, a.mm)})
+        if "mode" in frames[-1][1]:  # a machine with session modes streams only in that one
+            await ws.send_json({"type": "mode", "mode": "stream"})
+            await until(lambda f: f.get("mode") == "stream", "in stream mode")
+        await ws.send_json({"type": "stream", "target": path(0, a.hz, a.mm, a.axes)})
         await asyncio.sleep(2)
         sent: list[tuple[float, list[float]]] = []
         start = time.monotonic()
         for i in range(1, int(a.secs * a.hz) + 1):
             await asyncio.sleep(max(0.0, start + i / a.hz - time.monotonic()))
-            p = path(i, a.hz, a.mm)
+            p = path(i, a.hz, a.mm, a.axes)
             sent.append((time.monotonic(), p))
             await ws.send_json({"type": "stream", "target": p})
         end = time.monotonic()
@@ -133,7 +138,7 @@ def report(a, frames, sent, start, end, net, notes) -> dict:
     seen: list[float | None] = [None] * len(sent)
     best = -1
     for at, f in frames:
-        goal = (f["host"].get("stream") or {}).get("target")
+        goal = goal_of(f)
         if goal is None or at < start:
             continue
         i = index.get((round(goal[0], 6), round(goal[1], 6)))
@@ -148,11 +153,11 @@ def report(a, frames, sent, start, end, net, notes) -> dict:
         err = 0.0
         for at, f in dragged:
             want = path((at - lag - start) * a.hz, a.hz, a.mm)
-            err += (f["host"]["pose"][0] - want[0]) ** 2 + (f["host"]["pose"][1] - want[1]) ** 2
+            err += (pose_of(f)[0] - want[0]) ** 2 + (pose_of(f)[1] - want[1]) ** 2
         return err / max(1, len(dragged))
 
     lag = min((k / 200 for k in range(0, 240)), key=miss)
-    xs = [f["host"]["pose"][0] for _, f in dragged] or [0.0]
+    xs = [pose_of(f)[0] for _, f in dragged] or [0.0]
     out = {
         "net": both(net),
         "goal": both(goal_ms),
@@ -190,6 +195,7 @@ def main() -> None:
     ap.add_argument("--secs", type=float, default=6.0)
     ap.add_argument("--hz", type=float, default=60.0)
     ap.add_argument("--mm", type=float, default=12.0)
+    ap.add_argument("--axes", type=int, default=6)
     ap.add_argument("--check", action="store_true", help="exit 1 when a hop is over its limit")
     a = ap.parse_args()
     out = asyncio.run(run(a))
