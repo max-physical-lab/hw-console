@@ -13,6 +13,7 @@ const SAID_MS = 5000;
 const ROUTE_MS = 10000; // the IPv6 spelling has this long after the plain address has answered; then there is no route to it here
 const WARM_MS = 1500; // the other machines' pages start this long after the one on screen, so it has the line first
 const PICTURE = 'hwc.portrait.'; // + machine id: its model's picture, as its own page last drew it (kept: a machine that is off has one)
+const COMPACT = '(max-width: 900px), (max-height: 500px)'; // a phone, either way up: the bar is one row (look/shell.css says the same)
 
 /** @param {string} id */
 const kept = (id) => { try { return localStorage.getItem(PICTURE + id) ?? ''; } catch { return ''; } };
@@ -41,9 +42,9 @@ function opens() {
   }, () => true); // the plain one does not answer either: not the spelling's fault
 }
 
-/** One choice of a few, each a link to a place. @param {string} label */
-function choices(label) {
-  const root = el('nav', { class: 'sh-set', 'aria-label': label });
+/** One choice of a few, each a link to a place. @param {string} label @param {string} name */
+function choices(label, name) {
+  const root = el('nav', { class: `sh-set ${name}`, id: name, 'aria-label': label });
   const made = /** @type {Map<string, HTMLAnchorElement>} */ (new Map());
   /** @param {{ id: string, text: string, href: string | null, on: boolean, tone?: string, title?: string, picture?: string }[]} items @param {(id: string) => void} go */
   return {
@@ -57,6 +58,7 @@ function choices(label) {
           a.addEventListener('click', (e) => {
             if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; // a new tab
             e.preventDefault();
+            if (root.hasAttribute('popover')) root.hidePopover();
             if (a?.hasAttribute('href')) go(i.id);
           });
           made.set(i.id, a);
@@ -72,6 +74,7 @@ function choices(label) {
         a.setAttribute('aria-current', i.on ? 'page' : 'false');
         a.dataset.tone = i.tone ?? '';
         a.title = i.title ?? '';
+        a.dataset.id = i.id;
       }
     },
   };
@@ -79,11 +82,21 @@ function choices(label) {
 
 /** @param {{ get: () => Promise<{ machines: import('./route.js').Machine[], computers?: { name: string }[] }>, root?: HTMLElement, poll?: number, post?: (url: string) => Promise<Response> }} o */
 export function startShell({ get, root = document.body, poll = POLL_MS, post = (url) => fetch(url, { method: 'POST', signal: AbortSignal.timeout(STOP_MS) }) }) {
-  const machinesNav = choices('Machine'), hubsNav = choices('Simulated or real'), viewsNav = choices('View');
+  const machinesNav = choices('Machine', 'sh-machines'), hubsNav = choices('Simulated or real', 'sh-hubs'), viewsNav = choices('View', 'sh-views');
   const state = el('span', { class: 'sh-state', role: 'status' }), driver = el('span', { class: 'sh-driver' });
   const stop = button('Stop', () => press(), { variant: 'danger', title: 'stop this machine now' });
   const unsure = el('span', { class: 'sh-unsure', role: 'alert' });
-  const bar = el('header', { class: 'sh-bar' }, machinesNav.root, hubsNav.root, viewsNav.root, el('div', { class: 'sh-end' }, unsure, state, driver, stop));
+  // one row on a phone: the machine on screen and a page menu stand for the two long lists, which open over the page
+  const pickPic = el('img', { class: 'sh-pic', alt: '' }), pickName = el('span', {});
+  const pick = el('button', { type: 'button', class: 'sh-pick', popovertarget: 'sh-machines' }, pickPic, pickName);
+  const more = el('button', { type: 'button', class: 'sh-more', popovertarget: 'sh-views', 'aria-label': 'Views' }, '⋯');
+  const bar = el('header', { class: 'sh-bar' }, pick, machinesNav.root, hubsNav.root, viewsNav.root, more, el('div', { class: 'sh-end' }, unsure, state, driver, stop));
+  const compact = window.matchMedia?.(COMPACT);
+  const fold = () => { for (const nav of [machinesNav.root, viewsNav.root]) compact?.matches ? nav.setAttribute('popover', 'auto') : nav.removeAttribute('popover'); };
+  compact?.addEventListener('change', fold);
+  fold();
+  // a tap on the machine's page does not reach this one: the focus leaving is how an open list hears of it
+  window.addEventListener('blur', () => { for (const nav of [machinesNav.root, viewsNav.root]) if (nav.hasAttribute('popover')) nav.hidePopover(); });
   const stage = el('main', { class: 'sh-stage' });
   const empty = el('p', { class: 'sh-empty' });
   const system = systemView((m, h) => { at = { m, hub: h, view: 'control' }; history.pushState(null, '', address(m, h, 'control')); paint(); });
@@ -211,6 +224,9 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
       return { id: m.id, text: m.title, on: view !== 'system' && m.id === machine.id, tone: up ? 'up' : 'off', title: up ? '' : `${m.title} is not running`, picture: pictureOf(m.id),
         href: to ? address(m.id, to.hub.name, to.view) : null };
     }), (id) => go({ m: id }));
+    const src = view === 'system' ? '' : pictureOf(machine.id);
+    if (pickPic.getAttribute('src') !== src) src ? pickPic.setAttribute('src', src) : pickPic.removeAttribute('src');
+    pickName.textContent = view === 'system' ? 'Machines' : machine.title;
     hubsNav.paint(machine.hubs.slice().sort((a, b) => Number(b.name === 'sim') - Number(a.name === 'sim')).map((h) => ({
       id: h.name, text: h.name.toUpperCase(), on: h.name === hub.name, tone: h.up === false ? 'off' : h.name,
       title: h.up === false ? `${h.name.toUpperCase()} is not running`
