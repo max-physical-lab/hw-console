@@ -21,6 +21,9 @@ verb=$1; shift
 case $verb in
   is-active) [ "$1" != --quiet ] || { [ -e "$BENCH/units/$2" ]; exit; }
              if [ -e "$BENCH/units/$1" ]; then echo active; else echo inactive; fi ;;
+  is-enabled) [ -e "$BENCH/enabled/$2" ] ;;
+  enable) mkdir -p "$BENCH/enabled"; for u; do : > "$BENCH/enabled/$u"; done ;;
+  disable) for u; do rm -f "$BENCH/enabled/$u"; done ;;
   stop) for u; do rm -f "$BENCH/units/$u"; done ;;
   start) for u; do if [ -e "$BENCH/deploy/current/BROKEN" ]; then echo broken; else cat "$BENCH/deploy/current/COMMIT"; fi > "$BENCH/units/$u"; done ;;
 esac
@@ -136,6 +139,23 @@ def test_a_dropped_host_file_is_removed_and_a_changed_one_asks_for_a_reboot(benc
     (bench.repo / "deploy/boot.txt").unlink()
     assert bench.ship(bench.commit()).returncode == 0
     assert "boot/boot.txt" not in bench.installed()
+
+
+def test_a_unit_a_release_no_longer_ships_is_stopped_and_disabled_and_comes_back_on_a_rollback(bench):
+    old = "old.service"
+    bench.write(f"deploy/{old}", "[Install]\n")
+    assert bench.ship(bench.commit()).returncode == 0
+    (bench.tmp / "units" / old).write_text("on")  # (the table never named it: only its shipped file did)
+    (bench.repo / f"deploy/{old}").unlink()
+    bench.write("deploy/pack.sh", "touch BROKEN\n")
+    r = bench.ship(bench.commit())
+    assert r.returncode == 6, r.stdout + r.stderr
+    assert (bench.tmp / "units" / old).exists() and (bench.tmp / "enabled" / old).exists()
+    bench.write("deploy/pack.sh", "echo packed > packed\n")
+    r = bench.ship(bench.commit())
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert not (bench.tmp / "units" / old).exists() and not (bench.tmp / "enabled" / old).exists()
+    assert f"etc/systemd/system/{old}" not in bench.installed()
 
 
 def test_the_gate_refuses_a_switch_and_nothing_changes(bench):

@@ -19,5 +19,7 @@ sv_start() {
 sv_stop() { systemctl stop "$@"; }
 sv_active() { systemctl is-active --quiet "$1"; }
 sv_enable() { [ $# -eq 0 ] || systemctl enable "$@"; }
+sv_enabled() { systemctl is-enabled --quiet "$1"; }
+sv_disable() { systemctl disable "$@"; }
 sv_pid() { systemctl show -P MainPID "$1"; }
 sv_port_pid() { ss -tlnpH "sport = :$1" 2>/dev/null | sed -n 's/.*pid=\([0-9]*\).*/\1/p' | head -1; }

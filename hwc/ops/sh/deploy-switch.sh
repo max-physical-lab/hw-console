@@ -152,10 +152,13 @@ if ! sv_ready "$label"; then
   exit 0
 fi
 ran= extra=  # (systemd) the units that run now, and the optional ones among them (the operator's switches: started again only then)
+gone= gone_on=  # (systemd) the units this release no longer ships: stopped and disabled before their files go, and back on a rollback
 if [ "$supervisor" = systemd ]; then
-  for u in $units $optional; do sv_active "$u" && ran="$ran $u"; done
+  gone=$(printf '%s\n' "$changes" | sed -n 's|^- etc/systemd/system/\([^/]*\.[a-z]*\)$|\1|p')
+  gone_on=$(for u in $gone; do sv_enabled "$u" && echo "$u"; done)
+  for u in $units $optional $gone; do sv_active "$u" && ran="$ran $u"; done
   for u in $optional; do sv_active "$u" && extra="$extra $u"; done
-  if ! sv_hold $units $optional; then
+  if ! sv_hold $units $optional $gone; then
     sv_start $ran
     log refused gate '{"code": "did_not_stop"}'
     say "refused: nothing was changed"
@@ -165,6 +168,7 @@ if [ "$supervisor" = systemd ]; then
 fi
 backup=$state/backup/$svc
 ok=1
+[ -z "$gone" ] || sv_disable $gone || say "not every dropped unit was disabled:" $gone
 { [ -z "$changes" ] || files_apply "$ftree" "$backup" "$changes"; } && ln -sfn "$slug-$sha12" "$deploys/$link" || ok=
 [ -z "$ok" ] || sv_start $units $extra || say "$label did not start (its supervisor retries)"
 
@@ -223,6 +227,7 @@ back=$units; [ "$supervisor" = launchd ] || back=$ran
 if [ -n "$prev_dir" ]; then
   ln -sfn "$prev_dir" "$deploys/$link"
   sv_start $back || say "rollback: $label did not start (its supervisor retries)"
+  [ -z "$gone_on" ] || sv_enable $gone_on || say "rollback: not enabled again:" $gone_on
   if answers "$prev"; then  # the restored version is checked like the new one: a rollback is live only when it answers
     log rolled_back to "\"$prev_dir\"" live true
     say "rolled back: $url answers $prev (the previous version)"
@@ -238,6 +243,7 @@ if [ "$supervisor" = launchd ]; then
 else  # no release before this one: the host's files are back, so what ran is started as it was
   rm -f -- "${deploys:?}/${link:?}"
   [ -z "$back" ] || sv_start $back
+  [ -z "$gone_on" ] || sv_enable $gone_on || say "rollback: not enabled again:" $gone_on
   say "no previous release: the host's files are back and what ran is started again"
 fi
 log rolled_back to '"none"' live false
