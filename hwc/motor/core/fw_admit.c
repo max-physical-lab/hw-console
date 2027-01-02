@@ -10,7 +10,9 @@
  *   within accel  from the third admitted TARGET after Enable, fw_admit_reset or host_quiet, the second divided difference of
  *                 crank angle (host/safety/accel.py guard_reading) must stay within the machine's FW_ACCEL_LIM_OF: above it is
  *                 a fault (targets held at the measured pose, drives never released), counted. */
+#include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "fw_core.h"
 #include "fw_log.h"
@@ -37,6 +39,36 @@ void fw_admit_reset(fw_t *f) {
     f->last_tag = f->last_arr = NAN;
     accel_reset(f);
 }
+
+#if FW_ENDLESS
+/* a wrapped position taken as the angle nearest the last one taken (the jump a frame may make is a few degrees: no other turn is near);
+ * the first after an Enable or a hold, nearest where the axis is held */
+static void unwrap(const fw_t *f, const double *w, double *q) {
+    for (int i = 0; i < FW_N; i++) {
+        double ref = f->accel_n ? f->leg[i].prev_q : f->leg[i].cmd;
+        q[i] = w[i] + FW_TWO_PI * nearbyint((ref - w[i]) / FW_TWO_PI);
+    }
+}
+
+/* the F5 coordinate ends (FW_Q_*): no fault. The axes are held where they measure, as for a silent host, until a MOTION: HEALTH says
+ * so (quiet_now, quiet_n) and the console why */
+static bool at_range_end(fw_t *f, const double *q) {
+    for (int i = 0; i < FW_N; i++) {
+        double lo, hi;
+        fw_q_range(f, i, &lo, &hi);
+        if (!isfinite(q[i]) || (q[i] >= lo && q[i] <= hi)) continue;
+        char line[96], m[72];
+        snprintf(m, sizeof m, "TARGET: axis %d is at the end of its F5 range: held", i);
+        fw_log_error(line, sizeof line, m);
+        if (f->port.log) f->port.log(f->port.ctx, line);
+        f->host_quiet = true;
+        f->quiet_n++;
+        fw_set_target_all(f);
+        return true;
+    }
+    return false;
+}
+#endif
 
 static bool valid(fw_t *f, const double *q) { /* false: faulted */
     for (int i = 0; i < FW_N; i++) {
@@ -135,6 +167,7 @@ static bool accel_check(fw_t *f, const double *q, double dt, double *v) {
     for (int i = 0; i < FW_N; i++) v[i] = (q[i] - f->leg[i].prev_q) / dt;
     if (f->accel_n < 2) return true;
     double dt_avg = 0.5 * (dt + f->accel_dt);
+    if (dt_avg > FW_ACCEL_DT_MAX) dt_avg = FW_ACCEL_DT_MAX;
     int worst = 0;
     double max_dv = 0.0, over = -INFINITY; /* the leg furthest above its own limit */
     for (int i = 0; i < FW_N; i++) {
@@ -162,6 +195,24 @@ static void accel_commit(fw_t *f, const double *q, double dt, const double *v) {
     for (int i = 0; i < FW_N; i++) f->leg[i].prev_q = q[i];
 }
 
+/* the frame's positions as the pose they name, into `at`; false: refused (counted), not a pose the machine may go to */
+static bool admitted_pose(fw_t *f, const double *q, double *at) {
+#if FW_ENDLESS
+    unwrap(f, q, at);
+    if (at_range_end(f, at)) {
+        rejected(f, &f->usb_rejected, "refused: past the end of the F5 range");
+        return false;
+    }
+#else
+    memcpy(at, q, FW_N * sizeof *at);
+#endif
+    if (!valid(f, at)) {
+        rejected(f, &f->usb_rejected, "refused: not a pose in the envelope");
+        return false;
+    }
+    return true;
+}
+
 /* true: the frame is counted (STATUS tgt): taken into the trajectory, or in a state that ignores the host (the host's deaf check
  * runs in every state). false: not taken (late, replayed, held after a host silence, not a pose, outside the envelope, or over crank acceleration limit: a fault) */
 bool fw_usb(fw_t *f, double now, const double *q, double tag, bool tagged) {
@@ -175,10 +226,9 @@ bool fw_usb(fw_t *f, double now, const double *q, double tag, bool tagged) {
         rejected(f, &f->usb_held, "refused: held after a host silence until a MOTION");
         return false;
     }
-    if (!valid(f, q)) {
-        rejected(f, &f->usb_rejected, "refused: not a pose in the envelope");
-        return false;
-    }
+    double at[FW_N];
+    if (!admitted_pose(f, q, at)) return false;
+    q = at;
     double dt = chained ? tag - f->last_tag : !isnan(f->last_arr) ? now - f->last_arr : FW_SLEW_DT;
     double a[FW_N], v[FW_N] = {0};
     if (!accel_check(f, q, dt, v)) return false;
