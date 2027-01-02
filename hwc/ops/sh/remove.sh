@@ -21,18 +21,17 @@ on_host() {  # on_host <host name>: this machine has that host's services
   state=$(ops_state)
   supervisor=$(jq -r --arg h "$1" '.hosts[$h].supervisor // "launchd"' "$hwc_ops")
   . "$here/sv-$supervisor.sh"
+  kept=$HOME/.hwc/removed/$name-$(date -u +%Y%m%dT%H%M%SZ)
+  mkdir -p "$kept" || return 1
   for label in $(jq -r --arg h "$1" '.launchd_prefix as $p | (.services | to_entries[] | select(.value.host == $h) | .value.label // empty),
       ((.jobs // {}) | keys[] | "\($p).\(.)")' "$hwc_ops"); do
     sv_stop "$label" 2>/dev/null || :
-    rm -f "$(sv_unit "$label")"
-    echo "remove: $label stopped, its unit file deleted"
+    [ ! -e "$(sv_unit "$label")" ] || sv_remove "$label" "$kept/$label.unit" || return 1
+    echo "remove: $label stopped, its unit file moved to $kept/"
   done
   case $deploys in "$HOME"/?*/?*) rm -rf -- "$deploys" && echo "remove: $deploys deleted" ;;
     *) echo "remove: $deploys is not this machine's own folder (two deep under \$HOME): left alone" >&2 ;; esac
-  if [ -d "$state" ]; then
-    kept=$HOME/.hwc/removed/$name-$(date -u +%Y%m%dT%H%M%SZ)
-    mkdir -p "$HOME/.hwc/removed" && mv "$state" "$kept" && echo "remove: state kept in $kept"
-  fi
+  [ ! -d "$state" ] || { mv "$state" "$kept/state" && echo "remove: state kept in $kept/state"; }
   lab=${HWC_LAB_FILE:-$HOME/.hwc/lab.json}
   if [ -r "$lab" ]; then
     jq --arg id "$name" '.machines |= map(select(.id != $id))' "$lab" > "$lab.$$" && mv "$lab.$$" "$lab" && echo "remove: $name is off the console's list"
@@ -47,8 +46,9 @@ for h in $(jq -r '[.services[].host] | unique | .[]' "$hwc_ops"); do
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/hwc-remove.XXXXXX") || exit 1
   cp -R "$here/." "$tmp/" && cp "$hwc_ops" "$tmp/ops.json" || exit 1
   there="HWC_REMOVE_HOST=$(q "$h") HWC_OPS_FILE=\"\$d/ops.json\" sh \"\$d/remove.sh\" $(q "$name")"
+  sudo=; [ "$(jq -r --arg h "$h" '.hosts[$h].sudo // false' "$hwc_ops")" != true ] || sudo='sudo -n '
   COPYFILE_DISABLE=1 tar --no-xattrs -C "$tmp" -cf - . | ssh -o BatchMode=yes -o ConnectTimeout=10 "$target" \
-    "d=\$(mktemp -d) || exit 1; tar -xf - -C \"\$d\" && $there; rc=\$?; rm -rf -- \"\$d\"; exit \$rc" || rc=$?
+    "${sudo}sh -c $(q "d=\$(mktemp -d) || exit 1; tar -xf - -C \"\$d\" && $there; rc=\$?; rm -rf -- \"\$d\"; exit \$rc")" || rc=$?
   rm -rf -- "$tmp"
 done
 exit $rc
