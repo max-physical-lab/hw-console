@@ -17,7 +17,12 @@ const READ = { 5120: 'getInt8', 5121: 'getUint8', 5122: 'getInt16', 5123: 'getUi
 const SCALE = { 5120: 127, 5121: 255, 5122: 32767, 5123: 65535 };
 const ARRAY_BUFFER = 34962, ELEMENT_ARRAY_BUFFER = 34963;
 const BITS = 13, PREVIEW_BITS = 9; // positions' mantissa: under 0.07 mm, and 1 mm, at half a metre from the origin
-const PREVIEW_LARGE = 80; // mm: a larger part keeps its outline in a preview
+// A preview is judged by what shows on a screen, where a millimetre is about a pixel:
+const PREVIEW_LARGE = 80; // mm: a larger part's circles stay round,
+const PREVIEW_ROUND = 0.004; // at most this share of its size off (a circle as wide as the part keeps 24 sides);
+const PREVIEW_OFF = 1.5; // mm: a smaller part's surface moves no further;
+const PREVIEW_TINY = 32; // mm: a part under this is a few pixels, its holes closed to leave
+const PREVIEW_KEPT = 6; // one triangle in this many
 const PREVIEW_SMALL = 15; // mm: a part no larger waits for the display model (a preview keeps one triangle of it, for its name)
 const PREVIEW_PIXELS = 64; // a preview's textures, longer side: the page swaps the full ones in with the geometry
 const NORMAL_WEIGHT = 0.5; // how much a normal's change counts against a collapse, beside millimetres of surface
@@ -56,14 +61,15 @@ function extent(position) {
 function simplify(indices, position, normal, error, coarse) {
   const size = coarse ? extent(position) : Infinity;
   if (size <= PREVIEW_SMALL) return indices.subarray(0, 3);
+  if (coarse) error = Math.min(error, size >= PREVIEW_LARGE ? size * PREVIEW_ROUND : PREVIEW_OFF);
   const flags = ['ErrorAbsolute', coarse ? 'Prune' : 'Regularize'];
   const run = (f) => (normal
     ? S.simplifyWithAttributes(indices, position, 3, normal, 3, [NORMAL_WEIGHT, NORMAL_WEIGHT, NORMAL_WEIGHT], null, 0, error, f)
     : S.simplify(indices, position, 3, 0, error, f))[0];
   let out = run(flags);
-  // the error bound stops where a shape's holes begin; a small part of a preview goes on, through them, to half of that
-  const few = Math.floor(out.length / 6) * 3;
-  if (size < PREVIEW_LARGE && few >= 36) out = S.simplifySloppy(Uint32Array.from(out), position, 3, null, few, 0.05)[0];
+  // the error bound stops where a shape's holes begin; a tiny part of a preview goes on, through them
+  const few = Math.max(36, Math.floor(out.length / PREVIEW_KEPT / 3) * 3);
+  if (size < PREVIEW_TINY && out.length > few) out = S.simplifySloppy(Uint32Array.from(out), position, 3, null, few, 0.08)[0];
   return out.length ? out : run(['ErrorAbsolute']); // a part is never dropped whole: it is addressed by name
 }
 

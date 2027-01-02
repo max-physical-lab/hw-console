@@ -20,6 +20,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createStage } from '../look/stage.js';
 import { MeshoptDecoder } from '../vendor/meshoptimizer/meshopt_decoder.mjs';
 import { createRender } from './render.js';
+import { creaseNormals } from './normals.js';
 import { loadSimplifier, simplifyMeshes } from './simplify.js';
 import { makeSmoother } from './follow.js';
 import { onShow, shown } from '../shell/embed.js';
@@ -183,7 +184,7 @@ export function createViewer(container, { coalesce = false } = {}) {
     const gltf = await (typeof src === 'string' ? loader.loadAsync(src) : loader.parseAsync(src, ''));
     const meshes = /** @type {Map<string, import('./batch.js').Part>} */ (new Map());
     gltf.scene.traverse((o) => { if (/** @type {any} */ (o).isMesh) meshes.set(o.name, /** @type {import('./batch.js').Part} */ (o)); });
-    for (const { geometry } of meshes.values()) if (!geometry.attributes.normal) geometry.computeVertexNormals(); // a preview has none
+    for (const { geometry } of meshes.values()) if (!geometry.attributes.normal) creaseNormals(THREE, geometry); // a preview has none
     if (simplify > 0 && (simplifier = await loadSimplifier())) simplified = await simplifyMeshes(simplifier, THREE, meshes, { error: simplify });
     return meshes;
   }

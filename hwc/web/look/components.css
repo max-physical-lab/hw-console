@@ -374,3 +374,7 @@ body[data-link="down"] .win .body { filter: grayscale(1); opacity: 0.6; }
   touch-action: none; user-select: none; cursor: grab; }
 .stick-knob { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: var(--accent); pointer-events: none; }
 .stick-label { font: var(--text-data) var(--font-mono); color: var(--panel-muted); }
+
+/* boot.js: the 3D view shows its coarse preview */
+.detailmark { position: fixed; left: 50%; bottom: var(--space-3); transform: translateX(-50%); z-index: var(--z-badge);
+  font: var(--text-label) var(--font-mono); color: var(--ink-muted); pointer-events: none; }
