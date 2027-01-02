@@ -9,11 +9,15 @@ const BY_CODE = /** @type {Readonly<Record<string, string>>} */ (Object.freeze({
   not_connected: 'Not connected', bad_value: 'Value out of range', under_calibration: 'Calibrating',
   no_device: 'Machine not plugged in', no_link: 'Machine disconnected', not_on_kind: 'Not available', outside_scope: 'Someone else has control',
 }));
+// the words of the shared verbs' refusals (a machine's table overrides them)
+const SHARED = /** @type {Readonly<Record<string, string>>} */ (Object.freeze({
+  'routines.compile': 'Couldn\'t plan that', 'routines.save': 'Couldn\'t save: try another name', 'routines.delete': 'Couldn\'t delete it',
+}));
 // the machine's tables (byCommand: type[.action] -> words; needs: a readiness code -> words), set by the page before it starts
-let byCommand = /** @type {Readonly<Record<string, string>>} */ (Object.freeze({})), needsTable = /** @type {Readonly<Record<string, string>>} */ (Object.freeze({}));
+let byCommand = SHARED, needsTable = /** @type {Readonly<Record<string, string>>} */ (Object.freeze({}));
 /** @param {{ byCommand?: Record<string, string>, needs?: Record<string, string> }} [tables] */
 export function setPlainWords({ byCommand: commands = {}, needs = {} } = {}) {
-  byCommand = Object.freeze({ ...commands });
+  byCommand = Object.freeze({ ...SHARED, ...commands });
   needsTable = Object.freeze({ ...needs });
 }
 const OTHER = 'Couldn\'t do that';
