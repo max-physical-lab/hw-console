@@ -72,7 +72,7 @@ export async function boot(container, status, { coalesce = false, simplify = 0, 
   const kin = attach(drawn, { v, parts, robot, raw });
   const more = extend({ v, parts, kin, drawn, robot, raw, catalog, status });
   v.settle(); // the model's first draw, also out of sight: shaders and buffers are made before it is looked at
-  if (embedded) report({ picture: portrait(v, more?.portrait ?? parts.root) }); // the shell's pictures of the machine; `portrait` from extend: the part of the scene that is the machine
+  if (embedded) report({ picture: portrait(v, more?.portrait ?? parts.root) }); // the shell's pictures of the machine (extend marks a prop: userData.portrait = false, or gives `portrait`, the machine's own node)
   progress.end('scene');
   if (coarse) { // a quiet word while the coarse model is on screen
     const mark = container.appendChild(Object.assign(document.createElement('span'), { className: 'detailmark', textContent: 'loading detail' }));

@@ -33,7 +33,7 @@ export function portrait({ THREE, renderer, scene: page }, root) {
   const own = new THREE.Box3(), span = new THREE.Vector3(), corner = new THREE.Vector3();
   root.traverseVisible((o) => {
     const m = /** @type {import('three').Mesh} */ (o);
-    if (!m.isMesh) return;
+    if (!m.isMesh || m.userData.portrait === false) return; // a scene's prop says so: not part of the machine
     own.setFromObject(m).getSize(span);
     if (Math.min(span.x, span.y, span.z) < 0.005 * Math.max(span.x, span.y, span.z)) return; // a floor or a sheet the scene stands on
     const copy = m.clone(false);
