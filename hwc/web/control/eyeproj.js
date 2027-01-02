@@ -3,7 +3,7 @@
 // throttle of a moving model's shots. Pure: no DOM, no three; the camera is rig JSON's `camera` (twin/camera.py).
 // Its numbers are three's: tests/control_eyeview.test.mjs checks them against three's own project().
 
-/** @typedef {{ position: number[], dir: number[], right: number[], up: number[], resolution: number[], fov_v_deg: number }} Cam rig JSON `camera` */
+/** @typedef {{ position: number[], dir: number[], right: number[], up: number[], resolution: number[], fov_v_deg: number, rides?: string }} Cam rig JSON `camera` */
 /** @param {number[]} a @param {number[]} b */
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 /** @param {number[]} a @param {number[]} b */

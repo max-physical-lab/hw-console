@@ -11,6 +11,10 @@ import { el } from './ui.js';
 import { token } from '../shared/tokens.js';
 import { holdDraws } from './eyeproj.js'; // the pinhole and the shot throttle (pure)
 
+// the layer only the camera under the cover sees: scenery for its picture that would clutter the operator's view
+export const EYE_ONLY = 3;
+
+// A camera that moves with a part (cam.rides: that part's id; the spec says where it is at rest) is carried by that part's placement.
 // -> {canvas, show(on) (drawn only while shown), fit() (after its box changed), spec (rig JSON camera)}
 /** @param {{ v: import('./ray.js').Viewer, parts: ReturnType<typeof import('../shared/parts.js').organize>, rig: { camera: import('./eyeproj.js').Cam } }} app */
 export function eyeView(app) {
@@ -22,6 +26,11 @@ export function eyeView(app) {
   eye.up.set(...(/** @type {[number, number, number]} */ (cam.up)));
   eye.lookAt(...(/** @type {[number, number, number]} */ (cam.position.map((p, i) => p + cam.dir[i]))));
   eye.updateMatrixWorld();
+  const carrier = cam.rides ? parts.byId.get(cam.rides) : null;
+  const atRest = eye.matrix.clone();
+  if (carrier)
+    eye.matrixAutoUpdate = false;
+  eye.layers.enable(EYE_ONLY);
 
   const canvas = setVar(el('canvas', { class: 'eyeview' }), '--aspect', `${rw} / ${rh}`);
   const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d', { alpha: false }));
@@ -90,6 +99,10 @@ export function eyeView(app) {
     stale = v.stage.shadowStale(); // shot over a shadow map not yet redrawn: again once it is
     shot = version;
     last = now;
+    if (carrier) {
+      eye.matrix.multiplyMatrices(carrier.matrix, atRest);
+      eye.matrixWorldNeedsUpdate = true;
+    }
     const w = Math.min(canvas.width, buf.width), h = Math.min(canvas.height, buf.height);
     const hidden = scene.children.filter((o) => o.visible && o !== parts.root && !(/** @type {import('three').Light} */ (o)).isLight && !o.userData.inShot);
     for (const o of hidden)
