@@ -199,7 +199,7 @@ def _inertial(body: Any, link: Link, origin: np.ndarray) -> float:
 
 
 def _welded(tris: np.ndarray, keep: float) -> tuple[np.ndarray, np.ndarray]:
-    v, inv = np.unique(np.round(tris.reshape(-1, 3), 3), axis=0, return_inverse=True)
+    v, inv = np.unique(np.round(tris.reshape(-1, 3), 3), axis=0, return_inverse=True)[:2]
     f = inv.reshape(-1, 3)
     f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]
     want = max(600, int(keep * len(f)))
@@ -251,7 +251,7 @@ def from_design(links: list[Link], axes: list[Axis], stand_mm: float | None) -> 
             _geoms(spec, spec.worldbody, link, origins[STATIC], keep)
             continue
         origin = origins[link.name] = link.joints[0][1] / 1000 if link.joints else np.zeros(3)
-        parent = bodies.get(link.parent, spec.worldbody)
+        parent = bodies.get(link.parent or "", spec.worldbody)
         offset = origin - origins[link.parent] if link.parent else np.array([0, 0, lift])
         body = parent.add_body(name=f"{link.name}_1" if len(link.joints) > 1 else link.name, pos=offset)
         for k, (j, point, axis) in enumerate(link.joints):
@@ -316,7 +316,8 @@ def model_axes(spec: Any, table: Mapping[str, Any]) -> list[Axis]:
             continue
         slides = bool(m.jnt_type[i] == mujoco.mjtJoint.mjJNT_SLIDE)
         unit = (lambda v: v * 1000) if slides else math.degrees
-        limits = tuple(round(unit(float(v)), 3) for v in m.jnt_range[i]) if m.jnt_limited[i] else None
+        lo, hi = (round(unit(float(v)), 3) for v in m.jnt_range[i])
+        limits = (lo, hi) if m.jnt_limited[i] else None
         axes.append(Axis(j.name, slides, limits, 0.0, servo="assumed", label=j.name.replace("_", " ").capitalize()))
     if stray := [n for n in table if n not in {a.name for a in axes}]:
         raise ConfigError("hwc.json", [Problem(f"sim.joints.{stray[0]}", "is no joint of the model", f"joints: {', '.join(a.name for a in axes)}")])
@@ -397,7 +398,7 @@ def compose(project: Project) -> tuple[Any, list[Axis], dict[str, Any]]:
         close(spec, links, loops)
     else:
         spec = from_model(project.root / table["model"])
-        axes, facts = model_axes(spec, joints), {"stand_mm": 0}
+        axes, facts = model_axes(spec, joints), dict[str, Any](stand_mm=0)
     _drive(spec, axes)
     if loops:
         facts["loops"] = {**settle(spec, loops, {a.name: a.to_si(a.home) for a in axes}), "assumed_limits": sum(a.swing for a in axes)}

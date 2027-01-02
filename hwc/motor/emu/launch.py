@@ -27,7 +27,7 @@ def launch(clock_path: str, options: list[str], module: str = "hwc.motor.emu.emu
     said: dict[str, str] = {}
 
     def read() -> None:
-        while len(said) < 2 and (line := proc.stdout.readline()):
+        while len(said) < 2 and proc.stdout and (line := proc.stdout.readline()):
             name, eq, value = line.strip().partition("=")
             if eq and name in ("EMU_DEVICE", "EMU_CALIB"):
                 said[name] = value

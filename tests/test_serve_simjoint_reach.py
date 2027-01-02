@@ -1,3 +1,4 @@
+# pyright: reportAttributeAccessIssue=false
 """Dragging an arm's tip: the branch it is on, the yaw the hand asks for, and an honest miss."""
 
 import math

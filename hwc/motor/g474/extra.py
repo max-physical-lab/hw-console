@@ -1,3 +1,4 @@
+# pyright: reportUndefinedVariable=false
 """PlatformIO script: the hard-float ABI on the link line too, float printf (the core's fault texts format numbers;
 newlib-nano's printf has no %f unless asked), and FW_ID = fwid.fw_id: the sources without comments plus the build flags
 (the build the board reports)."""

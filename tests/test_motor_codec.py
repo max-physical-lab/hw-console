@@ -10,6 +10,7 @@ from hwc.motor import linkvocab as v
 from hwc.motor import wire
 from hwc.motor.currents import CURRENT_DEFAULT
 from hwc.motor.fwcfg import CORE, machine
+from hwc.serve.refused import Refused
 
 FIXTURES = Path(__file__).parent / "fixtures" / "motor"
 MACHINES = [machine(FIXTURES / name / "machine.h") for name in ("pair", "six")]
@@ -69,6 +70,7 @@ def test_the_firmware_says_the_words_the_host_knows_its_refusals_by():
     """A reply carries no code: the host knows a refusal by its words, so they and the core's are one."""
     power = (CORE / "fw_power.c").read_text()
     assert f'"%s: {v.MOVING}", action' in power
-    assert v.board_refusal(f"release: {v.MOVING}").code == "moving"
+    said = v.board_refusal(f"release: {v.MOVING}")
+    assert isinstance(said, Refused) and said.code == "moving"
     # a release with the drives already off is done: hosts know it by "not while off"
     assert '"%s: not while %s", ACTION[action], STATE[s]' in power and "off" in v.STATES

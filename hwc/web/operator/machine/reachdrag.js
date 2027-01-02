@@ -1,5 +1,5 @@
 // Dragging a part in the view asks the host to bring the machine's tip there (hwc.serve.simjoint.reach solves the joints).
-// A ball marks where the hand asks it to be: shown while it drags, and left red where the machine cannot get.
+// A dot marks where the hand asks it to be: shown while it drags, and left red where the machine cannot get.
 import { setAxes } from '../../control/axes.js';
 import { attachDrag } from '../../control/drag.js';
 import { makeRouter } from '../../control/pointer.js';

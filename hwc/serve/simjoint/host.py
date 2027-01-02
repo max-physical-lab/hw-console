@@ -126,7 +126,8 @@ def script(live: "SimJoints", page: Any, msg: dict) -> None:
     with live.lock:
         _must_be_on(live)
         if callable(entry := live.scripts[name]):  # a script of its own: (where it starts) -> (pose of t, seconds)
-            play, secs = entry(live.commanded.copy())
+            made: Any = entry(live.commanded.copy())
+            play, secs = made
             lead, lead_s = move_path(live.joints, live.commanded, play(0.0))
             pose, total, cues = (lambda t: lead(t) if t < lead_s else play(t - lead_s)), lead_s + secs, ()
         else:
@@ -157,7 +158,7 @@ def reset(live: "SimJoints", page: Any, msg: dict) -> None:
 
 def scene(live: "SimJoints", page: Any, msg: dict) -> None:
     name = msg.get("scene")
-    if name not in live.scenes:
+    if not isinstance(name, str) or name not in live.scenes:
         raise ValueError(f"scene: one of {', '.join(live.scenes)}, not {name!r}")
     with live.lock:
         live.set_scene(name)

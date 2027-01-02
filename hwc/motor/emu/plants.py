@@ -1,3 +1,4 @@
+# pyright: reportAttributeAccessIssue=false
 """What a machine's drives sit on, as the co-simulation world (world.py) needs it: `Plant` below.
 
 CrudePlant   a unit inertia on each drive's shaft, held by stops (a jammed axis): fast (for tests that do not compare mechanics)

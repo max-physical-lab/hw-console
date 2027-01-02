@@ -37,7 +37,7 @@ def serve(root: Path, *, port: int | None, bind: str | None, state_dir: Path | N
         facts = json.loads(made.read_text())
     ops = json.loads(ops_file.read_text()) if ops_file.is_file() else {}
     service = ops.get("services", {}).get("sim", {})
-    port = port or service.get("port", 8790)
+    port = int(port or service.get("port", 8790))
     bind = bind or "127.0.0.1"
     state = (state_dir or Path(ops.get("state_dir", f"~/{project.id}-state")) / service.get("state_subdir", "sim")).expanduser()
     joints = joints_of(facts)

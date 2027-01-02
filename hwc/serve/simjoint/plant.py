@@ -1,3 +1,4 @@
+# pyright: reportAttributeAccessIssue=false
 """What a joint machine moves. `Plant` is the whole contract; `MujocoPlant` steps a project's MJCF scene, whose driven
 joints carry position actuators."""
 
@@ -23,6 +24,7 @@ class Plant(Protocol):
     def read(self) -> dict[str, Any]:
         """The frame's fields of the state now: `q` (every joint of robot.json, wire order, wire units), `at` (the driven
         joints), and what else the machine says (`base`, `tau`, ...)."""
+        ...
 
     def reset(self) -> None:
         """Back to the home state."""

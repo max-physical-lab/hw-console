@@ -1,3 +1,4 @@
+# pyright: reportAttributeAccessIssue=false
 """Drag a point of a simulated arm: the joints that put its tip where the hand asks, on the branch it is on.
 
 The arm is a vertical yaw joint (optional), pitch joints in its plane, and optionally a last pitch joint that keeps
@@ -73,7 +74,7 @@ class Reach:
     def _bearing(self, q: np.ndarray, target: np.ndarray, lo: np.ndarray, hi: np.ndarray) -> float:
         i = self.yaw
         rel = target[:2] - self.anchor
-        turn = _wrap(math.atan2(rel[1], rel[0]) - self.ahead - self.sense * q[i])
+        turn = _wrap(float(math.atan2(rel[1], rel[0]) - self.ahead - self.sense * q[i]))
         if abs(turn) > math.pi / 2:
             turn -= math.copysign(math.pi, turn)  # past the axis: lean back instead
         turn *= min(1.0, float(np.linalg.norm(rel)) / AXIS_MM) ** 3
@@ -144,7 +145,7 @@ class Reach:
                 self._from = None if self.yaw is None else float(live.commanded[self.yaw])
             target = np.array(p, float)
             lo, hi = self.lo.copy() if lo is None else lo.copy(), self.hi.copy() if hi is None else hi.copy()
-            if self.yaw is not None:
+            if self.yaw is not None and self._from is not None:
                 lo[self.yaw], hi[self.yaw] = max(lo[self.yaw], self._from - math.pi), min(hi[self.yaw], self._from + math.pi)
             goal = self.solve(live.mode.filter.goal, target, self._pitch, lo, hi)
             live.mode.set(goal)

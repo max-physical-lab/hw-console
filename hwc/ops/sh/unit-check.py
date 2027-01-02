@@ -13,7 +13,7 @@ with open(plist, "rb") as f:
     unit = plistlib.load(f)
 
 
-def there(text):
+def there(text: str) -> str:
     return re.sub(re.escape(link) + r"(?=/|:|$)", release, text)
 
 

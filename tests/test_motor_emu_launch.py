@@ -19,6 +19,7 @@ def test_the_board_is_ready_once_it_said_its_device_and_calibration(monkeypatch,
     _stand_in(monkeypatch, "import sys; print('EMU_DEVICE=/dev/x'); print('EMU_CALIB={\"turns\": [1]}'); sys.stdin.read()")
     board = launch.launch(shared_clock(), [])
     assert (board.device, board.calib) == ("/dev/x", {"turns": [1]})
+    assert board.proc.stdin
     board.proc.stdin.close()
     assert board.proc.wait(30) == 0
 

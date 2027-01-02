@@ -43,7 +43,7 @@ def _blend(u: float) -> float:
     return u * u * u * (10 - 15 * u + 6 * u * u)
 
 
-def script_path(joints: Sequence[Joint], start: Sequence[float], keys: Sequence[tuple[float, Mapping[str, float]]]) \
+def script_path(joints: Sequence[Joint], start: Sequence[float] | np.ndarray, keys: Sequence[tuple[float, Mapping[str, float]]]) \
         -> tuple[Callable[[float], np.ndarray], float, list[tuple[float, Mapping[str, float]]]]:
     """`keys`: (seconds for the segment, {joint: value}); a joint not named keeps its value, a name that is no joint's is a
     cue given back at its segment's start. -> (pose(t), total s, cues [(t, {name: value})]). A value out of limits is clipped,
@@ -71,7 +71,7 @@ def script_path(joints: Sequence[Joint], start: Sequence[float], keys: Sequence[
     return pose, ends[-1], cues
 
 
-def move_path(joints: Sequence[Joint], start: Sequence[float], goal: Sequence[float], secs: float = 0.0):
+def move_path(joints: Sequence[Joint], start: Sequence[float] | np.ndarray, goal: Sequence[float], secs: float = 0.0):
     """(pose(t), seconds) from `start` to `goal`."""
     pose, total, _ = script_path(joints, start, [(secs, {j.name: v for j, v in zip(joints, goal, strict=True)})])
     return pose, total
@@ -83,7 +83,7 @@ class Track:
 
     omega = 12.0  # rad/s, near the goal
 
-    def __init__(self, joints: Sequence[Joint], x: Sequence[float]):
+    def __init__(self, joints: Sequence[Joint], x: Sequence[float] | np.ndarray):
         self.joints = joints
         self.vmax = np.array([j.vmax for j in joints])
         self.amax = np.array([j.amax for j in joints])

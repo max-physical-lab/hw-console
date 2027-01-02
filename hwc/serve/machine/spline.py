@@ -43,7 +43,7 @@ def _second(s: np.ndarray, p: np.ndarray, periodic: bool, flat: bool) -> np.ndar
 
 
 def _eval(s: np.ndarray, p: np.ndarray, m: np.ndarray, x: float) -> np.ndarray:
-    i = int(min(max(np.searchsorted(s, x, side="right") - 1, 0), len(s) - 2))
+    i = min(max(int(np.searchsorted(s, x, side="right")) - 1, 0), len(s) - 2)
     h = s[i + 1] - s[i]
     a, b = (s[i + 1] - x) / h, (x - s[i]) / h
     return a * p[i] + b * p[i + 1] + ((a**3 - a) * m[i] + (b**3 - b) * m[i + 1]) * h * h / 6.0

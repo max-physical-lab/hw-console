@@ -1,3 +1,4 @@
+# pyright: reportAttributeAccessIssue=false
 """`hwc new`: the folder of a machine with nothing special, from a design export or an MJCF / URDF. Run again with a newer
 design it keeps hwc.json (the hand-written settings) and says which joints changed."""
 

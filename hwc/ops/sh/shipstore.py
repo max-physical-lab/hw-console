@@ -1,3 +1,4 @@
+# pyright: basic
 """A shipped release crosses the wire as the files its host does not have yet (deploy-ship.sh). The host keeps every file it was sent in
 <deploys>/.store/<sha256>; a release is laid out from there.
 
