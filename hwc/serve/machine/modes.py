@@ -78,15 +78,15 @@ class Filter(Protocol):
     def take_refusal(self) -> str | None: ...
 
 
-class Stream:
+class Stream[F: Filter = Filter]:
     """The shaped setpoint follows the latest target at its filter's room, from where the filter starts, at host time `t0`."""
 
     frame = None  # (takes no camera frames)
     label = "stream"
 
-    def __init__(self, filt: Filter, t0: float):
+    def __init__(self, filt: F, t0: float):
         self.t0 = t0
-        self.filter = filt
+        self.filter: F = filt
         self.filter.reset(np.array(filt.x, float))
 
     def set(self, pose: ArrayLike) -> None:
