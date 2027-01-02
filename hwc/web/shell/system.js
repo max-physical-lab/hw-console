@@ -83,18 +83,29 @@ function keep(into, made, keys, make) {
   });
 }
 
+const TILE_MIN = 205; // px, the narrowest a tile reads
+
 /** @param {(id: string, hub: string) => void} open a machine's Control view */
 export function systemView(open) {
   const tiles = el('div', { class: 'sys-tiles' }), hosts = el('div', { class: 'sys-computers' });
   const root = el('div', { class: 'sh-system', hidden: '' }, tiles, hosts);
   const made = /** @type {Map<string, ReturnType<typeof tile>>} */ (new Map());
   const ran = /** @type {Map<string, ReturnType<typeof computer>>} */ (new Map());
+  // even rows: 7 tiles where 6 fit go 4 + 3, not 6 + 1
+  const balance = () => {
+    const gap = parseFloat(getComputedStyle(tiles).columnGap) || 0;
+    const fit = Math.max(1, Math.floor((tiles.clientWidth + gap) / (TILE_MIN + gap)));
+    const cols = Math.ceil(made.size / Math.ceil(made.size / fit));
+    if (tiles.clientWidth && cols) tiles.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+  };
+  new ResizeObserver(balance).observe(tiles);
   return {
     root,
     /** @param {import('./route.js').Machine[]} machines @param {(id: string) => string} picture @param {{ name: string }[]} computers */
     paint(machines, picture, computers) {
       keep(tiles, made, machines.map((m) => m.id), (id) => tile(machines.find((m) => m.id === id)?.title ?? id, (hub) => open(id, hub)))
         .forEach((t, i) => t.paint(facts(machines[i]), picture(machines[i].id)));
+      balance();
       keep(hosts, ran, computers.map((c) => c.name), computer).forEach((c, i) => c.paint(computers[i]));
     },
   };
