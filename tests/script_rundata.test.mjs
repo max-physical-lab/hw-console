@@ -1,13 +1,13 @@
 // The routines page's data view (hwc/web/control/script/hubdata.js, rundata.js): both machines' recorded runs, each labelled with its machine; a run of this hub deleted
-// with the verb (two presses, no lease: the gate holds nothing but the link), a run of the other hub is a link to that hub's own page; a run read from the hub that
-// recorded it and drawn as its pose against time.
+// with the verb (two presses, no lease: the gate holds nothing but the link), a run of the other hub is a link to that hub's own page; a run read through this page's own hub
+// and drawn as its pose against time.
 import { useVerbRows } from './toy.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { install } from '../hwc/web/test-dom.mjs';
 
 install();
-const { hubsToRead, readHubs, readRun } = await import('../hwc/web/control/script/hubdata.js');
+const { docUrl, hubsToRead, readHubs, readRun } = await import('../hwc/web/control/script/hubdata.js');
 const { makeRunData, poseSeries } = await import('../hwc/web/control/script/rundata.js');
 const { createGate } = await import('../hwc/web/control/gate/gate.js');
 const { rowOf } = await import('../hwc/web/control/verbmsg.js');
@@ -19,23 +19,33 @@ const HUBS = { hubs: [
   { name: 'both', url: 'http://h:8731/control.html?view=both', port: 8731, view: 'both', self: false, up: true, kind: 'real' },
   { name: 'dead', url: 'http://h:8799/control.html', port: 8799, view: null, self: false, up: false } ] };
 const run = (name, at) => ({ name, label: name, kind: 'script', duration_s: 6.5, ended: 'done', at, tape: { bytes: 2e6 }, doc: { bytes: 1e6 }, routine: { name: 'r', id: 'x' }, amp: 0.5 });
-const answers = { '/api/hubs': HUBS, '/api/runs': { kind: 'emu', runs: [run('a', 3), run('c', 1)] }, 'http://h:8731/api/runs': { kind: 'real', runs: [run('b', 2)] } };
+const answers = { '/api/hubs': HUBS, '/api/runs': { kind: 'emu', runs: [run('a', 3), run('c', 1)] }, '/api/runs?hub=real': { kind: 'real', runs: [run('b', 2)] } };
 const get = async (url) => { if (!(url in answers)) throw new Error('HTTP 404'); return answers[url]; };
 
-test('the hubs to read: this page\'s own first, the others that are up in their plain view; a page no hub lists is its own hub\'s only', () => {
-  assert.deepEqual(hubsToRead(HUBS).map((h) => [h.name, h.origin, h.self]), [['sim', '', true], ['real', 'http://h:8731', false]]);
+test('the hubs to list: this page\'s own first, the others in their plain view, down ones too; a page no hub lists is its own hub\'s only', () => {
+  assert.deepEqual(hubsToRead(HUBS).map((h) => [h.name, h.origin, h.self, h.up]), [['sim', '', true, true], ['real', 'http://h:8731', false, true], ['dead', 'http://h:8799', false, false]]);
   assert.deepEqual(hubsToRead({ hubs: [] }).map((h) => [h.name, h.origin, h.self]), [['this hub', '', true]]);
   assert.deepEqual(hubsToRead(null).map((h) => h.self), [true]);
 });
 
-test('each hub is read at its own origin and carries its kind; one that does not answer says so and the others are still read', async () => {
+test('another hub is read through this page\'s own hub and carries its kind; one that does not answer is named and the others are still read', async () => {
   const got = await readHubs({ get });
-  assert.deepEqual(got.map((h) => [h.kind, h.runs.map((r) => r.name), h.error]), [['emu', ['a', 'c'], null], ['real', ['b'], null]]);
-  const old = await readHubs({ get: async (u) => { if (u.endsWith('8731/api/runs')) throw new Error('HTTP 404'); return get(u); } });
-  assert.equal(old[1].runs.length, 0);
-  assert.equal(old[1].error, 'No runs from real');
-  assert.equal(old[0].runs.length, 2);
-  assert.equal(await readRun({ origin: 'http://h:8731' }, 'a b', { get: async (u) => u }), 'http://h:8731/runs/a%20b.json');
+  assert.deepEqual(got.map((h) => [h.kind, h.runs.map((r) => r.name), h.error]), [['emu', ['a', 'c'], null], ['real', ['b'], null], [null, [], 'No runs from dead']]);
+  const slow = await readHubs({ get: async (u) => { if (u === '/api/runs?hub=real') throw new Error('HTTP 502'); return get(u); } });
+  assert.deepEqual([slow[1].runs, slow[1].error, slow[0].runs.length], [[], 'No runs from real', 2]);
+  assert.equal(await readRun({ name: 'real', self: false }, 'a b', { get: async (u) => u }), '/runs/a%20b.json?hub=real');
+  assert.equal(docUrl({ name: 'sim', self: true }, 'a'), '/runs/a.json');
+});
+
+test('this hub\'s runs come first, before the list of hubs has answered', async () => {
+  let answer;
+  const waits = new Promise((r) => { answer = r; });
+  const first = [];
+  const all = readHubs({ get: async (u) => (u === '/api/hubs' ? waits : get(u)), early: (rows) => first.push(...rows.map((h) => h.runs.map((r) => r.name))) });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(first, [['a', 'c']]);
+  answer(HUBS);
+  assert.equal((await all).length, 3);
 });
 
 test('when /api/hubs does not answer, this hub is still read and the failure is an error row of its own', async () => {
@@ -59,7 +69,7 @@ function build() {
   cmd.setRefusalSink(() => {});
   const sent = [], said = [];
   const gate = createGate(() => ({ up: true, paused: false, off: false, state: undefined, lead: null, readiness: null, row: rowOf }));
-  const d = makeRunData({ send: (m) => { sent.push(m); return true; }, gate, say: { set: (t, tone) => said.push([t, tone]) }, readHubs: () => readHubs({ get }), readRun: async () => ({ t: [0, 1], base: [{ pose: [0, 0] }, { pose: [1, 0] }] }) });
+  const d = makeRunData({ send: (m) => { sent.push(m); return true; }, gate, say: { set: (t, tone) => said.push([t, tone]) }, readHubs: (o) => readHubs({ ...o, get }), readRun: async () => ({ t: [0, 1], base: [{ pose: [0, 0] }, { pose: [1, 0] }] }) });
   return { d, sent, said, gate };
 }
 const labels = (root) => [...root.querySelectorAll('.rrun')].map((li) => [li.querySelector('.rkind').textContent, li.querySelector('strong').textContent]);
@@ -83,7 +93,7 @@ test('Delete of this hub\'s run is two presses then the runs.delete verb (no lea
   assert.deepEqual(sent.map(({ type, action, name }) => ({ type, action, name })), [{ type: 'runs', action: 'delete', name: 'a' }]);
   assert.equal([...rows[1].querySelectorAll('button')].some((b) => b.textContent === 'Delete'), false);
   assert.equal(rows[1].querySelector('a.rdl[href$="/script.html"]').getAttribute('href'), 'http://h:8731/script.html');
-  assert.equal(rows[1].querySelector('a[download]').getAttribute('href'), 'http://h:8731/runs/b.json');
+  assert.equal(rows[1].querySelector('a[download]').getAttribute('href'), '/runs/b.json?hub=real');
 });
 
 test('forget (the line down) clears the list and the open detail, like the Recorder', async () => {
@@ -97,7 +107,7 @@ test('forget (the line down) clears the list and the open detail, like the Recor
   assert.equal(d.root.querySelector('.rdetail').hidden, true, 'no open detail of the old line');
 });
 
-test('inspecting a run says what it is and reads its document from the hub that recorded it', async () => {
+test('inspecting a run says what it is and reads its document', async () => {
   const { d } = build();
   await d.refresh();
   [...d.root.querySelectorAll('.rrun')][1].querySelectorAll('button')[0].dispatchEvent(new Event('click'));

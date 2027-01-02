@@ -1,8 +1,8 @@
-// The recorded runs of every hub, read for the data view (rundata.js). Which hubs there are is /api/hubs (host/tools/hubs.py: the plain views, each as it
-// answers now); a hub that is up answers GET /api/runs (host/tools/runsinfo.py: {kind, runs}) and its documents at /runs/<name>.json. A sibling hub's page
-// may read both (hwc.serve.access answers a sibling's GET with its Origin), so this page lists both machines' data and neither hub holds the other's.
-// `kind` (emu | real) is the label every run of that hub carries: it appears only here, as a label on data. A page loaded by a name /api/hubs does not
-// list (a local hub) is its own hub's only.
+// The recorded runs of every hub, read for the data view (rundata.js). Which hubs there are is /api/hubs (hwc.serve.hubs: the plain views, each as
+// it answers now). This page reads only its own hub: its runs at /api/runs ({kind, runs}) and their documents at /runs/<name>.json, and another
+// hub's at the same two addresses with ?hub=NAME, which this hub asks for it (hwc.serve.runs: the other may run on another computer, which a page
+// may not read). `kind` (emu | real) is the label every run of that hub carries: it appears only here, as a label on data. A page loaded by a
+// name /api/hubs does not list (a local hub) is its own hub's only.
 
 import { getJson } from '../../shared/fetch.js';
 
@@ -12,35 +12,44 @@ import { getJson } from '../../shared/fetch.js';
 
 const json = (/** @type {string} */ url) => getJson(url);
 
-/** the hubs to read: /api/hubs' plain views that are up (this page's own first), or this hub alone when /api/hubs lists none of them as this page's */
+/** the hubs to list: /api/hubs' plain views (this page's own first), or this hub alone when /api/hubs lists none of them as this page's.
+ * `origin`: where the hub's own pages are ('' = this one) */
 /** @param {{ hubs?: HubRow[] } | null} [doc] */
 export function hubsToRead(doc) {
-  const rows = (doc?.hubs ?? []).filter((/** @type {HubRow} */ h) => !h.view && h.up);
+  const rows = (doc?.hubs ?? []).filter((/** @type {HubRow} */ h) => !h.view);
   const own = rows.find((/** @type {HubRow} */ h) => h.self);
-  const list = [own ? { name: own.name, origin: '', self: true, kind: own.kind ?? null } : { name: 'this hub', origin: '', self: true, kind: null },
-    ...rows.filter((/** @type {HubRow} */ h) => !h.self).map((/** @type {HubRow} */ h) => ({ name: h.name, origin: new URL(h.url).origin, self: false, kind: h.kind ?? null }))];
-  return list;
+  const mine = { name: own?.name ?? 'this hub', origin: '', self: true, kind: own?.kind ?? null, up: true };
+  return own ? [mine, ...rows.filter((/** @type {HubRow} */ h) => !h.self)
+    .map((/** @type {HubRow} */ h) => ({ name: h.name, origin: new URL(h.url).origin, self: false, kind: h.kind ?? null, up: !!h.up }))] : [mine];
 }
 
-/** every hub's catalogue (a hub that does not answer, or answers in an older build with no /api/runs: its row says so; /api/hubs itself
- * not answering is an error row of its own, and this hub alone is still read) @returns {Promise<HubData[]>} */
-export async function readHubs({ get = json } = {}) {
-  let doc = null, hubsError = null;
-  try {
-    doc = await get('/api/hubs');
-  } catch (e) {
-    hubsError = 'Couldn\'t list the machines';
-  }
-  const rows = await Promise.all(hubsToRead(doc).map(async (h) => {
+const via = (/** @type {{ name?: string, self?: boolean }} */ hub) => (hub.self === false ? `?hub=${encodeURIComponent(hub.name ?? '')}` : '');
+
+/** where this page reads a run's document (hwc.run/1), whichever hub recorded it */
+export const docUrl = (/** @type {{ name?: string, self?: boolean }} */ hub, /** @type {string} */ name) => `/runs/${encodeURIComponent(name)}.json${via(hub)}`;
+
+/** every hub's catalogue. A hub that does not answer: its row says so; /api/hubs itself not answering is an error row of its own, and this hub
+ * alone is still read. This hub's own runs do not wait for the others': `early` gets them first. @returns {Promise<HubData[]>} */
+export async function readHubs({ get = json, early = (/** @type {HubData[]} */ _rows) => {} } = {}) {
+  const catalogue = async (/** @type {{ name: string, origin: string, self: boolean, kind: string | null, up: boolean }} */ { up, ...h }) => {
     try {
-      const d = await get(`${h.origin}/api/runs`);
+      if (!up)
+        throw new Error('down');
+      const d = await get(`/api/runs${via(h)}`);
       return { ...h, kind: d.kind ?? h.kind, runs: d.runs ?? [], error: null };
     } catch (e) {
       return { ...h, runs: [], error: `No runs from ${h.name}` };
     }
-  }));
-  return hubsError ? [{ name: 'hubs', origin: '', self: false, kind: null, runs: [], error: hubsError }, ...rows] : rows;
+  };
+  const own = catalogue(hubsToRead(null)[0]);
+  const listed = get('/api/hubs').then((doc) => ({ doc, error: null }), () => ({ doc: null, error: 'Couldn\'t list the machines' }));
+  const first = await own;
+  early([first]);
+  const { doc, error } = await listed;
+  const [mine, ...others] = hubsToRead(doc);
+  const rows = [{ ...first, name: mine.name, kind: first.kind ?? mine.kind, error: first.error && `No runs from ${mine.name}` }, ...await Promise.all(others.map(catalogue))];
+  return error ? [{ name: 'hubs', origin: '', self: false, kind: null, runs: [], error }, ...rows] : rows;
 }
 
-/** a run's document (hwc.run/1) from the hub that recorded it */
-export const readRun = (/** @type {{ origin: string }} */ hub, /** @type {string} */ name, { get = json } = {}) => get(`${hub.origin}/runs/${encodeURIComponent(name)}.json`);
+/** a run's document, through this page's own hub */
+export const readRun = (/** @type {{ name?: string, self?: boolean }} */ hub, /** @type {string} */ name, { get = json } = {}) => get(docUrl(hub, name));

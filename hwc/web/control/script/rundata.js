@@ -2,14 +2,14 @@
 // only place a machine appears on this page, and only as a label), listed newest first, and can be inspected (its pose against time, read from the hub that
 // recorded it), downloaded (its hwc.run/1 document) or deleted (two presses: it moves to that hub's trash). Playing a run back is the machine's `play`
 // page (by default the Playground's Recorder).
-// The lists come from hubdata.js (every hub's /api/runs). A delete is the `runs delete` verb on this page's line, so it is of this page's own hub's runs; a run
+// The lists come from hubdata.js (every hub's runs, read through this page's own hub). A delete is the `runs delete` verb on this page's line, so it is of this page's own hub's runs; a run
 // of the other hub has a link to that hub's own routines page, where it is the hub's own (a page sends commands to one hub only: its line).
 import { bindLock, unbindLock } from '../gate/bind.js';
 import { arming, button, el, put } from '../ui.js';
 import { log } from '../plain.js';
 import { cmd } from '../proto/cmd.js';
 import { autoGroup, runFacts, runTitle } from '../routinefacts.js';
-import { readHubs, readRun } from './hubdata.js';
+import { docUrl, readHubs, readRun } from './hubdata.js';
 import { makePlot } from './plot.js';
 
 const POINTS = 600;
@@ -40,7 +40,7 @@ export function makeRunData({ send, gate, say, poseOf = basePose, play = playgro
   const title = el('div', { class: 'big' }), info = el('div', { class: 'muted rinfo' });
   const detail = el('section', { class: 'rdetail', hidden: '' }, title, info, plot.root);
   const note = el('div', { class: 'muted' });
-  let hubs = /** @type {HubData[]} */ ([]), shown = /** @type {string | null} */ (null), seq = 0;
+  let hubs = /** @type {HubData[]} */ ([]), shown = /** @type {string | null} */ (null), seq = 0, asked = 0;
 
   const refuse = (/** @type {import('../plain.js').Refusal} */ r) => say.set(r.message, 'bad');
 
@@ -65,7 +65,7 @@ export function makeRunData({ send, gate, say, poseOf = basePose, play = playgro
     }
   }
 
-  const mark = (/** @type {HubData} */ hub, /** @type {RunRow} */ run) => `${hub.name}/${run.name}`;
+  const mark = (/** @type {HubData} */ hub, /** @type {RunRow} */ run) => `${hub.self ? '' : hub.name}/${run.name}`;
   // Delete: this hub's own run, two presses; another hub's run is that hub's page (its line is the one that may send the verb)
   const del = (/** @type {HubData} */ hub, /** @type {RunRow} */ run) => (hub.self
     ? bindLock(button('Delete', () => {
@@ -83,15 +83,15 @@ export function makeRunData({ send, gate, say, poseOf = basePose, play = playgro
     el('span', { class: 'ract' },
       button('Inspect', () => inspect(hub, run), { size: 'sm', variant: 'quiet' }),
       el('a', { class: 'rdl', href: `${hub.origin}${play(run.name)}`, target: '_blank', rel: 'noopener' }, 'Play ↗'), // (opens that hub's page playing it)
-      el('a', { class: 'rdl', href: `${hub.origin}/runs/${encodeURIComponent(run.name)}.json`, download: `${run.name}.json`, target: '_blank', rel: 'noopener' }, 'Download'),
+      el('a', { class: 'rdl', href: docUrl(hub, run.name), download: `${run.name}.json`, target: '_blank', rel: 'noopener' }, 'Download'),
       del(hub, run)));
 
   function draw() {
     for (const b of [...list.querySelectorAll('button'), ...auto.root.querySelectorAll('button')])
       unbindLock(b); // (the rows about to go: their gate subscriptions go with them)
     const rows = hubs.flatMap((h) => h.runs.map((/** @type {RunRow} */ r) => ({ h, r }))).sort((a, b) => (b.r.at ?? 0) - (a.r.at ?? 0));
-    const asked = rows.filter(({ r }) => !r.auto);
-    list.replaceChildren(...(asked.length ? asked.map(({ h, r }) => row(h, r)) : [el('li', { class: 'muted' }, 'No recordings yet')]));
+    const kept = rows.filter(({ r }) => !r.auto);
+    list.replaceChildren(...(kept.length ? kept.map(({ h, r }) => row(h, r)) : [el('li', { class: 'muted' }, 'No recordings yet')]));
     auto.show(rows.filter(({ r }) => r.auto).map(({ h, r }) => row(h, r)));
     put(note, hubs.filter((h) => h.error).map((h) => h.error).join(' · '));
     if (shown && !rows.some(({ h, r }) => mark(h, r) === shown)) {
@@ -101,8 +101,18 @@ export function makeRunData({ send, gate, say, poseOf = basePose, play = playgro
   }
 
   async function refresh() {
+    const mine = ++asked;
     try {
-      hubs = await read();
+      // (this hub's runs at once, the others' when they have answered; a later refresh or a lost line drops what an older one still brings)
+      const all = await read({ early: (own) => {
+        if (mine === asked && !hubs.length) {
+          hubs = own;
+          draw();
+        }
+      } });
+      if (mine !== asked)
+        return;
+      hubs = all;
     } catch (e) {
       log('runs', /** @type {Error} */ (e).message);
       say.set('Couldn\'t read the recordings', 'bad');
@@ -117,6 +127,7 @@ export function makeRunData({ send, gate, say, poseOf = basePose, play = playgro
     hubs = [];
     shown = null;
     seq++; // an inspect answer still out is of the old line: it does not draw
+    asked++; // nor does a list
     detail.hidden = true;
     draw();
   } };
