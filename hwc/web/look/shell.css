@@ -16,7 +16,6 @@ html[data-hub="real"] .sh-bar { box-shadow: inset 0 3px 0 var(--red); }
 /* the machines: its model's picture, its name, a dot for running or not */
 .sh-bar > .sh-set:first-child a { min-height: 38px; padding: 0 var(--space-3) 0 var(--space-2); }
 .sh-set a .sh-pic { width: 32px; height: 32px; flex: none; }
-.sh-set a b.sh-pic { display: grid; place-content: center; border-radius: var(--radius-control); background: var(--field); color: var(--ink-muted); }
 .sh-set a[data-tone="up"] i, .sh-set a[data-tone="off"] i { display: block; order: 1; background: var(--ok-ink); }
 .sh-set a[data-tone="off"] i { background: none; box-shadow: inset 0 0 0 1px var(--ink-muted); }
 .sh-set a[data-tone="sim"] i, .sh-set a[data-tone="real"] i { display: block; background: var(--sky); }

@@ -27,7 +27,7 @@ function choices(label) {
     root,
     paint(items, go) {
       for (const [id, node] of made) if (!items.some((i) => i.id === id)) { node.remove(); made.delete(id); }
-      for (const i of items) {
+      for (const [at_, i] of items.entries()) {
         let a = made.get(i.id);
         if (!a) {
           a = el('a', {}, el('i', { 'aria-hidden': 'true' }), el('span', {}));
@@ -37,17 +37,13 @@ function choices(label) {
             if (a?.hasAttribute('href')) go(i.id);
           });
           made.set(i.id, a);
-          root.append(a);
         }
+        if (root.children[at_] !== a) root.insertBefore(a, root.children[at_] ?? null); // the list's order, whenever a link was made
         /** @type {HTMLElement} */ (a.lastChild).textContent = i.text;
-        if (i.picture !== undefined) {
-          let pic = /** @type {HTMLElement | null} */ (a.querySelector('.sh-pic'));
-          if (!pic || pic.dataset.of !== i.picture) { // its first letter until its page has drawn one
-            pic?.remove();
-            pic = i.picture ? el('img', { class: 'sh-pic', alt: '', src: i.picture }) : el('b', { class: 'sh-pic', 'aria-hidden': 'true' }, i.text.slice(0, 1));
-            pic.dataset.of = i.picture;
-            a.prepend(pic);
-          }
+        if (i.picture) { // none until its page has drawn one; once there it stays
+          let img = a.querySelector('img');
+          if (!img) a.prepend(img = el('img', { class: 'sh-pic', alt: '' }));
+          if (img.getAttribute('src') !== i.picture) img.setAttribute('src', i.picture);
         }
         if (i.href) a.setAttribute('href', i.href); else a.removeAttribute('href');
         a.setAttribute('aria-current', i.on ? 'page' : 'false');
@@ -103,7 +99,7 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
     state.textContent = said.state ?? '';
     state.dataset.tone = said.tone ?? '';
     driver.textContent = said.driver ? `Driver: ${said.driver}` : '';
-    stop.hidden = !hub || hub.up === false;
+    stop.hidden = !hub; // also on a hub that does not answer: the press says so, and the list may be wrong
   };
 
   /** The frame of a place, made once. @param {NonNullable<ReturnType<typeof resolve>>} place */
@@ -149,7 +145,8 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
       key = next;
       unsure.textContent = '';
       send(f, { type: 'show', on: true });
-      f?.node.focus();
+      if (f) f.node.focus();
+      else if (document.activeElement?.tagName === 'IFRAME') /** @type {HTMLElement} */ (document.activeElement).blur(); // keys never stay with a hidden page
     }
     for (const [k, o] of frames) o.node.classList.toggle('off', k !== key);
     system.root.hidden = !own;
