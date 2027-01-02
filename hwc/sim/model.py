@@ -29,6 +29,7 @@ import numpy as np
 from hwc.parity import resolve
 from hwc.project import ConfigError, Project
 from hwc.schemas import Problem
+from hwc.sim.collide import exclude_touching
 from hwc.sim.declare import candidates, declare
 from hwc.sim.design import BASE, STATIC, Link, Loop, load, read
 from hwc.sim.loops import close, float_handles, joints_in, settle
@@ -223,9 +224,9 @@ def _geoms(spec: Any, body: Any, link: Link, origin: np.ndarray, keep: float) ->
         spec.add_mesh(name=name, uservert=v.ravel(), userface=f.ravel(), inertia=mujoco.mjtMeshInertia.mjMESH_INERTIA_SHELL)
         body.add_geom(type=mujoco.mjtGeom.mjGEOM_MESH, meshname=name, material=material, group=2, contype=0, conaffinity=0,
                       density=0)
-    if link.name not in (BASE, STATIC) and points:  # its convex hull meets the floor only, never another link
+    if link.name != STATIC and points:  # its convex hull meets the floor and other links' hulls (collide.py leaves some out)
         spec.add_mesh(name=f"hull_{link.name}", uservert=np.concatenate(points).ravel())
-        body.add_geom(type=mujoco.mjtGeom.mjGEOM_MESH, meshname=f"hull_{link.name}", group=3, contype=1, conaffinity=0, density=0)
+        body.add_geom(type=mujoco.mjtGeom.mjGEOM_MESH, meshname=f"hull_{link.name}", group=3, contype=1, conaffinity=1, density=0)
 
 
 def _wheels(links: list[Link], axes: dict[str, Axis]) -> bool:
@@ -400,6 +401,8 @@ def compose(project: Project) -> tuple[Any, list[Axis], dict[str, Any]]:
         spec = from_model(project.root / table["model"])
         axes, facts = model_axes(spec, joints), dict[str, Any](stand_mm=0)
     _drive(spec, axes)
+    if "design" in table:
+        exclude_touching(spec, axes, loops)
     if loops:
         facts["loops"] = {**settle(spec, loops, {a.name: a.to_si(a.home) for a in axes}), "assumed_limits": sum(a.swing for a in axes)}
     return spec, axes, facts
