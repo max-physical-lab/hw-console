@@ -21,8 +21,10 @@ import { makePlan } from './compileloop.js';
 import { makeRunData } from './rundata.js';
 import { makeShelf } from './shelf.js';
 
-/** Builds the page into document.body and opens its line. draft: the key the editor's form is kept under. @param {{ draft?: string }} [o] */
-export function startRoutinesPage({ draft } = {}) {
+/** Builds the page into document.body and opens its line. draft: the key the editor's form is kept under; runs: this machine records its runs (the
+ * Recorded runs card, and the catalogue arrives with it; without, `routines list` is asked); run: where a saved routine is run from.
+ * @param {{ draft?: string, runs?: boolean, run?: { href: string, text: string } }} [o] */
+export function startRoutinesPage({ draft, runs = true, run = { href: '/control.html', text: 'Run a routine on the Playground →' } } = {}) {
   const store = createPageState();
   // the page's gate: the link and the verb rows are its only facts (openFacts: nothing else holds), so a control waits for the
   // line and for whatever its row requires (today the rows it sends require nothing: free of the lease, a pause and a power state)
@@ -45,10 +47,10 @@ export function startRoutinesPage({ draft } = {}) {
 
   const plan = makePlan({ send, refused: refuse, changed: () => app.editor?.paint() });
   const shelf = makeShelf({ send, gate, say: says.shelf, load: (r) => app.editor?.load(r) });
-  const data = makeRunData({ send, gate, say: says.runs });
+  const data = runs ? makeRunData({ send, gate, say: says.runs }) : null;
   const lock = () => gate.changed();
   function listRuns() {
-    cmd.run(send, 'runs', 'list', {}, refuse);
+    cmd.run(send, runs ? 'runs' : 'routines', 'list', {}, refuse);
   } // the routines catalogue, told to this page (the runs are read over HTTP: rundata.js)
   store.subscribe((/** @type {{ link: boolean }} */ s) => s.link, lock);
 
@@ -87,7 +89,7 @@ export function startRoutinesPage({ draft } = {}) {
     }
     app.editor.ask();
     listRuns(); // the routines come with the list
-    data.refresh();
+    data?.refresh();
   }
 
   const FAILED = Object.freeze({ got: 'Couldn\'t open it', saved: 'Couldn\'t save it', deleted: 'Couldn\'t delete it' });
@@ -104,6 +106,8 @@ export function startRoutinesPage({ draft } = {}) {
       says.plan.set('Saved', 'ok');
       shelf.choose(m.data.name);
     }
+    else if (m.action === 'listed' && m.ok !== false)
+      shelf.runs(m.data);
     else if (m.action === 'deleted' && m.ok)
       says.shelf.set('Moved to the trash', 'ok');
     else if (m.ok === false && !['compiled', 'superseded', 'interrupted'].includes(m.action))
@@ -113,7 +117,7 @@ export function startRoutinesPage({ draft } = {}) {
   /** @param {string} text */
   function down(text) {
     plan.forget();
-    data.forget();
+    data?.forget();
     inflight.clear();
     for (const n of Object.values(says))
       n.clear();
@@ -130,10 +134,10 @@ export function startRoutinesPage({ draft } = {}) {
       shelf.runs(m);
       if (m.deleted) {
       says.runs.set('Moved to the trash', 'ok');
-      data.refresh();
+      data?.refresh();
     }
     }, // a run deleted on this hub (any page): the data again
-    onRecorded: () => data.refresh(), // a run's files are written: it is data now
+    onRecorded: () => data?.refresh(), // a run's files are written: it is data now
     onRefused: refused,
     onError: (e) => {
       log('host', e.message);
@@ -145,7 +149,7 @@ export function startRoutinesPage({ draft } = {}) {
   globalThis.addEventListener?.('focus', () => {
     if (store.get().link) {
     listRuns();
-    data.refresh();
+    data?.refresh();
   }
   }); // (what another page or another hub saved or recorded meanwhile)
 
@@ -155,8 +159,8 @@ export function startRoutinesPage({ draft } = {}) {
   const main = el('div', { class: 'rgrid', hidden: '' },
     el('section', { class: 'card rpane' }, el('h2', {}, 'Plan'), editorSlot, says.plan.root),
     el('section', { class: 'card rpane' }, el('h2', {}, 'Routines'), shelf.root),
-    el('section', { class: 'card rpane rwide' }, el('h2', {}, 'Recorded runs'), data.root));
+    ...(data ? [el('section', { class: 'card rpane rwide' }, el('h2', {}, 'Recorded runs'), data.root)] : []));
   document.body.append(
-    el('header', { class: 'topbar sys' }, el('h1', {}, 'Routines'), el('a', { class: 'rto muted', href: '/control.html' }, 'Run a routine on the Playground →')),
+    el('header', { class: 'topbar sys' }, el('h1', {}, 'Routines'), el('a', { class: 'rto muted', href: run.href }, run.text)),
     el('main', { class: 'rpage' }, intro.root, say.root, main));
 }
