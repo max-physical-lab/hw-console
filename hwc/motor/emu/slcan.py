@@ -265,6 +265,16 @@ class Span:
         )
 
 
+def send(fd: int, buf: bytearray) -> None:
+    """What `fd` takes of `buf` now; a tty whose other end ended takes nothing any more."""
+    try:
+        del buf[: os.write(fd, buf)]
+    except BlockingIOError:
+        pass
+    except OSError:
+        buf.clear()
+
+
 def serve(world: World, adapter: Adapter, host: int, port: Port, mdef) -> None:
     decoder = wire.Decoder(mdef)
     to_port, to_host = bytearray(), bytearray()
@@ -310,12 +320,7 @@ def serve(world: World, adapter: Adapter, host: int, port: Port, mdef) -> None:
         adapter.flush()
         for f, buf in ((fd, to_port), (host, to_host)):
             if f is not None and f in writable and buf:
-                try:
-                    del buf[: os.write(f, buf)]
-                except BlockingIOError:
-                    pass
-                except OSError:
-                    buf.clear()
+                send(f, buf)
         del to_host[:-8192]  # (no host reading: a real tty would drop them too)
 
 

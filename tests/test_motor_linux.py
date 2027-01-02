@@ -57,7 +57,9 @@ class Host:
         end, due = time.monotonic() + timeout, 0.0
         while self.got_status is None or self.got_health is None or not until():
             now = time.monotonic()
-            assert now < end, f"timed out; status {self.got_status and self.status}, refusals {self.refusals}"
+            assert now < end, (
+                f"timed out; status {self.got_status and self.status}, refusals {self.refusals}"
+            )
             if stream and now >= due:
                 self.send(stream())
                 due = now + 0.005
@@ -81,7 +83,9 @@ class Host:
         return np.array(self.status.q)
 
     def configure(self, q_ref: tuple | None = None) -> None:
-        cmd = Wiring((1, 2), (1, 1), tuple(self.calib["turns"]), (0.0, 0.0), (1600, 1600)).config(2)
+        cmd = Wiring(
+            (1, 2), (1, 1), tuple(self.calib["turns"]), (0.0, 0.0), (1600, 1600)
+        ).config(2)
         self.send(replace(cmd, q_ref=q_ref))
 
     def switch_on_and_enable(self) -> None:
@@ -107,7 +111,9 @@ class Host:
             x = min(s / seconds, 1.0)
             return wire.Target(s, start + (goal - start) * x * x * (3 - 2 * x))
 
-        self.pump(lambda: np.allclose(self.q(), goal, atol=0.003), seconds + 20, stream=ramp)
+        self.pump(
+            lambda: np.allclose(self.q(), goal, atol=0.003), seconds + 20, stream=ramp
+        )
         return goal
 
     def fail(self, line: str) -> None:
@@ -131,7 +137,14 @@ class Host:
 def host(request):
     """The simulation (the fixture's params: further arguments of it) and a host on it."""
     proc = subprocess.Popen(
-        [sys.executable, "-m", "hwc.motor.emu.slcan", "--machine", str(PAIR), *getattr(request, "param", ())],
+        [
+            sys.executable,
+            "-m",
+            "hwc.motor.emu.slcan",
+            "--machine",
+            str(PAIR),
+            *getattr(request, "param", ()),
+        ],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         text=True,
@@ -148,7 +161,9 @@ def host(request):
     proc.wait(30)
 
 
-def test_a_host_powers_configures_enables_and_moves_the_machine_and_its_silence_holds_it(host):
+def test_a_host_powers_configures_enables_and_moves_the_machine_and_its_silence_holds_it(
+    host,
+):
     host.switch_on_and_enable()
     goal = host.move([0.3, 0.2], 2.0)
     held = host.health.quiet[0]
@@ -156,18 +171,24 @@ def test_a_host_powers_configures_enables_and_moves_the_machine_and_its_silence_
     host.rest(0.5)
     assert host.status.state == "on"
     np.testing.assert_allclose(host.q(), goal, atol=0.005)
-    assert host.health.tec == (255,), "the adapter's error counters are not available, never made up"
+    assert host.health.tec == (255,), (
+        "the adapter's error counters are not available, never made up"
+    )
     assert host.health.misses == (0, 0)
 
 
 @pytest.mark.parametrize("failure", ["kill", "unplug 2"])
-def test_a_port_that_dies_with_the_supply_on_and_no_reference_comes_back_holding_with_no_angle(host, failure):
+def test_a_port_that_dies_with_the_supply_on_and_no_reference_comes_back_holding_with_no_angle(
+    host, failure
+):
     host.switch_on_and_enable()
     born = host.health.up_ms
     host.fail(failure)
     host.pump(lambda: host.health.up_ms < born, 30)
     host.rest(0.5)
-    assert host.health.mpwr.on, "the supply is the host's switch: it did not go off with the port"
+    assert host.health.mpwr.on, (
+        "the supply is the host's switch: it did not go off with the port"
+    )
     host.configure()
     host.until("fault", 20)
     assert "motor power off" not in host.status.fault
@@ -185,7 +206,9 @@ def test_a_computer_that_stands_still_comes_back_without_a_restart(host):
 
 
 @pytest.mark.parametrize("host", [("--mjcf", str(PAIR / "loaded.xml"))], indirect=True)
-def test_a_loaded_axis_does_not_sag_while_its_controller_is_killed_and_goes_on_without_a_release(host):
+def test_a_loaded_axis_does_not_sag_while_its_controller_is_killed_and_goes_on_without_a_release(
+    host,
+):
     host.switch_on_and_enable()
     host.move([0.0, math.radians(45)], 3.0)
     host.rest(1.0)
@@ -197,13 +220,20 @@ def test_a_loaded_axis_does_not_sag_while_its_controller_is_killed_and_goes_on_w
     host.configure(q_ref=tuple(q))
     host.until("fault", 20)
     assert "Enable goes on" in host.status.fault, host.status.fault
-    np.testing.assert_allclose(host.q(), q, atol=math.radians(0.2), err_msg="the angle it stands at, from the reference")
+    np.testing.assert_allclose(
+        host.q(),
+        q,
+        atol=math.radians(0.2),
+        err_msg="the angle it stands at, from the reference",
+    )
     host.send(wire.PowerCmd(5, "enable", None))
     host.until("on", 15)
     goal = host.move([0.0, math.radians(1)], 1.0)
     host.rest(1.0)
     lo, hi = host.span()
     sag, over = math.degrees(stood[1] - lo[1]), math.degrees(hi[1] - stood[1])
-    print(f"tilt across the kill and the next move: sag {sag:.3f} deg, highest {over:+.3f} deg")
+    print(
+        f"tilt across the kill and the next move: sag {sag:.3f} deg, highest {over:+.3f} deg"
+    )
     assert sag <= 0.2
     np.testing.assert_allclose(host.q(), goal, atol=math.radians(0.2))
