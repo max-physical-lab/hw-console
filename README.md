@@ -71,6 +71,7 @@ No python and no web of its own: `hwc.json` (generated once, kept) is the only s
    4 MiB a call; send the calls together): `project/main.asm.txt`, `manifest.txt`, `design.json`, every `*.part.txt` and `*.step*.txt`.
    Skip `*.mesh.txt`, `*.stress.txt`, `*.test.txt`. Also the type's `artifact-type/cli.mjs`; set up `$cad` as its `SKILL.md` says.
 2. Export (one long kernel run; start it at once, in the background): `$cad model.export F '{"file":"x.json","minutes":20}'`.
+   An older design stops with `needs more files to build`: fetch exactly those (one file a call) and run again.
    **From URDF / MJCF** instead: skip 1 and 2; the meshes lie beside the file. A GLB alone has no joints: write an MJCF for it.
 3. `uv run --project <hw-console> hwc new <name> --from F/x.json --port <port> --like ../<another machine>`
    (`--like`: its hosts and allowed addresses). It prints every joint, range and servo; `(assumed)` = servo unknown, held = no motor.
