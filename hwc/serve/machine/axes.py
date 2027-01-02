@@ -26,16 +26,16 @@ class Identity:
 
 
 # How far a setpoint may lead the one the daemon says it commands before it waits: what following it takes (the telemetry's age, the
-# daemon's filter), and no more.
+# daemon's filter), and no more. The speed counted is the daemon's own: one that stands gets `LEAD` only.
 LEAD = 5.0  # pose units
-LEAD_S = 0.15  # s of the speed on top
+LEAD_S = 0.15  # s of the daemon's speed on top
 
 
-def leads(x: Any, v: Any, followed: Any) -> bool:
-    """Whether the host's setpoint `x`, moving at `v`, has run ahead of the daemon's `followed`: it rests, catches up at its limits or
+def leads(x: Any, v: Any, host: Any) -> bool:
+    """Whether the host's setpoint `x`, moving at `v`, has run ahead of what the daemon commands: it rests, catches up at its limits or
     does not follow at all."""
-    way, d = np.sign(v), x - followed
-    return bool(np.any(np.where(way == 0, np.abs(d), d * way) > LEAD + LEAD_S * np.abs(v)))
+    way, d = np.sign(v), x - host.setpoint
+    return bool(np.any(np.where(way == 0, np.abs(d), d * way) > LEAD + LEAD_S * np.abs(host.velocity())))
 
 
 class AxesStream(Stream[Shaper]):
@@ -43,7 +43,7 @@ class AxesStream(Stream[Shaper]):
 
     def pose(self, t: float, host: Any) -> np.ndarray:
         f = self.filter
-        return f.stand(t, host.setpoint) if leads(f.x, f.v, host.setpoint) else f.at(t)
+        return f.stand(t, host.setpoint) if leads(f.x, f.v, host) else f.at(t)
 
 
 class AxesFollow(Follow):
@@ -54,7 +54,7 @@ class AxesFollow(Follow):
     def pose(self, t: float, host: Any) -> np.ndarray:
         if self._last is not None:
             x, v, then = self._last
-            if leads(x, v, host.setpoint):
+            if leads(x, v, host):
                 assert self.t0 is not None
                 self.t0 += t - then
                 self._last = x, v, t
