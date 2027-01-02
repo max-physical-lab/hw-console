@@ -66,7 +66,13 @@ bool fw_restart_seen(fw_t *f, int i, double q, double t) {
     bool gave = l->gave_up;
     l->gave_up = false;
     if (!(f->qok_mask >> i & 1) || !isfinite(l->q) || !isfinite(q)) return false;
+    /* The longest the shaft had between the two samples. Without bus stamps a reply's time is when it was got: one that stood in a
+     * buffer is followed by one that did not, and the time between them is far less than the motion between them. */
+#if FW_BUS_STAMPS
     double el = t - l->t_read;
+#else
+    double el = t - l->q_asked;
+#endif
     el = el < 0.0 ? 0.0 : el;
     double d = fabs(q - l->q);
     bool jump = d > FW_JUMP_MARGIN * FW_SLEW(i) * (el > FW_TICK ? el : FW_TICK) + FW_JUMP_TOL_OF(i); /* any state: a held or driven crank moves no faster than the ceiling */

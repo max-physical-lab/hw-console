@@ -83,6 +83,9 @@ typedef struct {
     double up_by;      /* until when it is waited for to answer at all (FW_MPWR_UP_S after the switch): after that its boot asks it, and its first answer starts its wait */
     uint8_t req_code, req_dlc; /* the reply the request out waits for (dlc 0: any length) */
     double quiet, q, qd, t_read, c, target;
+#if !FW_BUS_STAMPS
+    double q_asked;    /* when the read in q was asked: t_read is when the port got it, which may be long after the drive answered */
+#endif
     double q_ref;      /* the crank angle the leg had when its drive went silent (fw_q_forget): the next origin picks its whole turn nearest to it; NaN: none, the CONFIG's window */
     double q_pre, t_giveup; /* its q at the first give-up of a run of misses (NaN: none; fw_turn.c), and the last give-up's time */
     bool amb;          /* its last origin was refused as ambiguous (fw_turn_pick): a CONFIG's q_ref replaces its own */

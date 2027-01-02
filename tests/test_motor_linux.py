@@ -255,3 +255,26 @@ def test_a_released_machine_left_alone_takes_the_next_enable_where_it_stood(host
     assert host.health.misses == (0, 0)
     np.testing.assert_allclose(host.q(), q, atol=math.radians(0.2))
     host.move([0.0, math.radians(5)], 1.0)
+
+
+def test_replies_that_stood_in_the_usb_under_a_fast_move_are_no_restarted_drive(host):
+    host.switch_on_and_enable()
+    host.pump(lambda: host.health.quiet[1] == 1, 10)
+    start = host.q()
+    host.send(wire.MotionCmd(4, host.health.quiet[0]))
+    t0, lagged = time.monotonic(), 0
+
+    def ramp():
+        nonlocal lagged
+        s = time.monotonic() - t0
+        if s > 1.0 + 0.2 * lagged and lagged < 5:
+            host.fail("lag 0.1")
+            lagged += 1
+        way = s * s if s < 0.5 else s - 0.25  # up to speed in 0.5 s
+        return wire.Target(
+            s, start + np.array([7.0 * way, 0.0])
+        )  # rad/s: 0.4 of the pan's slew
+
+    host.pump(lambda: time.monotonic() - t0 > 2.5, 10, stream=ramp)
+    assert host.status.state == "on", host.status.fault
+    assert lagged == 5

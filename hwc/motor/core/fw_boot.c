@@ -255,6 +255,9 @@ static void origin(fw_t *f, int i, double a, double t) {
     fw_leg *l = &f->leg[i];
     double N = f->cfg.ratio[i], sg = f->cfg.sign[i];
     l->t_read = t;
+#if !FW_BUS_STAMPS
+    l->q_asked = l->ask_t;
+#endif
     if (f->use_turns) { /* the crank is its residue in [0, 22.5 deg) plus a whole number of turns: the one nearest where it was when its drive went silent, else the host's (calibration JSON) */
         if (!fw_turn_pick(f, i, pymod(sg * (a - f->abs_zero[i]), FW_TWO_PI) / N, &l->q)) { /* ambiguous: its boot ends with no angle (qok 0), no 0x92; the fault says why */
             l->qd = 0.0;
