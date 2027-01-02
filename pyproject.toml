@@ -17,6 +17,8 @@ dependencies = [
 [project.optional-dependencies]
 # The emulated controller (hwc.motor.emu): a machine's simulation installs it; a host that drives real motors does not.
 emu = ["numba>=0.62"]
+# Recording (hwc.tape): a host that writes or reads run tapes.
+tape = ["mcap>=1.7"]
 # Routines (hwc.serve.routines): a host that plans and plays saved motions.
 routines = ["scipy>=1.16"]
 
@@ -33,6 +35,7 @@ module-root = ""
 [dependency-groups]
 dev = [
     "basedpyright==1.31.0",
+    "mcap>=1.7",
     "numba>=0.62", # the extras the tests and the type check read: emu (and scipy below, routines)
     "pytest>=9.1.1",
     "ruff==0.17.1",
