@@ -114,6 +114,8 @@ A machine is its own hub process and brings only this:
    `import {embed} from 'hwc/shell/embed.js'; const bar = embed({stop}); bar?.report({state: 'on', tone: 'fine', driver: 'you'})`
    (tone: fine | cool | hot | alarm; `embed` is null outside the shell).
 5. A page behind another holds no lease (`shown()`); the shell sends the theme.
+6. Old addresses: a server that passes `add_pages(…, ops=ops)` sends `<page>` (without `?embed=1`) to that view of the shell, its other
+   query kept. Tests and tools that want the bare page ask `<page>?embed=1`.
 
 ## Serve and replay
 

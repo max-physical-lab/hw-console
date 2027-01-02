@@ -17,9 +17,13 @@ export function resolve(machines, at = {}) {
 /** The address of a place, relative: '?m=…&hub=…&view=…'. @param {string} m @param {string} hub @param {string} view */
 export const address = (m, hub, view) => `?${new URLSearchParams({ m, hub, view })}`;
 
-/** The frame's address: the hub's view in embed mode. @param {Hub} hub @param {string} view */
-export function frameUrl(hub, view) {
+/** What the address asks of the page itself (`play=…` of an old link): all but the shell's own words. @param {string} search */
+export const passed = (search) => [...new URLSearchParams(search)].filter(([k]) => !['m', 'hub', 'view', 'embed'].includes(k));
+
+/** The frame's address: the hub's view in embed mode. @param {Hub} hub @param {string} view @param {[string, string][]} [extra] */
+export function frameUrl(hub, view, extra = []) {
   const url = new URL(hub.views[view] ?? hub.views.control, hub.url);
+  for (const [k, v] of extra) url.searchParams.set(k, v);
   url.searchParams.set('embed', '1');
   return url.href;
 }

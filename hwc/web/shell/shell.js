@@ -4,7 +4,7 @@
 // The machines are the server's /api/hubs (hwc.serve.hubs): what `hwc ops deploy` registered on that host.
 import { button, el } from '../ui/index.js';
 import { getTheme, initTheme } from '../shared/theme.js';
-import { address, frameUrl, resolve, VIEWS } from './route.js';
+import { address, frameUrl, passed, resolve, VIEWS } from './route.js';
 
 const POLL_MS = 2000;
 const STOP_MS = 1500; // a Stop not confirmed by then is said to be unconfirmed
@@ -59,6 +59,7 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
   let machines = /** @type {import('./route.js').Machine[]} */ ([]);
   const ask = new URLSearchParams(location.search);
   let at = { m: ask.get('m'), hub: ask.get('hub'), view: ask.get('view') }, key = '';
+  let extra = passed(location.search); // for the first page only
   const current = () => frames.get(key);
   /** @param {{ node: HTMLIFrameElement } | undefined} f @param {Record<string, unknown>} message */
   const send = (f, message) => f?.node.contentWindow?.postMessage({ hwc: 'shell', ...message }, '*');
@@ -94,7 +95,8 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
     // a hub that does not run gets no frame (a browser's error page is not a view of the app); one that came back is loaded then
     if (f || h.up === false) return f;
     const node = el('iframe', { class: 'off', title: `${machine.title} ${h.name} ${view}`, allow: 'clipboard-write; fullscreen' });
-    f = { node, said: {}, url: frameUrl(h, view) };
+    f = { node, said: {}, url: frameUrl(h, view, extra) };
+    extra = [];
     node.addEventListener('load', () => {
       send(f, { type: 'theme', theme: getTheme() });
       send(f, { type: 'show', on: key === id });

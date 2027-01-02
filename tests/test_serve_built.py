@@ -42,6 +42,23 @@ def test_a_prefixed_module_is_the_same_file_marked_immutable(tmp_path) -> None:
     asyncio.run(ask())
 
 
+def test_an_old_page_address_opens_that_view_in_the_shell(tmp_path) -> None:
+    (tmp_path / "script.html").write_text("<head></head>")
+    (tmp_path / "agent.html").write_text("<head></head>")
+    ops = {"hosts": {"h": {"ip": "100.64.0.1"}}, "services": {"sim": {"host": "h", "port": 1, "page": "/control.html", "views": {"motions": "/script.html"}}}}
+
+    async def ask() -> None:
+        app = web.Application()
+        pages.add_pages(app, tmp_path, home="/control.html", build=None, ops=ops)
+        async with TestClient(TestServer(app)) as client:
+            old = await client.get("/script.html?play=a+b", allow_redirects=False)
+            assert old.status == 302 and old.headers["Location"] == "/?view=motions&play=a+b"
+            assert (await client.get("/script.html?embed=1", allow_redirects=False)).status == 200
+            assert (await client.get("/agent.html", allow_redirects=False)).status == 200
+
+    asyncio.run(ask())
+
+
 def test_only_a_stop_may_come_from_another_hubs_page() -> None:
     allow = Allow.parse("100.64.0.0/10", "100.64.0.2")
     shell = {"Origin": "http://100.64.0.1:8000"}

@@ -4,16 +4,26 @@ loads itself again once its host runs another: hwc/web/shared/fresh.js; its modu
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
+from urllib.parse import urlencode
 
 from aiohttp import web
 
-from hwc.serve import WEB, built, gzipped, preload
+from hwc.serve import WEB, built, gzipped, hubs, preload
 
 
-def add_pages(app: web.Application, web_dir: Path, *, home: str, build: str | None) -> None:
-    """`home`: this machine's Control page; `build`: the commit the server runs, None: unstamped. Add the machine's other routes first: the
-    last one here takes every name."""
+def views_by_page(ops: Mapping[str, Any]) -> dict[str, str]:
+    """{page path: view name} of this table's hubs."""
+    return {path: view for h in hubs.own_machine(ops)["hubs"] for view, path in h["views"].items()}
+
+
+def add_pages(app: web.Application, web_dir: Path, *, home: str, build: str | None, ops: Mapping[str, Any] | None = None) -> None:
+    """`home`: this machine's Control page; `build`: the commit the server runs, None: unstamped. `ops`: the machine's table; with it, the
+    address of a page that is a view opens that view in the app shell (`?embed=1` asks for the bare page: the shell's frames, tests). Add
+    the machine's other routes first: the last one here takes every name."""
+    views = views_by_page(ops) if ops else {}
 
     shell = (WEB / "shell" / "index.html").read_text(encoding="utf-8").replace("<head>", f'<head>\n<meta name="home" content="{home}">', 1)
     if build:
@@ -27,6 +37,9 @@ def add_pages(app: web.Application, web_dir: Path, *, home: str, build: str | No
 
     async def page(request: web.Request) -> web.Response:
         # no validator, so a browser asks for all of it every time and never shows a page an older host stamped
+        view = views.get(request.path)
+        if view and "embed" not in request.query:
+            raise web.HTTPFound("/?" + urlencode([("view", view), *request.query.items()]))
         f = web_dir / f"{request.match_info['page']}.html"
         if not f.is_file():
             raise web.HTTPNotFound()
