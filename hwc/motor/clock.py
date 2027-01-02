@@ -97,6 +97,7 @@ class Clock:
         self.recs = Records(path, _N)
         self.owner = self.recs.owner
         self._last = -math.inf  # the last link time this process returned: now() never goes back
+        self._published: tuple[float, float, float] | None = None  # what this object last published (the emulator's side)
         if not self.owner:
             self.k = self.scale or self.k  # (another process made it: read its link time)
             return
@@ -126,6 +127,8 @@ class Clock:
 
     def _progress(self) -> tuple[float, float, float] | None:
         """(world link time, instant it last advanced, instant it was last caught up) of the emulator's last publish; None: none yet."""
+        if self._published is not None:  # (this process is the record's one writer: no lock to read its own, once a pass)
+            return self._published
         v, world, advanced, caught = self.recs.read(4)
         return None if v == 0 else (world, advanced, caught)
 
@@ -194,7 +197,10 @@ class Clock:
             p = self._progress()
             advanced = m if p is None or world != p[0] else p[1]
             caught = m if p is None or self.linear() - world <= AHEAD else p[2]
-            return self.recs.write(4, (world, advanced, caught))
+            if not self.recs.write(4, (world, advanced, caught)):
+                return False
+            self._published = (world, advanced, caught)
+            return True
 
     def world_wall(self) -> float | None:
         """The monotonic instant the emulator's world last advanced (None: it has not published). The hub's liveness check (I4)."""
