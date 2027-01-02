@@ -37,6 +37,9 @@ def add_pages(app: web.Application, web_dir: Path, *, home: str, build: str | No
 
     linked: dict[str, str] = {}
 
+    async def no_icon(_request: web.Request) -> web.Response:
+        return web.Response(status=204)  # a browser asks every origin for one; the pages declare none
+
     async def page(request: web.Request) -> web.Response:
         # no validator, so a browser asks for all of it every time and never shows a page an older host stamped
         view = views.get(request.path)
@@ -53,6 +56,7 @@ def add_pages(app: web.Application, web_dir: Path, *, home: str, build: str | No
         return web.Response(text=built.stamp(text, build, trees) if build else text, content_type="text/html")
 
     app.router.add_get("/", index)
+    app.router.add_get("/favicon.ico", no_icon)
     app.router.add_get(r"/{page:[\w-]+}.html", page)
     app.router.add_get("/assets/{name:.+}", gzipped.handler(web_dir / "assets"))
     app.router.add_get("/{name:.+}", gzipped.handler(web_dir, min_size=1024, keep=16))  # JS/CSS/vendor (three: 2.3 MB → 0.47 MB)
