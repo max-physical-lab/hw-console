@@ -13,6 +13,7 @@
 #define FW_RPM_MAX 1000.0
 #define FW_F5_RPM 1200
 #define FW_ENDLESS 1
+#define FW_ADOPT_ORIGIN 1
 #define FW_ACCEL_OF(i) 2000.0
 #define FW_ACCEL_LIM_OF(i) 2001.0
 #define FW_ACCEL_SEED 1

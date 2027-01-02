@@ -1,0 +1,18 @@
+<!-- The toy machine's mechanics: a vertical axis and, on it, a horizontal one that carries a weight off its axis (every figure made up). -->
+<mujoco model="pair">
+  <option gravity="0 0 -9.81"/>
+  <worldbody>
+    <body>
+      <joint name="pan" type="hinge" axis="0 0 1" armature="2e-4"/>
+      <geom type="box" size="0.03 0.03 0.01" mass="0.2" contype="0" conaffinity="0"/>
+      <body pos="0 0 0.05">
+        <joint name="tilt" type="hinge" axis="0 -1 0" armature="1e-4"/>
+        <geom type="sphere" size="0.02" pos="0.08 0 0" mass="0.25" contype="0" conaffinity="0"/>
+      </body>
+    </body>
+  </worldbody>
+  <actuator>
+    <motor joint="pan"/>
+    <motor joint="tilt"/>
+  </actuator>
+</mujoco>

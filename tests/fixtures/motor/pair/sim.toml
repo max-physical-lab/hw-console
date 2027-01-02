@@ -1,2 +1,5 @@
-# The toy machine in simulation (hwc/motor/emu): the supply of its drives, V.
+# The toy machine in simulation (hwc/motor/emu): the supply of its drives (V), and what loaded.xml does not carry.
 vdc = 24.0
+friction_nm = [0.02, 0.02]
+damping_nms = [0.002, 0.002]
+integral_s = 0.9

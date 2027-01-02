@@ -51,6 +51,7 @@ _Static_assert((long)FW_CAN_RATE == 500000L, "S6 is 500 kbit/s");
 #define REOPEN_S 0.05    /* between an adapter's close and its open */
 #define ZERO_S 0.1       /* a drive's confirmation of 0x92 */
 #define SILENT_S 1.0     /* a powered bus with requests out and no line: reopened, then given up */
+#define ASK_S 2.0        /* at start: how long the drives are asked before the supply counts as off */
 #define UP_S 2.5         /* the drives' power-up: silence before it is over says nothing */
 #define LATE_BINS 6      /* wake lateness: under 0.1, 0.5, 1.1, 5, 20 ms, and above */
 
@@ -134,6 +135,7 @@ static void mpwr_set(void *ctx, bool on) {
     (void)ctx;
     (void)on;
     for (int b = 0; b < FW_NB; b++) can_reopen(&can[b]), can[b].unanswered = 0;
+    memset(zero_by, 0, sizeof zero_by); /* (what a drive owed is gone with its power) */
 }
 
 /* the adapters' timers: the reopening, the silence of a powered bus, the zeros not confirmed */
@@ -233,9 +235,10 @@ static void can_read(int bus) {
     if (c->in_n == sizeof c->in) c->in_n = 0, odd_lines++;
 }
 
-/* whether any drive answers 0x3A (enabled?) within a few tries: then the supply is on */
+/* whether any drive answers 0x3A (enabled?), asked again for ASK_S: then the supply is on. Silence is not proof it is off (a bus fault
+ * looks the same), but then nothing reaches a drive either way */
 static bool drives_answer(void) {
-    for (int k = 0; k < 3; k++) {
+    for (double until = now_s() + ASK_S; now_s() < until;) {
         for (int i = 0; i < FW_N; i++) {
             char line[16];
             unsigned id = (unsigned)i + 1;

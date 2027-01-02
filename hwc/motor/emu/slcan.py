@@ -10,6 +10,7 @@ copies the state the controller reports onto the drives' supply. The adapter's U
 
 A port that ends is started again RESTART_S later, as the machine's service manager does. Lines on stdin make the failures:
 `kill` (the process dies), `freeze <s>` (the computer stands still for s), `unplug <s>` (the adapters leave the USB for s).
+`mark` starts the record of where the axes truly are, `span` says it: `SIM span [lo, ...] [hi, ...]` rad.
 Stdin's EOF stops it."""
 
 from __future__ import annotations
@@ -212,10 +213,14 @@ class Port:
         self.close()
 
 
-def fail(line: str, port: Port, adapter: Adapter) -> float:
+def fail(line: str, port: Port, adapter: Adapter, span: Span) -> float:
     """One failure line of stdin; -> when the adapters come back (inf: they are there)."""
     word, *arg = line.split()
-    if word == "kill":
+    if word == "mark":
+        span.mark()
+    elif word == "span":
+        span.say()
+    elif word == "kill":
         port.kill()
     elif word == "freeze":
         port.freeze(float(arg[0]))
@@ -240,10 +245,30 @@ def relay(fd: int, decoder: wire.Decoder, adapter: Adapter) -> bytes:
     return data
 
 
+class Span:
+    """The lowest and highest the axes have truly been since `mark`."""
+
+    def __init__(self, world: World):
+        self.world = world
+        self.mark()
+
+    def mark(self) -> None:
+        self.lo = self.hi = self.world.p.outputs().copy()
+
+    def take(self) -> None:
+        now = self.world.p.outputs()
+        self.lo, self.hi = np.minimum(self.lo, now), np.maximum(self.hi, now)
+
+    def say(self) -> None:
+        print(
+            f"SIM span {json.dumps([self.lo.tolist(), self.hi.tolist()])}", flush=True
+        )
+
+
 def serve(world: World, adapter: Adapter, host: int, port: Port, mdef) -> None:
     decoder = wire.Decoder(mdef)
     to_port, to_host = bytearray(), bytearray()
-    replug = math.inf
+    replug, span = math.inf, Span(world)
     while True:
         if time.monotonic() >= replug:
             adapter.plug()
@@ -259,12 +284,9 @@ def serve(world: World, adapter: Adapter, host: int, port: Port, mdef) -> None:
         fd = port.fd
         if fd is None:
             to_port.clear()
-        reads = [
-            *adapter.masters,
-            host,
-            sys.stdin.fileno(),
-            *([fd] if fd is not None else []),
-        ]
+        reads = [*adapter.masters, host, sys.stdin.fileno()]
+        if fd is not None:
+            reads.append(fd)
         writes = [f for f, b in ((fd, to_port), (host, to_host)) if f is not None and b]
         ready, writable, _ = select.select(
             reads, writes, [], max(due - adapter.t(), 0.0)
@@ -274,7 +296,7 @@ def serve(world: World, adapter: Adapter, host: int, port: Port, mdef) -> None:
             if not said:
                 return
             for line in said.decode().splitlines():
-                replug = min(replug, fail(line, port, adapter))
+                replug = min(replug, fail(line, port, adapter, span))
         for bus, can in enumerate(adapter.masters):
             if can in ready:
                 adapter.read(bus)
@@ -284,6 +306,7 @@ def serve(world: World, adapter: Adapter, host: int, port: Port, mdef) -> None:
             to_host += relay(fd, decoder, adapter)
         world.advance(adapter.t())
         world.emit()
+        span.take()
         adapter.flush()
         for f, buf in ((fd, to_port), (host, to_host)):
             if f is not None and f in writable and buf:

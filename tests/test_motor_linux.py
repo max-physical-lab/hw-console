@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import select
 import subprocess
 import sys
 import time
 import tty
+from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -26,14 +29,25 @@ PAIR = Path(__file__).parent / "fixtures" / "motor" / "pair"
 class Host:
     """A host on the simulation's device: sends messages, keeps the newest status and health."""
 
-    def __init__(self, device: str, mdef):
+    def __init__(self, proc: subprocess.Popen, device: str, calib: dict):
         self.fd = os.open(device, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
         tty.setraw(self.fd)
-        self.mdef, self.decoder = mdef, wire.Decoder(mdef)
-        self.status = self.health = None
+        self.mdef = fwcfg.machine(PAIR / "machine.h")
+        self.decoder = wire.Decoder(self.mdef)
+        self.sim, self.calib = proc, calib
+        self.got_status: Any = None
+        self.got_health: Any = None
         self.refusals: list[str] = []
-        self.calib: dict = {}
-        self.sim: subprocess.Popen | None = None
+
+    @property
+    def status(self) -> Any:
+        assert self.got_status is not None, "no STATUS yet"
+        return self.got_status.status
+
+    @property
+    def health(self) -> Any:
+        assert self.got_health is not None, "no HEALTH yet"
+        return self.got_health
 
     def send(self, msg) -> None:
         os.write(self.fd, wire.encode(msg, self.mdef))
@@ -41,20 +55,18 @@ class Host:
     def pump(self, until, timeout: float, stream=None) -> None:
         """Reads (and streams `stream()` at 200 Hz) until `until()`; fails after `timeout` s with what the machine last said."""
         end, due = time.monotonic() + timeout, 0.0
-        while not until():
+        while self.got_status is None or self.got_health is None or not until():
             now = time.monotonic()
-            assert now < end, (
-                f"timed out; status {self.status and self.status.status}, refusals {self.refusals}"
-            )
+            assert now < end, f"timed out; status {self.got_status and self.status}, refusals {self.refusals}"
             if stream and now >= due:
                 self.send(stream())
                 due = now + 0.005
             if select.select([self.fd], [], [], 0.001)[0]:
                 for m in self.decoder.feed(os.read(self.fd, 4096)):
                     if isinstance(m, wire.StatusMsg):
-                        self.status = m
+                        self.got_status = m
                     elif isinstance(m, wire.HealthMsg):
-                        self.health = m
+                        self.got_health = m
                     elif getattr(m, "ok", True) is False:
                         self.refusals.append(m.text)
 
@@ -62,42 +74,64 @@ class Host:
         end = time.monotonic() + seconds
         self.pump(lambda: time.monotonic() > end, seconds + 5)
 
-    def configure(self) -> None:
-        self.send(
-            Wiring(
-                (1, 2), (1, 1), tuple(self.calib["turns"]), (0.0, 0.0), (1600, 1600)
-            ).config(2)
-        )
+    def until(self, state: str, timeout: float) -> None:
+        self.pump(lambda: self.status.state == state, timeout)
+
+    def q(self) -> np.ndarray:
+        return np.array(self.status.q)
+
+    def configure(self, q_ref: tuple | None = None) -> None:
+        cmd = Wiring((1, 2), (1, 1), tuple(self.calib["turns"]), (0.0, 0.0), (1600, 1600)).config(2)
+        self.send(replace(cmd, q_ref=q_ref))
 
     def switch_on_and_enable(self) -> None:
         # (the simulated drives start unpowered, and a supply ON inside the off-dwell is refused)
-        self.pump(
-            lambda: self.health is not None and self.health.mpwr is not None and self.health.mpwr.dwell_ms == 0, 30
-        )
+        self.pump(lambda: self.health.mpwr.dwell_ms == 0, 30)
         self.send(wire.MpwrCmd(1, MPWR_ON))
-        self.pump(self.state("booting"), 10)
+        self.until("booting", 10)
         self.configure()
-        self.pump(self.state("off"), 20)
+        self.until("off", 20)
         self.send(wire.PowerCmd(3, "enable", None))
-        self.pump(self.state("on"), 15)
+        self.until("on", 15)
+
+    def move(self, by: list[float], seconds: float) -> np.ndarray:
+        """Ends the host-silence hold and streams a smooth move `by` rad from where the machine stands; -> the goal, reached."""
+        self.pump(lambda: self.health.quiet[1] == 1, 10)
+        start = self.q()
+        goal = start + np.array(by)
+        self.send(wire.MotionCmd(4, self.health.quiet[0]))
+        t0 = time.monotonic()
+
+        def ramp():
+            s = time.monotonic() - t0
+            x = min(s / seconds, 1.0)
+            return wire.Target(s, start + (goal - start) * x * x * (3 - 2 * x))
+
+        self.pump(lambda: np.allclose(self.q(), goal, atol=0.003), seconds + 20, stream=ramp)
+        return goal
 
     def fail(self, line: str) -> None:
-        assert self.sim and self.sim.stdin
+        assert self.sim.stdin
         self.sim.stdin.write(line + "\n")
         self.sim.stdin.flush()
 
-    def state(self, name: str):
-        return lambda: self.status is not None and self.status.status.state == name
-
-    def q(self) -> np.ndarray:
-        assert self.status
-        return np.array(self.status.status.q)
+    def span(self) -> tuple[np.ndarray, np.ndarray]:
+        """The simulation's truth since the last `mark`: the lowest and highest the axes have been, rad."""
+        self.fail("span")
+        assert self.sim.stdout
+        while True:
+            line = self.sim.stdout.readline()
+            assert line, "the simulation ended"
+            if line.startswith("SIM span "):
+                lo, hi = json.loads(line.removeprefix("SIM span "))
+                return np.array(lo), np.array(hi)
 
 
 @pytest.fixture
-def sim():
+def host(request):
+    """The simulation (the fixture's params: further arguments of it) and a host on it."""
     proc = subprocess.Popen(
-        [sys.executable, "-m", "hwc.motor.emu.slcan", "--machine", str(PAIR)],
+        [sys.executable, "-m", "hwc.motor.emu.slcan", "--machine", str(PAIR), *getattr(request, "param", ())],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         text=True,
@@ -109,70 +143,67 @@ def sim():
         assert line, f"the simulation ended with {proc.wait()}"
         key, _, value = line.strip().partition("=")
         said[key] = value
-    yield (
-        Host(said["EMU_DEVICE"], fwcfg.machine(PAIR / "machine.h")),
-        json.loads(said["EMU_CALIB"]),
-    )
+    yield Host(proc, said["EMU_DEVICE"], json.loads(said["EMU_CALIB"]))
     proc.stdin.close()
     proc.wait(30)
 
 
-def test_a_host_powers_configures_enables_and_moves_the_machine_and_its_silence_holds_it(
-    sim,
-):
-    host = sim
+def test_a_host_powers_configures_enables_and_moves_the_machine_and_its_silence_holds_it(host):
     host.switch_on_and_enable()
-
-    # (enabled and then quiet: the host-silence hold, which only a MOTION ends)
-    host.pump(lambda: host.health.quiet[0] >= 1, 10)
-    start = host.q()
-    goal = start + np.array([0.3, 0.2])
-    host.send(wire.MotionCmd(4, host.health.quiet[0]))
-    t0 = time.monotonic()
-
-    def ramp():
-        s = time.monotonic() - t0
-        x = min(s / 2.0, 1.0)
-        return wire.Target(s, start + (goal - start) * x * x * (3 - 2 * x))
-
-    host.pump(lambda: np.allclose(host.q(), goal, atol=0.005), 20, stream=ramp)
+    goal = host.move([0.3, 0.2], 2.0)
     held = host.health.quiet[0]
     host.pump(lambda: host.health.quiet[0] > held, 10)
     host.rest(0.5)
-    assert host.state("on")()
+    assert host.status.state == "on"
     np.testing.assert_allclose(host.q(), goal, atol=0.005)
-    assert host.health.tec == (255,), (
-        "the adapter's error counters are not available, never made up"
-    )
+    assert host.health.tec == (255,), "the adapter's error counters are not available, never made up"
     assert host.health.misses == (0, 0)
 
 
 @pytest.mark.parametrize("failure", ["kill", "unplug 2"])
-def test_a_port_that_dies_with_the_supply_on_comes_back_saying_so_and_holding_the_drives(
-    sim, failure
-):
-    host = sim
+def test_a_port_that_dies_with_the_supply_on_and_no_reference_comes_back_holding_with_no_angle(host, failure):
     host.switch_on_and_enable()
     born = host.health.up_ms
     host.fail(failure)
     host.pump(lambda: host.health.up_ms < born, 30)
     host.rest(0.5)
-    assert host.health.mpwr.on, (
-        "the supply is the host's switch: it did not go off with the port"
-    )
+    assert host.health.mpwr.on, "the supply is the host's switch: it did not go off with the port"
     host.configure()
-    host.pump(host.state("fault"), 20)
-    print(f"after {failure}: {host.status.status.fault}")
-    assert "motor power off" not in host.status.status.fault
+    host.until("fault", 20)
+    assert "motor power off" not in host.status.fault
     assert host.health.mpwr.on
 
 
-def test_a_computer_that_stands_still_comes_back_without_a_restart(sim):
-    host = sim
+def test_a_computer_that_stands_still_comes_back_without_a_restart(host):
     host.switch_on_and_enable()
     born, q = host.health.up_ms, host.q()
     host.fail("freeze 2")
     host.rest(4)
     assert host.health.up_ms > born, "the same process"
-    assert host.state("on")(), host.status.status.fault
+    assert host.status.state == "on", host.status.fault
     np.testing.assert_allclose(host.q(), q, atol=0.005)
+
+
+@pytest.mark.parametrize("host", [("--mjcf", str(PAIR / "loaded.xml"))], indirect=True)
+def test_a_loaded_axis_does_not_sag_while_its_controller_is_killed_and_goes_on_without_a_release(host):
+    host.switch_on_and_enable()
+    host.move([0.0, math.radians(45)], 3.0)
+    host.rest(1.0)
+    born, q = host.health.up_ms, host.q()
+    host.fail("mark")
+    stood, _ = host.span()
+    host.fail("kill")
+    host.pump(lambda: host.health.up_ms < born, 30)
+    host.configure(q_ref=tuple(q))
+    host.until("fault", 20)
+    assert "Enable goes on" in host.status.fault, host.status.fault
+    np.testing.assert_allclose(host.q(), q, atol=math.radians(0.2), err_msg="the angle it stands at, from the reference")
+    host.send(wire.PowerCmd(5, "enable", None))
+    host.until("on", 15)
+    goal = host.move([0.0, math.radians(1)], 1.0)
+    host.rest(1.0)
+    lo, hi = host.span()
+    sag, over = math.degrees(stood[1] - lo[1]), math.degrees(hi[1] - stood[1])
+    print(f"tilt across the kill and the next move: sag {sag:.3f} deg, highest {over:+.3f} deg")
+    assert sag <= 0.2
+    np.testing.assert_allclose(host.q(), goal, atol=math.radians(0.2))

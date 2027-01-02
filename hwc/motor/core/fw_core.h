@@ -167,6 +167,9 @@ typedef struct fw {
     unsigned fresh_mask;               /* legs whose drive the G474's own switch powered and that have not finished a boot since: such a drive can only be in its power-up state (enabled, at rest), so the boot disables it itself (fw_boot.c) */
     bool unpowered;                    /* the supply's switch is off (fw_supply): nothing is asked of any drive or sent to one */
     double up_at;                      /* when the switch went on (the U lines' zero) */
+#if FW_ADOPT_ORIGIN
+    unsigned held_mask;                /* legs found enabled that take an origin where they hold (FW_ADOPT_ORIGIN) */
+#endif
     unsigned qok_mask;                 /* legs whose q is the crank angle (an origin found); an adopted leg's q is relative to its power-up pose */
     bool boot_sent, cal_valid, use_turns;
     uint8_t addr[FW_N], bus_of[FW_N];  /* each leg: its drive's CAN address (1-6) and the bus that address is wired to */

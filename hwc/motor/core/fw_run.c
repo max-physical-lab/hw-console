@@ -96,6 +96,9 @@ void fw_supply(fw_t *f, double now, bool on) {
     f->now = now;
     f->ndue = f->nctl = 0;
     f->booted_mask = f->adopted_mask = 0;
+#if FW_ADOPT_ORIGIN
+    f->held_mask = 0;
+#endif
     f->stop_settles = f->braked = f->relapse = f->trip_only = false;
     f->follow_mask = f->unzeroed = 0;
     f->last_tag = f->last_arr = NAN;

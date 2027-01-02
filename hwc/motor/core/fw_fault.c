@@ -12,6 +12,18 @@
  * and the host must be able to send it); their q is relative to that pose, qok 0 */
 void fw_boot_finished(fw_t *f) {
     if (f->state != FW_BOOTING) return; /* a fault meanwhile stays one */
+#if FW_ADOPT_ORIGIN
+    if (!f->adopted_mask && f->held_mask) {
+        char h[FW_FAULT_LEN], legs[24];
+        fw_legs_str(legs, sizeof legs, f->held_mask);
+        snprintf(h, sizeof h, "legs %s: enabled at boot (0x3A = 1), held where they stand, angles taken from their references: Enable goes on", legs);
+        f->state = FW_FAULT;
+        f->has_fault = false;
+        fw_say(f, h);
+        f->trip_only = false;
+        return;
+    }
+#endif
     if (!f->adopted_mask) {
         f->state = FW_OFF;
         return;

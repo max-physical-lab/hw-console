@@ -40,6 +40,9 @@ static const uint8_t FULL[] = {B_ENQ, B_VER, B_ACK, B_MODE, B_CUR,
 #endif
     B_ORIGIN};
 static const uint8_t ADOPT[] = {B_ENQ, B_SILENCE, B_ADOPT}; /* (index 0 is shared with FULL: the 0x3A decides) */
+#if FW_ADOPT_ORIGIN
+static const uint8_t REHOLD[] = {B_ENQ, B_SILENCE, B_ORIGIN}; /* found enabled, its last angle known: an origin where it holds */
+#endif
 
 /* a setting read back with 0x00 code [sub] and written if it differs; ne = the bytes it ends with */
 typedef struct { uint8_t code; int8_t sub; uint8_t ne; uint8_t exp[4]; uint8_t nw; uint8_t wr[6]; } cfgstep;
@@ -73,6 +76,9 @@ static const cfgstep *cfg_of(const fw_t *f, int i, int s, cfgstep *tmp) {
 }
 
 static const uint8_t *steps(const fw_t *f, int i, int *n) {
+#if FW_ADOPT_ORIGIN
+    if (f->leg[i].adopted && (f->held_mask >> i & 1)) { *n = (int)sizeof REHOLD; return REHOLD; }
+#endif
     if (f->leg[i].adopted) { *n = (int)sizeof ADOPT; return ADOPT; }
     *n = (int)sizeof FULL;
     return FULL;
@@ -143,6 +149,9 @@ void fw_boot_restart(fw_t *f, int i) {
     f->booted_mask &= ~bit;
     f->qok_mask &= ~bit;
     f->adopted_mask &= ~bit;
+#if FW_ADOPT_ORIGIN
+    f->held_mask &= ~bit;
+#endif
     f->reboot_mask |= bit;
     l->adopted = l->enabled = l->tripped = l->suspect = l->boot_wr = false;
     l->boot = 0;
@@ -267,6 +276,12 @@ static void origin(fw_t *f, int i, double a, double t) {
     l->qd = 0.0;
     fw_zero_here(f, i);
     f->qok_mask |= 1u << i;
+#if FW_ADOPT_ORIGIN
+    if (l->adopted) { /* it held all along: on, at its new zero */
+        l->adopted = false;
+        l->drive = DV_ON;
+    }
+#endif
     leg_done(f, i);
 }
 
@@ -277,6 +292,10 @@ static void adopt(fw_t *f, int i) {
     l->adopted = true; /* (not DV_ON yet: no F5 goes to it before its position is read, or it would be sent to its old zero) */
     l->en_seen = true; /* (B_ENQ read 0x3A = 1: a later 0x3A = 0 while held is a lost enable, not one not yet seen) */
     l->target = NAN; /* and no target either: should any path send before then, an F5 skips a leg with none */
+#if FW_ADOPT_ORIGIN
+    if (f->use_turns && isfinite(l->q_ref)) f->held_mask |= 1u << i;
+    else
+#endif
     f->adopted_mask |= 1u << i;
     l->boot = step_index(f, i, B_SILENCE);
     boot_step(f, i);
