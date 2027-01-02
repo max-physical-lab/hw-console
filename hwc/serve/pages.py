@@ -26,9 +26,10 @@ def add_pages(app: web.Application, web_dir: Path, *, home: str, build: str | No
     views = views_by_page(ops) if ops else {}
 
     shell = (WEB / "shell" / "index.html").read_text(encoding="utf-8").replace("<head>", f'<head>\n<meta name="home" content="{home}">', 1)
+    trees = built.content_ids(web_dir) if build else {}
     if build:
-        built.add(app, build)
-        shell = built.stamp(shell, build)
+        built.add(app, build, trees)
+        shell = built.stamp(shell, build, trees)
 
     async def index(_request: web.Request) -> web.Response:
         return web.Response(text=shell, content_type="text/html", headers={"Cache-Control": "no-cache"})
@@ -48,7 +49,7 @@ def add_pages(app: web.Application, web_dir: Path, *, home: str, build: str | No
         if name not in linked:
             linked[name] = preload.add(f.read_text(encoding="utf-8"), web_dir)  # once per host: a deploy starts another
         text = linked[name].replace("<head>", stamp, 1)
-        return web.Response(text=built.stamp(text, build) if build else text, content_type="text/html")
+        return web.Response(text=built.stamp(text, build, trees) if build else text, content_type="text/html")
 
     app.router.add_get("/", index)
     app.router.add_get(r"/{page:[\w-]+}.html", page)

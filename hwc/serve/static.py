@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from aiohttp import web
 
-from hwc.serve import WEB
+from hwc.serve import WEB, gzipped
 
 
 def _no_cache(prefix: str):
@@ -18,5 +18,5 @@ def _no_cache(prefix: str):
 def mount(app: web.Application, prefix: str = "/hwc/") -> None:
     if not (prefix.startswith("/") and prefix.endswith("/")):
         raise ValueError(f"mount prefix must start and end with '/', got {prefix!r} (e.g. \"/hwc/\")")
-    app.router.add_static(prefix, WEB, follow_symlinks=False)
+    app.router.add_get(prefix + "{name:.+}", gzipped.handler(WEB, min_size=1024))  # (every module: a third of the bytes)
     app.on_response_prepare.append(_no_cache(prefix))
