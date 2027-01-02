@@ -4,11 +4,11 @@
 // smooth shading survives; WASM, MIT) runs once at load; the parts keep their names, materials and placement, only
 // their geometry has fewer triangles. `error` is relative to each part's own extent (0.003: 0.07 mm on a 22 mm
 // bearing). A page that does not ask (the agent page: its captures stay exact) draws the model as built.
-// loadSimplifier() -> the library, or null where it cannot load (offline, no WASM): the model is then drawn as built.
+// loadSimplifier() -> the library, or null where it cannot load (no WASM): the model is then drawn as built.
 // simplifyGeometry(S, THREE, geometry, {error, keep}) -> a BufferGeometry (position, normal, index), or `geometry`
 // itself when there is nothing to gain or it is not a plain indexed position+normal mesh.
 // simplifyMeshes(S, THREE, meshes, {error, yieldMs}) -> {before, after, ms}: each mesh's geometry replaced.
-const SIMPLIFIER = 'https://cdn.jsdelivr.net/npm/meshoptimizer@1.3.0/meshopt_simplifier.js';
+const SIMPLIFIER = new URL('../vendor/meshoptimizer/meshopt_simplifier.mjs', import.meta.url).href;
 // How much a normal's change counts against a collapse (meshoptimizer's attribute weights), and the Regularize flag
 // (regular triangle shapes). At 0.5 the output's triangles mixed normals across bearing creases (dark speckle,
 // hw-console issue #9). Measured on the consumer's model at error 0.003, 3 + Regularize: 58.6 % of the triangles kept

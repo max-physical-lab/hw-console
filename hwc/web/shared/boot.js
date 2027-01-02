@@ -4,7 +4,9 @@
 // operation on top, and each tab owns its scene. `progress` hears the stages as they happen (an operator page's
 // startup bar): download (the files' bytes, fetchbytes.js), parse, scene.
 //
-// Options: robotId, the id a legacy v1 rig is called (kin/rigv1.js; default rig_v1); assets, the directory the files are in (a URL ending in /); files, the names when they are not hwc
+// Options: display, draw the display model (hwc/display.mjs: model_display.glb), its coarse preview (model_preview.glb) first: boot
+// resolves with the preview drawn, and the display model's geometry replaces it when it arrives (`parts.detail` resolves then; a
+// copy made from a part's geometry is made again there). Off: the model as built (captures stay exact). robotId, the id a legacy v1 rig is called (kin/rigv1.js; default rig_v1); assets, the directory the files are in (a URL ending in /); files, the names when they are not hwc
 // build's ({catalog, robot, model}); scene, the MJCF scene whose static parts are drawn; ground, 'pedestal' (a
 // disc under a bounded model) or 'endless' (a walker's grid floor; default: endless for a free base); attach(drawn, ctx)
 // -> kin, a consumer's own handle on the drawn robot (`drawn` is attachRobot's; default kin = drawn); extend(ctx),
@@ -22,14 +24,15 @@ import { embedded, report } from '../shell/embed.js';
 
 const SILENT = { begin(..._a) {}, bytes(..._a) {}, end(..._a) {} };
 const NAMES = { catalog: 'catalog.json', robot: 'robot.json', model: 'model.glb', provenance: 'provenance.json' };
+const DISPLAY = { model: 'model_display.glb', preview: 'model_preview.glb' };
 
 // container: where the canvas goes; status: element a consumer's playback writes its readout into (null: none);
 // coalesce: one render per animation frame (viewer.js; the interactive pages); simplify: draw the parts with fewer triangles,
 // within this bound relative to each part's extent (simplify.js; 0: as built).
-export async function boot(container, status, { coalesce = false, simplify = 0, progress = SILENT, assets = './assets/', files = {}, scene = 'default',
+export async function boot(container, status, { coalesce = false, simplify = 0, progress = SILENT, assets = './assets/', files = {}, display = false, scene = 'default',
   ground = undefined, robotId = undefined, attach = (drawn, ..._a) => drawn, extend = (..._a) => ({}) } = {}) {
-  const names = { ...NAMES, ...files };
-  const urls = [names.catalog, names.robot, names.model].map((n) => `${assets}${n}`);
+  const names = { ...NAMES, ...(display ? DISPLAY : {}), ...files };
+  const urls = [names.catalog, names.robot, names.preview ?? names.model].map((n) => `${assets}${n}`);
   const hash = robotHash(`${assets}${names.provenance}`); // a few hundred bytes, beside the model's download
   const v = createViewer(container, { coalesce });
   progress.begin('download');
@@ -62,5 +65,25 @@ export async function boot(container, status, { coalesce = false, simplify = 0, 
   const more = extend({ v, parts, kin, drawn, robot, raw, catalog, status });
   if (embedded) report({ picture: portrait(v, parts.root) }); // the shell's machine switcher
   progress.end('scene');
+  if (names.preview) parts.detail = sharpen(v, parts, drawn, `${assets}${names.model}`);
   return { v, parts, kin, drawn, robot, raw, catalog, robotHash: await hash, ...more };
+}
+
+// The preview's geometry replaced by the display model's, part for part: same nodes, so nothing moves. A failed download leaves
+// the preview, said in the console.
+async function sharpen(v, parts, drawn, url) {
+  try {
+    const full = await v.load((await fetchBytes(url)).buffer);
+    for (const [id, part] of parts.byId) {
+      const from = full.get(id);
+      if (!from) throw new Error(`${url}: part ${id} of the preview is not in it`);
+      part.geometry.dispose();
+      part.geometry = from.geometry;
+    }
+    drawn.batches.refill();
+    v.stage.moved();
+    v.render();
+  } catch (e) {
+    console.error(`the display model was not drawn: ${e.message}`);
+  }
 }

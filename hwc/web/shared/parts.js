@@ -163,5 +163,6 @@ export function organize(viewer, meshes, catalog) {
   }
 
   const tree = () => [...groups.keys()].filter(Boolean).sort();
-  return { root, parts, byId, find, style, reset, isolate, colorize, tree };
+  const detail = /** @type {Promise<void> | undefined} */ (undefined); // boot.js: resolves when a preview's geometry is replaced
+  return { root, parts, byId, detail, find, style, reset, isolate, colorize, tree };
 }

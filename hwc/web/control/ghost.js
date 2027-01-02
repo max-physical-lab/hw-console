@@ -48,6 +48,7 @@ export function ghostBodies(v, parts, bodies, { token: tok = '--stage-ghost', na
   };
   const meshes = bodies.map(({ ids, group }) => {
     const m = new THREE.Mesh(merged(ids), material);
+    parts.detail?.then(() => { m.geometry.dispose(); m.geometry = merged(ids); v.render(); });
     m.matrixAutoUpdate = false;
     m.renderOrder = order; // after the opaque model
     groupOf(group).add(m);

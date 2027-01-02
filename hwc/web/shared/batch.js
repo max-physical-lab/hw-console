@@ -152,7 +152,15 @@ export function batchModel(THREE, byId, sets) {
     }
   }
 
+  // the parts' geometry was replaced (a display model drawn over its preview): the merged copies are made again
+  function refill() {
+    for (const b of batches) {
+      b.mesh.geometry.dispose();
+      b.mesh.geometry = merge(THREE, b.members);
+    }
+  }
+
   const stats = () => ({ batches: batches.length, drawn: batches.filter((b) => b.on).length,
     parts: batches.reduce((s, b) => s + b.members.length, 0) });
-  return { sync, batches, stats, holder };
+  return { sync, refill, batches, stats, holder };
 }

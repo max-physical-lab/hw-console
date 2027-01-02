@@ -18,6 +18,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createStage } from '../look/stage.js';
+import { MeshoptDecoder } from '../vendor/meshoptimizer/meshopt_decoder.mjs';
 import { createRender } from './render.js';
 import { loadSimplifier, simplifyMeshes } from './simplify.js';
 import { makeSmoother } from './follow.js';
@@ -171,10 +172,11 @@ export function createViewer(container, { coalesce = false } = {}) {
   let /** @type {Awaited<ReturnType<typeof simplifyMeshes>> | null} */ simplified = null, /** @type {Awaited<ReturnType<typeof loadSimplifier>>} */ simplifier = null;
   /** @param {string | ArrayBuffer} src @param {{ simplify?: number }} [options] */
   async function load(src, { simplify = 0 } = {}) {
-    const loader = new GLTFLoader();
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // a display model is packed (hwc/display.mjs)
     const gltf = await (typeof src === 'string' ? loader.loadAsync(src) : loader.parseAsync(src, ''));
     const meshes = /** @type {Map<string, import('./batch.js').Part>} */ (new Map());
     gltf.scene.traverse((o) => { if (/** @type {any} */ (o).isMesh) meshes.set(o.name, /** @type {import('./batch.js').Part} */ (o)); });
+    for (const { geometry } of meshes.values()) if (!geometry.attributes.normal) geometry.computeVertexNormals(); // a preview has none
     if (simplify > 0 && (simplifier = await loadSimplifier())) simplified = await simplifyMeshes(simplifier, THREE, meshes, { error: simplify });
     return meshes;
   }

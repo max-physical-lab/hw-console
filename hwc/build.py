@@ -1,6 +1,6 @@
 # pyright: reportAttributeAccessIssue=false
 # (mujoco ships no .pyi; see hwc/mjmodel.py)
-"""`hwc build`: hwc.json + MJCF scenes -> <assets>/{robot.json, model.glb, catalog.json, provenance.json}.
+"""`hwc build`: hwc.json + MJCF scenes -> <assets>/{robot.json, model.glb, model_display.glb, model_preview.glb, catalog.json, provenance.json}.
 
 Pure function of the sources: building twice gives byte-identical robot.json and model.glb (no timestamps, sorted JSON,
 fixed zlib level). Everything geometric is read from the compiled MuJoCo model at qpos0 (see mjscene, mjkin)."""
@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import tempfile
 from dataclasses import dataclass, field
 from importlib.metadata import version
 from pathlib import Path
@@ -16,7 +17,7 @@ from typing import Any
 
 import mujoco
 
-from hwc import fkgate, glb, mjkin, mjmodel, mjscene
+from hwc import display, fkgate, glb, mjkin, mjmodel, mjscene
 from hwc.check import check_project
 from hwc.materials import Library
 from hwc.project import Project
@@ -24,7 +25,7 @@ from hwc.robot import robot_hash, validate_robot
 from hwc.schemas import Problem
 from hwc.source import source_hash
 
-FILES = ("robot.json", "model.glb", "catalog.json", "provenance.json")
+FILES = ("robot.json", "model.glb", "catalog.json", "provenance.json", "model_display.glb", "model_preview.glb")
 
 
 @dataclass
@@ -113,6 +114,14 @@ def _assemble(project: Project, r: Result) -> tuple[dict[str, Any], bytes, dict[
     return robot, blob, catalog
 
 
+def _display(model: bytes) -> dict[str, bytes]:
+    with tempfile.TemporaryDirectory() as tmp:
+        src, out, preview = (Path(tmp) / n for n in ("model.glb", "model_display.glb", "model_preview.glb"))
+        src.write_bytes(model)
+        display.bake(src, out, preview)
+        return {p.name: p.read_bytes() for p in (out, preview)}
+
+
 def build(project: Project, verify: bool = True) -> Result:
     r = Result()
     check = check_project(project, assets=False)
@@ -123,7 +132,7 @@ def build(project: Project, verify: bool = True) -> Result:
     if made is None:
         return r
     robot, blob, catalog = made
-    files = {"robot.json": _text(robot), "model.glb": blob, "catalog.json": _text(catalog)}
+    files = {"robot.json": _text(robot), "model.glb": blob, "catalog.json": _text(catalog), **_display(blob)}
     prov = {"schema": "hwc.provenance/1", "hwc": version("hwc"), "mujoco": mujoco.__version__, "source_hash": robot["source_hash"],
             "robot_hash": robot_hash(robot), "files": {k: hashlib.sha256(v).hexdigest() for k, v in files.items()}}
     files["provenance.json"] = _text(prov)

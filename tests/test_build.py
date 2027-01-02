@@ -28,7 +28,7 @@ def test_build_check_and_fk_gate(tmp_path, name):
     rep = check_project(project)
     assert rep.ok and rep.summary["assets"] == "fresh" and rep.warnings == [], [p.text() for p in rep.errors + rep.warnings]
     prov = json.loads((project.assets / "provenance.json").read_text())
-    assert prov["robot_hash"] == robot_hash(robot) and prov["source_hash"] == robot["source_hash"] and prov["hwc"] and set(prov["files"]) == {"robot.json", "model.glb", "catalog.json"}
+    assert prov["robot_hash"] == robot_hash(robot) and prov["source_hash"] == robot["source_hash"] and prov["hwc"] and set(prov["files"]) == {"robot.json", "model.glb", "catalog.json", "model_display.glb", "model_preview.glb"}
 
 
 def test_missing_warning_clears_and_stale_returns(tmp_path):
@@ -50,7 +50,7 @@ def test_build_is_deterministic(tmp_path, name):
     b, _ = built(name, tmp_path / "elsewhere" / "b")
     from hwc.build import build
 
-    first = {f: (a.assets / f).read_bytes() for f in ("robot.json", "model.glb", "catalog.json", "provenance.json")}
+    first = {f: (a.assets / f).read_bytes() for f in ("robot.json", "model.glb", "catalog.json", "provenance.json", "model_display.glb", "model_preview.glb")}
     assert build(a).ok  # rebuilt in place
     for f, data in first.items():
         assert (a.assets / f).read_bytes() == data, f"{f} changed on rebuild"

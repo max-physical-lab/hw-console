@@ -18,7 +18,7 @@ const WEB = fileURLToPath(new URL('../hwc/web/', import.meta.url));
 const FORBIDDEN = ['ui', 'control', 'operator', 'replay'].map((d) => join(WEB, d) + sep);
 // web-relative file -> the reason its non-literal dynamic import is safe. One entry: shared/simplify.js loads meshoptimizer
 // from its url parameter (default: the CDN module, no caller passes another); the module it loads is a library, not a page.
-const ALLOW = new Map([['shared/simplify.js', { why: 'loadSimplifier(url) imports the meshoptimizer CDN module (a default parameter); no page or ui module', count: 1 }]]);
+const ALLOW = new Map([['shared/simplify.js', { why: 'loadSimplifier(url) imports the vendored meshoptimizer module (a default parameter); no page or ui module', count: 1 }]]);
 const LITERAL = /^(?:'[^'\n]*'|"[^"\n]*"|`[^`$]*`)$/; // the source text of a dynamic import's specifier, when it is a literal
 
 /** The imports of a module: [{ spec, literal }]. A static import's spec is always literal; import.meta is not an import. */
