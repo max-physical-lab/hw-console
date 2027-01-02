@@ -3,6 +3,7 @@
 import asyncio
 import socket
 
+import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer, make_mocked_request
 
@@ -35,6 +36,11 @@ def test_the_table_is_the_services_with_a_page_on_a_host_with_an_ip():
 def test_each_hub_is_the_others_sibling_and_no_other_server_has_siblings():
     assert hubs.siblings(OPS, 8730) == [8731] and hubs.siblings(OPS, 8731) == [8730]
     assert hubs.siblings(OPS, 8710) == [] and hubs.siblings(OPS, None) == []  # a dev preview or a scratch port: no hub, no siblings
+
+
+@pytest.fixture(autouse=True)
+def _no_lab_of_this_computer(tmp_path, monkeypatch):
+    monkeypatch.setenv(hubs.LAB_ENV, str(tmp_path / "lab.json"))  # a computer that hosts machines would add theirs
 
 
 def _two_hubs(deploy):
