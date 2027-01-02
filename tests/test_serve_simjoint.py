@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 
 import pytest
 
@@ -49,6 +50,14 @@ def run(live, seconds):
         live.tick(1 / RATE["ctrl_hz"])
 
 
+def stopped(live):
+    """A Stop runs on a thread of its own: the test's ticks wait for it, or a busy computer runs a second of them first."""
+    end = time.monotonic() + 10
+    while live.power != "stopped":
+        assert time.monotonic() < end, live.power
+        time.sleep(0.001)
+
+
 def test_move_reaches_the_target_and_out_of_limits_is_refused(sim):
     live, sent = sim
     assert not send(live, sent, type="move", target=[0.5, -0.3])
@@ -62,6 +71,7 @@ def test_stop_holds_where_it_is_and_park_releases(sim):
     send(live, sent, type="move", target=[0.8, 0.0], secs=2.0)
     run(live, 1.0)
     send(live, sent, type="power", action="stop")
+    stopped(live)
     at = live.commanded.copy()
     run(live, 1.0)
     assert live.commanded == pytest.approx(at) and 0.1 < at[0] < 0.7
