@@ -224,3 +224,17 @@ test('an actuator\'s fault word is said on a tap (a finger never sees the title)
   cell.dispatchEvent(new Event('click'));
   assert.match(document.body.querySelector('.why').textContent, /safety stop$/);
 });
+
+test('Park waits for a machine a frame says is on: no frame, no motors and drives off all hold it, with no gate from the page', () => {
+  const { c } = card();
+  const park = byLabel(c.root, 'Park');
+  assert.equal(locked(park), true, 'nothing reported yet');
+  c.frame(liveFrame(P('on'), ON));
+  assert.equal(locked(park), false);
+  for (const state of ['off', 'offline']) {
+    c.frame(liveFrame(P(state), ON));
+    assert.equal(locked(park), true, state);
+  }
+  c.forget();
+  assert.equal(locked(park), true, 'the line went down');
+});
