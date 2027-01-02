@@ -11,6 +11,7 @@ import { setVar } from './style.js';
 import { ARM_MS, arming, busyAnnounce, button, el, lockNode, put, retitle, tag } from './ui.js';
 import { notice, progress, reasonLine, stateWord } from './notice.js';
 import { has } from './verbmsg.js';
+import { sayWhy } from '../ui/why.js';
 import { cmd } from './proto/cmd.js';
 import { WHY, openGate } from './gate/gate.js';
 import { bindLock } from './gate/bind.js';
@@ -188,7 +189,16 @@ export function powerCard(desk, send, { clock = () => performance.now(), later =
   function showDrives(/** @type {string[]} */ drives, /** @type {number[]} */ lost) {
     const cls = (/** @type {string} */ d, /** @type {number} */ i) => (lost.includes(i) ? `${d} lost` : d);
     setVar(cells, '--acts', drives.length);
-    cells.replaceChildren(...drives.map((d, i) => el('span', { class: `actcell ${cls(d, i)}`, title: driveWord(d, i, lost) }, name(i))));
+    if (cells.children.length !== drives.length) // (kept across frames: a tap on a node replaced under the finger is lost)
+      cells.replaceChildren(...drives.map((_, i) => {
+        const cell = el('span', { onclick: () => sayWhy(`${name(i)} ${cell.title}`) }, name(i));
+        return cell;
+      }));
+    drives.forEach((d, i) => {
+      const cell = /** @type {HTMLElement} */ (cells.children[i]);
+      cell.className = `actcell ${cls(d, i)}`;
+      cell.title = driveWord(d, i, lost); // touch has no hover: a tap says it (onclick)
+    });
     dots.replaceChildren(...drives.map((d, i) => el('i', { class: cls(d, i), title: `${name(i)} ${driveWord(d, i, lost)}` })));
   }
   // the one visible reason a command waits (a locked button's own is its title, which touch and most eyes never meet): what holds every

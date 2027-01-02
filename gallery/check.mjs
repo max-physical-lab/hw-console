@@ -1,5 +1,5 @@
 // The layout and accessibility check of the component page (npm run check:pages; needs an installed Chrome, or
-// ENGINE=webkit|firefox with that playwright build): every view at several widths opens without a script error, never
+// ENGINE=webkit,firefox or ENGINE=all, with those playwright builds): every view at several widths opens without a script error, never
 // scrolls sideways, no two desk windows overlap, and axe-core finds no serious fault. It judges no looks.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -24,16 +24,18 @@ await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
 
 const VIEWS = ['view=kit', 'view=kit&long=1', 'view=desk', 'view=desk&state=none', 'view=desk&state=down&long=1', 'view=operator&state=down', 'view=cookbook', 'view=play&long=1'];
 const SIZES = [[320, 568, 'dark'], [390, 844, 'light'], [844, 390, 'dark'], [1024, 700, 'light'], [1440, 900, 'dark'], [2560, 1080, 'light'], [720, 450, 'dark'], [1440, 900, 'light', 24]]; // 720x450: 1440x900 at 200 % zoom; 24: the browser's text size
-const engine = process.env.ENGINE ?? 'chromium';
-const browser = await pw[engine].launch(engine === 'chromium' ? { channel: 'chrome' } : {});
+const asked = process.env.ENGINE ?? 'chromium';
+const engines = asked === 'all' ? ['chromium', 'webkit', 'firefox'] : asked.split(',');
 const axe = await readFile(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
 const faults = [];
+for (const engine of engines) {
+const browser = await pw[engine].launch(engine === 'chromium' ? { channel: 'chrome' } : {});
 for (const [width, height, colorScheme, text] of SIZES) {
   const phone = width <= 640 || height <= 520;
   const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: phone, colorScheme, ...(engine === 'firefox' ? {} : { isMobile: phone }) });
   for (const view of VIEWS) {
     const page = await ctx.newPage();
-    const at = `${view} ${width}x${height} ${colorScheme}${text ? ` text ${text}px` : ''}`;
+    const at = `${engine} ${view} ${width}x${height} ${colorScheme}${text ? ` text ${text}px` : ''}`;
     page.on('pageerror', (e) => faults.push(`${at}: ${e.message}`));
     await page.goto(`http://127.0.0.1:${server.address().port}/gallery/?${view}${text ? `&text=${text}` : ''}`, { waitUntil: 'networkidle' });
     const found = await page.evaluate(() => {
@@ -50,6 +52,10 @@ for (const [width, height, colorScheme, text] of SIZES) {
       }
       for (const e of document.querySelectorAll('input[type=number], input[type=text], output, .big, td, .val')) {
         if (e.checkVisibility() && e.clientWidth && e.scrollWidth > e.clientWidth + 1) out.push(`cut off: "${e.value || e.textContent}"`);
+      }
+      for (const label of document.querySelectorAll('.dial-label')) { // a dial's name stays under its own dial
+        const a = label.getBoundingClientRect(), d = label.parentElement.getBoundingClientRect();
+        if (a.width && (a.left < d.left - 1 || a.right > d.right + 1)) out.push(`dial name spills: "${label.textContent}"`);
       }
       for (const w of wins) { // what a window holds is on the screen, or its body scrolls to it
         const body = w.querySelector(':scope > .body'), r = body.getBoundingClientRect();
@@ -98,6 +104,7 @@ for (const [width, height, colorScheme, text] of SIZES) {
   await ctx.close();
 }
 await browser.close();
+}
 server.close();
-console.log(faults.length ? faults.join('\n') : `${SIZES.length * VIEWS.length} pages clean (${engine})`);
+console.log(faults.length ? faults.join('\n') : `${SIZES.length * VIEWS.length} pages clean (${engines.join(', ')})`);
 process.exitCode = faults.length ? 1 : 0;

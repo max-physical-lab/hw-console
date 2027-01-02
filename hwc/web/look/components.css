@@ -68,7 +68,7 @@
 
 /* ---------- cards (light controls) and panels (dark instruments) ---------- */
 .card { background: var(--card); border: 1px solid var(--card-line); border-radius: var(--radius-card);
-  padding: var(--space-4) var(--space-5); backdrop-filter: blur(8px); } /* its rail and shadow: look/kinds.css */
+  padding: var(--space-4) var(--space-5); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); } /* its rail and shadow: look/kinds.css */
 .panel { background: var(--panel); border: 1px solid var(--panel-line); border-radius: var(--radius-panel);
   color: var(--panel-ink); font: var(--text-data)/1.5 var(--font-mono); padding: var(--space-3) var(--space-4); }
 .panel > h2 { color: var(--panel-muted); }
@@ -189,6 +189,9 @@ button, .btn { overflow-wrap: normal; } /* a label never breaks inside a word (a
 /* a slider with readout none: its range spans the value column too (the row keeps its three columns for the others) */
 .row.no-readout > input[type=range] { grid-column: 2 / -1; }
 /* a number is never cut: its column is as wide as the longest text it has shown (--ch, ui/dom.js fitChars), 58 px at least */
+/* no stepper arrows: Safari keeps them on screen and they take the digits' room; the arrow keys still step */
+input[type=number] { appearance: textfield; }
+input::-webkit-inner-spin-button, input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .row > :is(input[type=number], output) { width: max(58px, calc(var(--ch, 0) * 1ch + 26px)); }
 input[type=number], .field > input[type=text], .field > input[type=search], select { font: var(--text-data) var(--font-mono); color: var(--ink); background: var(--field);
   border: 1px solid var(--field-line); border-radius: var(--radius-field); padding: var(--space-1); width: 100%; box-sizing: border-box; }
@@ -249,7 +252,7 @@ progress { height: 7px; accent-color: var(--accent); }
 .dial.centered .dial-number { font-size: 15px; }
 .dial .dial-unit { font-size: 10px; fill: var(--dial-muted); }
 .dial.old .dial-fill { stroke: var(--dial-track); } .dial:is(.old, [data-level="unknown"]) .dial-number { fill: var(--dial-muted); }
-.dial-label { font-size: var(--text-data); color: var(--dial-muted); line-height: 1.3; }
+.dial-label { font-size: var(--text-data); color: var(--dial-muted); line-height: 1.3; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .dial-fill { transition: none; } }
 
 /* the ui kit's table (hwc/web/ui/table.js): a light data table; its numeric columns (.n) right-aligned, tabular */

@@ -214,3 +214,13 @@ test('E-stop: timeout then re-press keeps the cue until that press receives its 
     assert.equal(alertText(c.root), '', 'the matching reply clears the cue');
   } finally { restore(); }
 });
+
+test('an actuator\'s fault word is said on a tap (a finger never sees the title), and its cell outlives the frames under it', () => {
+  const { c } = card();
+  const frame = () => c.frame(liveFrame({ ...P('fault'), drives: ['on', 'tripped'] }));
+  frame();
+  const cell = c.root.querySelectorAll('.actcell')[1];
+  frame();
+  cell.dispatchEvent(new Event('click'));
+  assert.match(document.body.querySelector('.why').textContent, /safety stop$/);
+});
