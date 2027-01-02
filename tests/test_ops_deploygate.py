@@ -174,6 +174,28 @@ def test_label_state_anything_else_is_a_failed_query(monkeypatch, kw):
     assert _launchctl(monkeypatch, **kw) == (QUERY_FAILED, None)
 
 
+@pytest.mark.parametrize(
+    "rc,out,want",
+    [
+        (0, "LoadState=loaded\nActiveState=active\nMainPID=5150\n", (PID, 5150)),
+        (0, "LoadState=loaded\nActiveState=inactive\nMainPID=0\n", NONE),
+        (0, "LoadState=loaded\nActiveState=failed\nMainPID=0\n", NONE),
+        (0, "LoadState=not-found\nActiveState=inactive\nMainPID=0\n", NONE),
+        (0, "LoadState=loaded\nActiveState=activating\nMainPID=0\n", (QUERY_FAILED, None)),
+        (1, "", (QUERY_FAILED, None)),
+    ],
+)
+def test_a_systemd_unit_is_asked_of_systemd(monkeypatch, rc, out, want):
+    asked = []
+
+    def run(argv, **k):
+        asked.append(argv[0])
+        return subprocess.CompletedProcess(argv, rc, out, "")
+
+    monkeypatch.setattr(gate.subprocess, "run", run)
+    assert gate.label_state("example-real.service") == want and asked == ["systemctl"]
+
+
 def test_main_asks_the_owner_then_launchd_and_prints_one_json_line(monkeypatch, capsys):
     monkeypatch.setattr(gate, "fetch", lambda url, timeout=3.0: None)
     for label, code in (((PID, 777), "owner_unreachable"), ((QUERY_FAILED, None), "query_failed"), (NONE, "no_owner")):

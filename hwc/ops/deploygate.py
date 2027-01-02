@@ -129,10 +129,31 @@ def fetch(url: str, timeout: float = 3.0) -> dict[str, Any] | None:
     return doc if isinstance(doc, dict) else None  # pyright: ignore[reportUnknownVariableType]
 
 
+def _unit_state(unit: str) -> LabelState:
+    """systemd's answer for a unit: PID while it has a main process; NOT_LOADED when the host has no such unit or it is stopped
+    (inactive or failed: nothing of it runs); QUERY_FAILED otherwise (starting, stopping, no answer)."""
+    try:
+        r = subprocess.run(["systemctl", "show", "-p", "LoadState", "-p", "ActiveState", "-p", "MainPID", unit], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return QUERY_FAILED, None
+    got = dict(line.split("=", 1) for line in r.stdout.splitlines() if "=" in line)
+    pid = got.get("MainPID", "")
+    if r.returncode != 0 or not pid.isdigit():
+        return QUERY_FAILED, None
+    if int(pid):
+        return PID, int(pid)
+    if got.get("LoadState") == "not-found" or got.get("ActiveState") in ("inactive", "failed"):
+        return NOT_LOADED, None
+    return QUERY_FAILED, None
+
+
 def label_state(label: str) -> LabelState:
-    """launchd's answer for `label` in this user's domain. PID: loaded and running (rc 0 with a `pid = N` line). NOT_LOADED: only on
+    """The supervisor's answer for `label`: a systemd unit (`*.service`) is asked of systemd (_unit_state), any other label of
+    launchd in this user's domain. PID: loaded and running (rc 0 with a `pid = N` line). NOT_LOADED: only on
     launchctl's own rc 113 with "Could not find service". QUERY_FAILED: anything else (timeout, OSError, another rc, no pid line):
     the gate cannot tell."""
+    if label.endswith(".service"):
+        return _unit_state(label)
     try:
         r = subprocess.run(["launchctl", "print", f"gui/{os.getuid()}/{label}"], capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.SubprocessError):
