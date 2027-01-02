@@ -72,7 +72,7 @@ class Host:
     def switch_on_and_enable(self) -> None:
         # (the simulated drives start unpowered, and a supply ON inside the off-dwell is refused)
         self.pump(
-            lambda: self.health is not None and self.health.mpwr.dwell_ms == 0, 30
+            lambda: self.health is not None and self.health.mpwr is not None and self.health.mpwr.dwell_ms == 0, 30
         )
         self.send(wire.MpwrCmd(1, MPWR_ON))
         self.pump(self.state("booting"), 10)

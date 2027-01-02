@@ -286,7 +286,7 @@ def serve(world: World, adapter: Adapter, host: int, port: Port, mdef) -> None:
         world.emit()
         adapter.flush()
         for f, buf in ((fd, to_port), (host, to_host)):
-            if f in writable and buf:
+            if f is not None and f in writable and buf:
                 try:
                     del buf[: os.write(f, buf)]
                 except BlockingIOError:
