@@ -103,7 +103,7 @@ def test_the_prepare_logs_phases_a_deploy_count_skips(tmp_path):
     repo(tmp_path, assets=ASSETS)
     assert prepare(tmp_path, "--build-assets").returncode == 0
     phases = [p["phase"] for p in log_phases(tmp_path)]
-    assert phases == ["preparing", "building", "prepared"], phases  # no `staged`/`live`: estimate tools count those
+    assert phases == ["preparing", "synced", "building", "prepared"], phases  # no `staged`/`live`: estimate tools count those
 
 
 def test_a_commit_a_service_runs_is_already_prepared_and_untouched(tmp_path):
