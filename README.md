@@ -158,6 +158,7 @@ A recording is `hwc.run/1` (`hwc/run.py`): `make` builds the document (`q` and `
 
 ```
 uv sync && npm ci
+git config core.hooksPath .githooks  # once per clone: a push with a lint error of CI's is refused
 npm run lint                         # ruff, tsc, basedpyright, stylelint
 npm run check:pages                  # every view of gallery/ (the shared components): no sideways scroll, no overlap, axe
 uv run pytest && node --test tests/*.test.mjs
