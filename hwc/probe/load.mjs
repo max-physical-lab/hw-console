@@ -127,7 +127,7 @@ for (const [kind, settle] of [['switch', 0], ['warm', 25000]]) {
   await page.waitForTimeout(settle);
   for (const m of [...machines.slice(1), machines[0]]) {
     const since = Date.now();
-    await page.locator('nav[aria-label="Machine"] a', { hasText: m.title }).click({ timeout: 60000 });
+    await page.locator(`nav[aria-label="Machine"] a[href^="?m=${m.id}&"]`).click({ timeout: 60000 });
     const clicked = Date.now() - since;
     console.log(JSON.stringify({ kind, machine: m.id, clicked, ...await marks(page, m.title, since) }));
     await page.waitForTimeout(1500);
