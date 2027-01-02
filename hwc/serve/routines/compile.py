@@ -40,7 +40,7 @@ def dt_for(f_max: float | None) -> int:
 
 
 def compile_routine(
-    generators: Mapping[str, Any], axes: tuple[str, ...], gen: str, params: dict
+    generators: Mapping[str, Any], axes: tuple[str, ...], gen: str, params: dict[str, Any]
 ) -> Compiled:
     """The Routine of generator `gen` (one of `generators`) with `params`, one column per axis of `axes`. RoutineError (a ValueError): an unknown generator, bad parameters, a path the table cannot hold
     (too long, too many rows, out of range) or one the spacing cannot follow."""
