@@ -37,11 +37,14 @@ static inline int64_t fw_ord(double x) {
 #define fw_gt(a, b) (!FW_UNORD(a, b) && fw_ord(a) > fw_ord(b))
 #define fw_ge(a, b) (!FW_UNORD(a, b) && fw_ord(a) >= fw_ord(b))
 
-/* 1: a drive found enabled at boot, whose last angle the CONFIG gives (q_ref), takes a new origin where it holds (0x35, 0x92) and is
- * kept on: the boot ends in a fault an Enable goes on from, never released. 0: held with no angle until a Release and a reboot */
+/* 1: a drive found enabled at boot, whose last angle (q_ref) and angle at its last 0x92 (c_ref) the port kept, is taken back as it
+ * holds, with no write: its 0x31 is still counted from that 0x92, so the crank is c_ref + 0x31. A drive that lost its supply meanwhile
+ * counts from elsewhere, which the kept angle or the 0x35 (untouched by 0x92) shows: its angle is not trusted. The boot ends in a
+ * fault an Enable goes on from. 0: held with no angle until a Release and a reboot */
 #ifndef FW_ADOPT_ORIGIN
 #define FW_ADOPT_ORIGIN 0
 #endif
+#define FW_ADOPT_ABS_TOL (5.0 * 6.283185307179586 / 360.0) /* motor rad the 0x35 and the 0x31 of a drive at rest may differ by */
 #ifndef FW_BUS_STAMPS
 #define FW_BUS_STAMPS 1 /* the port reports when a frame ended on the bus; 0: it cannot, and no slot is locked to a drive's tick */
 #endif

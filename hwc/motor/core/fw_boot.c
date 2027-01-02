@@ -41,7 +41,7 @@ static const uint8_t FULL[] = {B_ENQ, B_VER, B_ACK, B_MODE, B_CUR,
     B_ORIGIN};
 static const uint8_t ADOPT[] = {B_ENQ, B_SILENCE, B_ADOPT}; /* (index 0 is shared with FULL: the 0x3A decides) */
 #if FW_ADOPT_ORIGIN
-static const uint8_t REHOLD[] = {B_ENQ, B_SILENCE, B_ORIGIN}; /* found enabled, its last angle known: an origin where it holds */
+static const uint8_t REHOLD[] = {B_ENQ, B_SILENCE, B_ORIGIN, B_ADOPT}; /* found enabled, its last angle kept: 0x35, then 0x31 */
 #endif
 
 /* a setting read back with 0x00 code [sub] and written if it differs; ne = the bytes it ends with */
@@ -273,12 +273,6 @@ static void origin(fw_t *f, int i, double a, double t) {
     l->qd = 0.0;
     fw_zero_here(f, i);
     f->qok_mask |= 1u << i;
-#if FW_ADOPT_ORIGIN
-    if (l->adopted) { /* it held all along: on, at its new zero */
-        l->adopted = false;
-        l->drive = DV_ON;
-    }
-#endif
     leg_done(f, i);
 }
 
@@ -290,7 +284,7 @@ static void adopt(fw_t *f, int i) {
     l->en_seen = true; /* (B_ENQ read 0x3A = 1: a later 0x3A = 0 while held is a lost enable, not one not yet seen) */
     l->target = NAN; /* and no target either: should any path send before then, an F5 skips a leg with none */
 #if FW_ADOPT_ORIGIN
-    if (f->use_turns && isfinite(l->q_ref)) f->held_mask |= 1u << i;
+    if (f->use_turns && isfinite(l->q_ref) && isfinite(l->c_ref)) f->held_mask |= 1u << i;
     else
 #endif
     f->adopted_mask |= 1u << i;
@@ -298,9 +292,38 @@ static void adopt(fw_t *f, int i) {
     boot_step(f, i);
 }
 
+#if FW_ADOPT_ORIGIN
+/* the drive at 0x31 = `a` (motor rad) taken back by its kept angles; false: they do not agree with what it reads */
+static bool take_back(fw_t *f, int i, double a, double t) {
+    fw_leg *l = &f->leg[i];
+    double N = f->cfg.ratio[i], sg = f->cfg.sign[i], turn = FW_TWO_PI / N;
+    double q = l->c_ref + sg * a / N, res = pymod(sg * (l->abs_seen - f->abs_zero[i]), FW_TWO_PI) / N;
+    if (!(fabs(q - l->q_ref) < 0.25 * turn && fabs(remainder(q - res, turn)) < FW_ADOPT_ABS_TOL / N)) return false;
+    l->c = l->c_ref;
+    fw_got_pos(f, i, a, t);
+    l->target = a;
+    l->qd = 0.0;
+    l->drive = DV_ON;
+    l->adopted = false;
+    f->picked[i] = (int16_t)nearbyint((q - res) / turn);
+    f->qok_mask |= 1u << i;
+    l->q_ref = l->c_ref = NAN; /* used */
+    leg_done(f, i);
+    return true;
+}
+#endif
+
 static void adopted_at(fw_t *f, int i, int64_t counts, double t) { /* its 0x31: the drive's own coordinate (its last 0x92 is the zero) */
     fw_leg *l = &f->leg[i];
     double a = (double)counts / (FW_ABS_AXIS / FW_TWO_PI);
+#if FW_ADOPT_ORIGIN
+    if (f->held_mask >> i & 1) {
+        if (take_back(f, i, a, t)) return;
+        f->held_mask &= ~(1u << i);
+        f->adopted_mask |= 1u << i;
+        l->boot = step_index(f, i, B_ADOPT);
+    }
+#endif
     l->c = 0.0;
     fw_got_pos(f, i, a, t);
     l->target = a;
@@ -344,6 +367,9 @@ void fw_boot_done(fw_t *f, int i, int kind, const fw_reply *r, double tr) {
         }
     } else if (kind == RQ_ORIGIN) {
         double a = (double)(((r->val % FW_ABS_AXIS) + FW_ABS_AXIS) % FW_ABS_AXIS) / (FW_ABS_AXIS / FW_TWO_PI);
+#if FW_ADOPT_ORIGIN
+        if (f->held_mask >> i & 1) { l->abs_seen = a; next_step(f, i, 1); return; }
+#endif
         origin(f, i, a, tr);
     } else if (kind == RQ_CFG && s == B_ENQ) {
         if ((f->fresh_mask >> i & 1) && isnan(l->up_heard) && up_waits(f, i, r->val != 0)) return; /* a fresh drive's first answer, after its

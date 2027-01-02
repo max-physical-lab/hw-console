@@ -53,7 +53,7 @@ void fw_init(fw_t *f, const fw_cfg_t *c, const fw_port *p, double now) {
         l->quiet = -INFINITY;
         l->reply_due = -INFINITY;
         l->q = l->t_read = NAN;
-        l->q_ref = l->q_pre = NAN;
+        l->q_ref = l->q_pre = l->c_ref = NAN;
         l->heard = -INFINITY;
         l->ping_next = NAN; /* (fw_ping.c schedules it when the leg is first silent) */
         l->up_heard = l->up_en = NAN; /* no power-up waited for (fw_supply) */
@@ -121,6 +121,7 @@ void fw_supply(fw_t *f, double now, bool on) {
         l->up = on;
         l->up_heard = l->up_en = NAN;
         l->up_by = now + FW_MPWR_UP_S;
+        l->c_ref = NAN; /* (a drive counts anew from its power-up) */
     }
     f->unpowered = !on;
     f->has_fault = false; /* what the drives did before is over with their power */

@@ -16,7 +16,7 @@ void fw_boot_finished(fw_t *f) {
     if (!f->adopted_mask && f->held_mask) {
         char h[FW_FAULT_LEN], legs[24];
         fw_legs_str(legs, sizeof legs, f->held_mask);
-        snprintf(h, sizeof h, "legs %s: enabled at boot (0x3A = 1), held where they stand, angles taken from their references: Enable goes on", legs);
+        snprintf(h, sizeof h, "legs %s: enabled at boot (0x3A = 1), held where they stand with their kept angles: Enable goes on", legs);
         f->state = FW_FAULT;
         f->has_fault = false;
         fw_say(f, h);
@@ -30,7 +30,11 @@ void fw_boot_finished(fw_t *f) {
     }
     char m[FW_FAULT_LEN], l[24];
     fw_legs_str(l, sizeof l, f->adopted_mask);
+#if FW_ADOPT_ORIGIN
+    snprintf(m, sizeof m, "legs %s: drive lost power (or angle not kept) while the controller was away: angle unknown: Motor off, then on", l);
+#else
     snprintf(m, sizeof m, "legs %s: enabled at power-up (0x3A = 1), held where they stand, crank angle unknown (qok 0): Release, then reboot the legs", l);
+#endif
     f->state = FW_FAULT;
     f->has_fault = false;
     fw_say(f, m);
@@ -91,6 +95,7 @@ void fw_fail_defer(fw_t *f, const char *why, int leg) { fail(f, why, false, 1u <
 void fw_zero_here(fw_t *f, int i) {
     fw_leg *l = &f->leg[i];
     l->c = l->q;
+    l->c_ref = NAN;
 #if FW_ENDLESS
     fw_fold_end(l);
 #endif

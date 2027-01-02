@@ -10,7 +10,8 @@ copies the state the controller reports onto the drives' supply. The adapter's U
 
 A port that ends is started again RESTART_S later, as the machine's service manager does. Lines on stdin make the failures:
 `kill` (the process dies), `freeze <s>` (the computer stands still for s), `unplug <s>` (the adapters leave the USB for s),
-`lag <s>` (what the adapters have for the computer stands s in the USB, once, then comes).
+`lag <s>` (what the adapters have for the computer stands s in the USB, once, then comes), `cut <s>` (the drives' supply drops
+outside the host for s, whatever the controller says).
 `mark` starts the record of where the axes truly are, `span` says it: `SIM span [lo, ...] [hi, ...]` rad.
 Stdin's EOF stops it."""
 
@@ -81,6 +82,7 @@ class Adapter:
         self.up: deque = deque()  # (due, bus, line): replies on their way to the port
         self.ready: list = []
         self.supply = False
+        self.cut_until = 0.0  # s (t()): the drives have no supply before this (the `cut` failure)
         self.heard = 0.0  # s (t()): when the port last put something on a bus
         self.held = 0.0  # s: nothing reaches the port before this (the `lag` failure)
         self.refused = (
@@ -158,7 +160,7 @@ class Adapter:
         return out
 
     def motor_on(self) -> bool:
-        return self.supply
+        return self.supply and self.t() >= self.cut_until
 
     def can_rx(self, t: float, leg: int, data: bytes, t_end: float) -> None:
         bus = leg // self.machine.per_bus
@@ -232,6 +234,8 @@ def fail(line: str, port: Port, adapter: Adapter, span: Span) -> float:
         span.say()
     elif word == "lag":
         adapter.held = adapter.t() + float(arg[0])
+    elif word == "cut":
+        adapter.cut_until = adapter.t() + float(arg[0])
     elif word == "kill":
         port.kill()
     elif word == "freeze":

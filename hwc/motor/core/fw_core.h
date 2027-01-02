@@ -75,6 +75,7 @@ typedef struct {
     bool hold_stale;
     double hold_by;   /* hold_wait: the leg's hold F5 waits for its diagnosis until then (FW_DIAG_CAP after the fault), then goes out whatever the drive answered */
     bool hold_wait;   /* the fault's hold of this leg is deferred: it keeps its command until fw_diag_end */
+    double c_ref, abs_seen; /* FW_ADOPT_ORIGIN: the crank angle at the drive's last 0x92 as the port kept it (NaN: none), and the 0x35 of an adopted drive */
     bool adopted;      /* its drive was enabled at power-up: held where it stands, q relative to that pose, nothing written to it */
     bool up;           /* its drive is powering up (the supply's switch went on: fw_supply): asked 0x3A until its wait is over (fw_up_end), nothing else (fw_boot.c) */
     uint8_t offs;      /* F3 0 sent to it this boot: a drive that powered up enabled is disabled before its boot (FW_UP_OFF_TRIES at most) */
