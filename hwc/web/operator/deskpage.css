@@ -1,12 +1,12 @@
 /* The desk page of operator/deskpage.js: the bar as a card in the corner, the SIM badge, the windows' readouts. */
 #status {position:fixed;z-index: var(--z-status);left:50%;transform:translateX(-50%);top:48%;max-width:80vw;border-radius:10px;padding:8px 12px}
-body:not(.phone) .topbar.sys {left:auto;right:12px;width:345px;display:grid;justify-content:stretch;padding:0;border-left:3px solid var(--sky);overflow:hidden}
+body:not(.phone) .topbar.sys {left:auto;right:12px;width:320px;display:grid;justify-content:stretch;padding:0;border-left:3px solid var(--sky);overflow:hidden}
 body:not(.phone) .topbar h1,body:not(.phone) .topbar .sec {padding:8px 10px;margin:0;gap:4px}
 body:not(.phone) .topbar .sec {border:0;border-top:1px solid var(--sys-line)}
 .topbar h1::before {content:"SIM";background:var(--sky);color:var(--bg-edge);width:auto;height:auto;padding:3px 7px;border-radius:5px;letter-spacing:.1em}
 .topbar h1 output {margin-left:auto;color:var(--ink-muted);font-size:11px}
 .topbar .sec b {min-width:40px}
-.topbar .opt {padding:0 5px}
+.topbar .opt {padding:0 4px}
 body:not(.phone) .topbar > .sec.libsec {display:none}
 /* a phone: Pause and Power stay in the row; the mode and Components are behind the menu button */
 body.phone .topbar > .sec.powersec {display:flex;flex:none;order:1;padding:0;margin:0;border:0}
