@@ -71,6 +71,7 @@ export async function boot(container, status, { coalesce = false, simplify = 0, 
   const drawn = attachRobot(v, parts.byId, robot, { scene, followCentre });
   const kin = attach(drawn, { v, parts, robot, raw });
   const more = extend({ v, parts, kin, drawn, robot, raw, catalog, status });
+  v.settle(); // the model's first draw, also out of sight: shaders and buffers are made before it is looked at
   if (embedded) report({ picture: portrait(v, parts.root) }); // the shell's machine switcher
   progress.end('scene');
   if (coarse) parts.detail = sharpen(v, parts, drawn, `${assets}${names.model}`);

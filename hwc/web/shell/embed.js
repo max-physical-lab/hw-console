@@ -17,8 +17,12 @@ let boths = null;
 
 const post = () => window.parent.postMessage({ hwc: 'shell', type: 'report', ...said }, '*'); // state words, nothing secret
 
-/** Whether the shell shows this page now (true outside a shell): a page behind another holds no lease. */
+/** Whether the shell shows this page now (true outside a shell): a page behind another holds no lease and draws nothing. */
 export const shown = () => visible;
+
+const showers = /** @type {(() => void)[]} */ ([]);
+/** `fn` each time the page comes back on the stage. @param {() => void} fn */
+export const onShow = (fn) => { showers.push(fn); };
 
 /** What the bar shows of this machine: any of {state, tone: fine|cool|hot|alarm, driver}. @param {Record<string, unknown>} part */
 export function report(part) {
@@ -68,7 +72,10 @@ if (embedded) {
   document.documentElement.dataset.embed = '';
   window.addEventListener('message', (e) => {
     if (e.source !== window.parent || e.data?.hwc !== 'shell') return;
-    if (e.data.type === 'show') visible = !!e.data.on;
+    if (e.data.type === 'show') {
+      visible = !!e.data.on;
+      if (visible) for (const fn of showers) fn();
+    }
     else if (e.data.type === 'theme') setTheme(e.data.theme);
     else if (e.data.type === 'stop') stopper?.();
     else if (e.data.type === 'both') boths?.(!!e.data.on);

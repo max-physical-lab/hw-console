@@ -22,6 +22,7 @@ import { MeshoptDecoder } from '../vendor/meshoptimizer/meshopt_decoder.mjs';
 import { createRender } from './render.js';
 import { loadSimplifier, simplifyMeshes } from './simplify.js';
 import { makeSmoother } from './follow.js';
+import { onShow, shown } from '../shell/embed.js';
 
 // the interactive page (coalesce) redraws shadows at most every SHADOW_MS while the
 // model moves: every other frame at 60 Hz (the shadow trails the model by at
@@ -42,6 +43,7 @@ export function createViewer(container, { coalesce = false } = {}) {
   // agent page keeps its last frame readable (canvas read-backs after an API call).
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true,
     preserveDrawingBuffer: !coalesce });
+  renderer.debug.checkShaderErrors = false; // (each check waits for its program to link: 0.9 s of a model's first draw on a busy Mac)
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -70,8 +72,13 @@ export function createViewer(container, { coalesce = false } = {}) {
     for (const pass of passes) pass();
     look.draw(!!lens);
   };
-  // a hidden page gets no animation frames: draw at once there
-  const render = coalesce ? () => { if (document.hidden) draw(); else frame ||= requestAnimationFrame(draw); } : draw;
+  // a hidden page gets no animation frames: draw at once there. A page behind another in the shell draws nothing once its model
+  // has been drawn (`settle`: its shaders are made, so it shows at once), and draws again when it is shown.
+  let settled = false;
+  const paint = coalesce ? () => { if (document.hidden) draw(); else frame ||= requestAnimationFrame(draw); } : draw;
+  const render = () => { if (shown() || !settled) paint(); };
+  const settle = () => { draw(); settled = true; };
+  onShow(render);
   const flush = () => { if (frame) draw(); };
   stage.watchTheme(render);
   // a restored context: the stage rebuilt its reflections and shadows (look/stage.js)
@@ -187,6 +194,6 @@ export function createViewer(container, { coalesce = false } = {}) {
   const warm = () => { renderer.compileAsync(scene, camera); };
 
   view();
-  return { get simplified() { return simplified; }, get simplifier() { return simplifier; }, warm, track, follow, setHome, THREE, scene, camera, target, renderer, stage, look, load, view, eye, render, flush, moved: stage.moved,
+  return { get simplified() { return simplified; }, get simplifier() { return simplifier; }, warm, track, follow, setHome, THREE, scene, camera, target, renderer, stage, look, load, view, eye, render, settle, flush, moved: stage.moved,
     later, homeView: HOME, addPass: (/** @type {() => void} */ fn, first = false) => (first ? passes.unshift(fn) : passes.push(fn)) };
 }
