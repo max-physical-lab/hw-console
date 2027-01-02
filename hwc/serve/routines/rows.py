@@ -25,7 +25,7 @@ def rows(
     generators: str,
     judged: str = "judged for this machine and stamped",
     said: str = "",
-    client_opts: tuple = (),
+    client_opts: tuple[ClientOpt, ...] = (),
     options: str = "",
 ) -> tuple[Verb, ...]:
     """The five rows. `generators`: the names, for the help; `judged`: what a compile does with the table; `said`, `client_opts`, `options`: what a
