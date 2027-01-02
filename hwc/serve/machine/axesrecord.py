@@ -11,7 +11,7 @@ import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import numpy as np
 
@@ -110,7 +110,7 @@ class AxesRecorder:
         """The bundle's three files; the document's path."""
         if not run.ticks.spaced():
             raise ValueError("it ran too briefly to hold two samples")
-        a = cast("dict[str, np.ndarray]", run.ticks.arrays())  # two ticks: no column is empty
+        a = run.ticks.arrays()
         label = f"{self.machine} · {run.what}"
         header = {"kind": "header", "schema": SCHEMA, "run_kind": "script", "name": run.name, "label": label, "machine": self.machine,
                   "git": self.git, "channels": {"tick": [f.channel() for f in self.layout.ticks.fields]}, "zero_rad": run.zero.tolist()}

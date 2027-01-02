@@ -23,8 +23,9 @@ import { makeShelf } from './shelf.js';
 
 /** Builds the page into document.body and opens its line. draft: the key the editor's form is kept under; runs: this machine records its runs (the
  * Recorded runs card, and the catalogue arrives with it; without, `routines list` is asked); run: where a saved routine is run from.
- * @param {{ draft?: string, runs?: boolean, run?: { href: string, text: string } }} [o] */
-export function startRoutinesPage({ draft, runs = true, run = { href: '/control.html', text: 'Run a routine on the Playground →' } } = {}) {
+ * recorded: how this machine's runs are plotted and where they play (rundata.js; by default the base's pose and the Playground).
+ * @param {{ draft?: string, runs?: boolean, run?: { href: string, text: string }, recorded?: { poseOf?: import('./rundata.js').PoseOf, play?: import('./rundata.js').PlayPath } }} [o] */
+export function startRoutinesPage({ draft, runs = true, run = { href: '/control.html', text: 'Run a routine on the Playground →' }, recorded = {} } = {}) {
   const store = createPageState();
   // the page's gate: the link and the verb rows are its only facts (openFacts: nothing else holds), so a control waits for the
   // line and for whatever its row requires (today the rows it sends require nothing: free of the lease, a pause and a power state)
@@ -47,7 +48,7 @@ export function startRoutinesPage({ draft, runs = true, run = { href: '/control.
 
   const plan = makePlan({ send, refused: refuse, changed: () => app.editor?.paint() });
   const shelf = makeShelf({ send, gate, say: says.shelf, load: (r) => app.editor?.load(r) });
-  const data = runs ? makeRunData({ send, gate, say: says.runs }) : null;
+  const data = runs ? makeRunData({ send, gate, say: says.runs, ...recorded }) : null;
   const lock = () => gate.changed();
   function listRuns() {
     cmd.run(send, runs ? 'runs' : 'routines', 'list', {}, refuse);

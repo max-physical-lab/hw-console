@@ -37,7 +37,7 @@ class TickLog:
         """Two ticks at distinct host times: the least a run's sample period is taken from."""
         return bool(np.any(np.diff(self.t.arr()) > 0))
 
-    def arrays(self) -> dict[str, np.ndarray | None]:
+    def arrays(self) -> dict[str, np.ndarray]:
         """Copies: t, theta (n,), sent/setpoint/stamp/read_q (n, drives), aim_age_ms (n,)."""
         return {"t": self.t.arr(), "theta": self.theta.arr(), "aim_age_ms": self.aim_age.arr(),
                 **{k: v.arr(self.n) for k, v in self.wide.items()}}
