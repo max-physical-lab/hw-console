@@ -1,35 +1,45 @@
 #!/bin/sh
-# Refuses a push that CI's lint would refuse, for what the push changes: ruff and basedpyright on its .py files, tsc (both
-# configs) when it changes JS. No tests. Reads the working tree. Once per clone: git config core.hooksPath .githooks
+# Refuses a push that CI's lint would refuse, for what the branch changes over origin/main: ruff and basedpyright on its .py
+# files, tsc (both configs) when it changes JS/TS. No tests. Reads the working tree. A checkout without .venv or node_modules
+# uses the main checkout's; a tool found in neither is not checked (CI still does). Once per clone:
+# git config core.hooksPath .githooks
 cd "$(git rev-parse --show-toplevel)" || exit 1
 zero=0000000000000000000000000000000000000000
-files=$(while read -r _ sha _ remote; do
+files=$(while read -r _ sha _ _; do
   [ "$sha" = $zero ] && continue # a deleted branch
-  if [ "$remote" = $zero ] || ! git cat-file -e "$remote^{commit}" 2>/dev/null; then remote=$(git merge-base origin/main "$sha") || continue; fi
-  git diff --name-only --diff-filter=ACMR "$remote" "$sha"
+  base=$(git merge-base origin/main "$sha") || continue
+  git diff --name-only --diff-filter=ACMR "$base" "$sha"
 done | sort -u)
 py=$(for f in $files; do case $f in (*.py) [ -f "$f" ] && echo "$f" ;; esac; done)
-js=$(for f in $files; do case $f in (*.js | *.mjs | *.cjs | *.ts | tsconfig*.json | package-lock.json) echo "$f" ;; esac; done)
+js=$(for f in $files; do case $f in (*.js | *.mjs | *.cjs | *.ts | tsconfig*.json | package.json | package-lock.json) echo "$f" ;; esac; done)
+[ -z "$py$js" ] && exit 0
 
+main=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
 out=$(mktemp -d) || exit 1
-trap 'rm -rf "$out"' EXIT
+linked=
+trap 'rm -rf "$out"; [ -z "$linked" ] || rm -f node_modules' EXIT
+skip() { echo "pre-push: no $1 here or in $main: not checked (CI still does)" >&2; }
 check() { # name, command: run beside the others, keep the output of a failed one
   name=$1
   shift
   { "$@" >"$out/$name" 2>&1 && rm "$out/$name"; } &
 }
 if [ -n "$py" ]; then
+  venv=$PWD/.venv
+  [ -x "$venv/bin/basedpyright" ] || venv=$main/.venv
   # shellcheck disable=SC2086 # one argument a file
-  check ruff uv run -q --frozen ruff check -q --force-exclude $py
+  if [ -x "$venv/bin/ruff" ]; then check ruff "$venv/bin/ruff" check -q --force-exclude $py; else skip ruff; fi
   # shellcheck disable=SC2086
-  check basedpyright uv run -q --frozen basedpyright --level error $py
+  if [ -x "$venv/bin/basedpyright" ]; then check basedpyright "$venv/bin/basedpyright" --pythonpath "$venv/bin/python" --level error $py; else skip basedpyright; fi
 fi
 if [ -n "$js" ]; then
+  # tsc finds the types beside the sources: the main checkout's modules are linked in for the run
+  if [ ! -e node_modules ] && [ -d "$main/node_modules" ]; then ln -s "$main/node_modules" node_modules && linked=1; fi
   if [ -x node_modules/.bin/tsc ]; then
     check tsc node_modules/.bin/tsc -p tsconfig.json
     check tsc-strict node_modules/.bin/tsc -p tsconfig.strict.json
   else
-    echo "no node_modules here: run npm ci, then push again" >"$out/tsc"
+    skip tsc
   fi
 fi
 wait
