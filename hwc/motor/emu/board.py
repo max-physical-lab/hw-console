@@ -23,7 +23,7 @@ from hwc.motor.rate import FIRMWARE_HZ
 from . import app as A
 from . import lib as c
 from . import world as emu_world
-from .drive import DRIVE_TICK, REPLY_LATE
+from .drive import REPLY_LATE
 from .drivelink import abs_qz
 from .plants import Plant
 from .record import Record
@@ -32,16 +32,6 @@ FIFO = 3  # the G474's CAN TX FIFO depth per bus (hal_can.c TXQ)
 FW_ID = 0xC0DE  # what the emulated firmware reports (the real build's is a hash of its source)
 WALK_RATE = math.radians(3.0)  # rad/s a booted machine's axes are walked to pose 0 at
 STREAM = 1 / FIRMWARE_HZ  # s: the host's stream period
-DRIFT = 0.005  # a drive's clock off by up to +-0.5 % (bench: +0.35 % on one)
-XTAL = 50e-6  # the G474's crystal: its F5 timer off its rate by up to +-50 ppm (beats the host's)
-
-
-def machine_clocks(rng, n: int) -> tuple[list, tuple]:
-    """A machine's clocks, drawn: each drive's (period, phase) (it serves frames off its bus on its own tick, drive.py) and
-    the controller's F5 timer's."""
-    tick = const("TICK")
-    drives = [(DRIVE_TICK * (1 + rng.uniform(-DRIFT, DRIFT)), rng.uniform(0, DRIVE_TICK)) for _ in range(n)]
-    return drives, (tick * (1 + rng.uniform(-XTAL, XTAL)), rng.uniform(0, tick))
 
 
 def dwell_s(build: c.Build) -> float:

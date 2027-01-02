@@ -51,6 +51,7 @@ from hwc.ops import jsonlog
 
 from . import board as B
 from . import lib
+from .clocks import machine_clocks
 from .plants import CrudePlant, MjcfPlant
 from .ptyio import FdTransport
 from .record import KEEP, record
@@ -515,7 +516,7 @@ def build_board(
     m = lib.machine(build)
     rng = np.random.default_rng(seed)
     clocks, abs0, log = (
-        B.machine_clocks(rng, m.n)[0],
+        machine_clocks(rng, m.n)[0],
         rng.uniform(0, 2 * math.pi, m.n),
         record(keep),
     )
