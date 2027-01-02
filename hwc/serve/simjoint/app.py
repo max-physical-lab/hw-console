@@ -23,7 +23,7 @@ from hwc.serve.verbs import EMU, Verb
 def make_sim_app(root: Path, *, build: Callable[..., SimJoints], joints: tuple[Joint, ...], scripts: dict[str, Any] | None = None,
                  verbs: tuple[Verb, ...] = (), ops: dict, port: int, bind: str, state_dir: Path, home: str = "control.html",
                  web_dir: Path | None = None, allow: str | None = None) -> web.Application:
-    """`root`: the machine's repo (hwc.json, web/, assets); `build(emit, lease)` -> its session."""
+    """`root`: the machine's repo (hwc.json, web/, assets); `build(emit, lease)` -> its session (give it `runs=state_dir / "runs"` to record)."""
     scripts = scripts or {}
     project = load_project(root)
     rows = table(joints, scripts, verbs)
@@ -39,5 +39,6 @@ def make_sim_app(root: Path, *, build: Callable[..., SimJoints], joints: tuple[J
     three = pages / "node_modules" / "three"
     if three.is_dir():
         get("/three/{name:.+}", gzipped.handler(three))
+    get("/runs/{name:.+}", gzipped.handler(state_dir / "runs", keep=4))
     add_pages(app, pages, home=home, build=None)
     return app

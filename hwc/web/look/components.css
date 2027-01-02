@@ -367,3 +367,11 @@ body[data-link="down"] .win .body { filter: grayscale(1); opacity: 0.6; }
 .axiscell > .row { margin-block: 0; }
 .turndial .dial-label { margin-bottom: var(--space-3); }
 .turn-whole > button { white-space: nowrap; padding-inline: var(--space-2); }
+/* The two-axis pad (ui/stick.js). */
+.stick { display: grid; justify-items: center; gap: var(--space-2); }
+.stick-pad { position: relative; width: 112px; aspect-ratio: 1; border-radius: 50%; border: 1px solid var(--panel-line);
+  background: var(--field); touch-action: none; user-select: none; cursor: grab; }
+.stick-pad::before, .stick-pad::after { content: ""; position: absolute; inset: 50% 14% auto; border-top: 1px solid var(--panel-line); }
+.stick-pad::after { inset: 14% auto 14% 50%; border-top: 0; border-left: 1px solid var(--panel-line); }
+.stick-knob { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: var(--accent); pointer-events: none; z-index: 1; }
+.stick-label { font: var(--text-data) var(--font-mono); color: var(--panel-muted); }

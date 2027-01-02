@@ -9,6 +9,7 @@ import math
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -23,8 +24,10 @@ from hwc.serve.machine.end import SessionEnd
 from hwc.serve.machine.live import Live
 from hwc.serve.machine.modes import Follow, Hold, Stream
 from hwc.serve.refused import Refused, is_number
+from hwc.serve import qos
 from hwc.serve.simjoint.motion import Joint, Track, move_path, script_path
 from hwc.serve.simjoint.plant import Plant
+from hwc.serve.simjoint.record import Recorder
 from hwc.serve.verbs import CONTROL_ROWS, EMU, Verb, args
 from hwc.serve.verbtable import VerbTable
 
@@ -54,6 +57,12 @@ def rows(joints: Sequence[Joint], scripts: Mapping[str, Any] | None = None) -> t
         Verb("stream", drives=True, coalesced=True, scope="motion", power="on", args=args("target:vec"), cli="stream TARGET",
              summary=f"steer {unit} to a target that keeps changing"),
         Verb("reset", drives=True, scope="bench", cli="reset", widget="reset", summary="put the simulation back at its start"),
+        Verb("pause", drives=False, pausing=True, paused_ok=True, scope="motion", args=args("on:bool@"), cli="pause ON",
+             summary="freeze or resume the simulation"),
+        Verb("timescale", drives=False, paused_ok=True, scope="motion", args=args("k:num[0.1,4]@"), cli="timescale K",
+             summary="simulated seconds per second"),
+        Verb("record", drives=False, paused_ok=True, scope="motion", args=args("on:bool@"), cli="record ON",
+             widget="record", summary="record the frames into a run"),
         *extra,
     )
 
@@ -139,19 +148,42 @@ def reset(live: "SimJoints", page: Any, msg: dict) -> None:
         live.hold_here()
 
 
+def pause(live: "SimJoints", page: Any, msg: dict) -> None:
+    live.paused = bool(msg.get("on"))
+
+
+def timescale(live: "SimJoints", page: Any, msg: dict) -> None:
+    live.k = float(msg["k"])
+
+
+def record(live: "SimJoints", page: Any, msg: dict) -> None:
+    if live.recorder is None:
+        raise ValueError("record: this machine keeps no recordings")
+    with live.lock:
+        if msg.get("on"):
+            live.recorder.start()
+        else:
+            live.saved = live.recorder.stop(scene=live.scene, meta=live.run_meta())
+
+
 class SimJoints(Live):
     name = "simjoint"
-    handlers = {"power": power, "move": move, "park": park, "script": script, "stream": stream, "reset": reset}
+    handlers = {"power": power, "move": move, "park": park, "script": script, "stream": stream, "reset": reset,
+                "pause": pause, "timescale": timescale, "record": record}
     restops_after_enable = False
 
     def __init__(self, emit: Callable[[dict], None], lease: Lease, *, robot: Mapping[str, Any], joints: Sequence[Joint],
                  plant: Plant, rate: Mapping[str, float], scripts: Mapping[str, Any] | None = None,
-                 hello: Mapping[str, Any] | None = None):
-        """`robot`: the parsed robot.json (hello); `joints`: the driven ones; `hello`: fields added to every hello."""
+                 hello: Mapping[str, Any] | None = None, runs: Path | None = None):
+        """`robot`: the parsed robot.json (hello); `joints`: the driven ones; `hello`: fields added to every hello;
+        `runs`: where recordings go."""
         self.robot, self.joints, self.plant, self.rate, self.scripts = robot, tuple(joints), plant, dict(rate), dict(scripts or {})
         self.hello_extra = dict(hello or {})
         self.lock = threading.RLock()
         self.power = "on"
+        self.paused, self.k, self.scene = False, 1.0, "default"
+        self.recorder = None if runs is None else Recorder(runs, self.robot, self.rate["ctrl_hz"])
+        self.saved: str | None = None  # the last recording's name
         self.state = plant.read()
         self.commanded = self.state["at"].copy()
         self.mode: Any = Hold(self.commanded)
@@ -186,12 +218,16 @@ class SimJoints(Live):
 
     def tick(self, dt: float) -> None:
         with self.lock:
+            if self.paused:
+                return
             self.t += dt
             while self._cues and self.t - self._cue_t0 >= self._cues[0][0]:
                 self.cue(self._cues.pop(0)[1])
             self.commanded = self.setpoint(dt)
             self.plant.step(dt, self.commanded)
             self.state = self.plant.read()
+            if self.recorder is not None and self.recorder.on:
+                self.recorder.add(self.t, self.state, self.record_extra())
             if self.activity != "idle" and self.t >= self.path_end:
                 parked = self.activity == "park"
                 self.end_path()
@@ -205,6 +241,14 @@ class SimJoints(Live):
 
     def extras(self) -> dict[str, Any]:
         """A machine's own frame fields."""
+        return {}
+
+    def record_extra(self) -> dict[str, Any]:
+        """A machine's own per-frame values in a recording (a prop's pose)."""
+        return {}
+
+    def run_meta(self) -> dict[str, Any]:
+        """A machine's own facts of a recording."""
         return {}
 
     def busy(self) -> bool:
@@ -231,12 +275,13 @@ class SimJoints(Live):
         fields = {k: v for k, v in state.items() if k not in ("q", "at", "base")}
         frame = {
             "type": "frame", "t": round(self.t, 4), "w": round(time.monotonic(), 3), "q": state["q"], "mode": "idle",
-            "paused": False, "k": 1.0, "machine": {"link": "connected"},
+            "paused": self.paused, "k": self.k, "machine": {"link": "connected"},
             "host": {"qTarget": [round(v, 5) for v in target], "activity": activity, "script": name,
                      "power": {"state": power, "drives": ["off" if power == "off" else "on"] * len(self.joints), "fault": None}},
             "power_can": {"enable": "already_on" if power == "on" else None, "clear": "nothing_to_clear",
                           "release": "already_off" if power == "off" else None},
-            "driver": driver(self), "lease": lease_frame(self), **fields, **extras,
+            "driver": driver(self), "lease": lease_frame(self), "recording": bool(self.recorder and self.recorder.on),
+            "saved": self.saved, **fields, **extras,
         }
         if "base" in state:
             frame["base"] = state["base"]
@@ -283,6 +328,7 @@ class _Stepper:
         return not self.thread.is_alive()
 
     def _run(self) -> None:
+        qos.interactive()
         live, dt = self.live, 1.0 / self.live.rate["ctrl_hz"]
         next_at = time.monotonic()
         while not self._end.is_set():
@@ -291,7 +337,7 @@ class _Stepper:
                 next_at = time.monotonic()
                 continue
             live.tick(dt)
-            next_at += dt
+            next_at += dt / live.k
             delay = next_at - time.monotonic()
             if delay > 0:
                 self._end.wait(delay)
