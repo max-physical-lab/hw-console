@@ -195,3 +195,34 @@ def test_what_is_refused_before_anything_is_sent_or_switched(bench):
     assert bench.run("--prepare-only", merged).returncode == 0
     (bench.deploy / f"toy-{merged}/packed").write_text("altered")
     assert bench.run("robot", merged).returncode == 7
+
+
+def test_only_the_files_a_host_lacks_cross_and_the_release_is_whole(bench):
+    bench.write("src/run.sh", "#!/bin/sh\n")
+    (bench.repo / "src/run.sh").chmod(0o755)
+    (bench.repo / "src/alias").symlink_to("app")
+    first = bench.commit()
+    assert bench.ship(first).returncode == 0
+    bench.write("src/app", "app 2\n")
+    sha = bench.commit()
+    r = bench.run("--prepare-only", sha)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "sending 2 of " in r.stderr, r.stderr  # the app and COMMIT
+    release = bench.deploy / f"toy-{sha}"
+    assert (release / "src/app").read_text() == "app 2\n" and os.access(release / "src/run.sh", os.X_OK)
+    assert os.readlink(release / "src/alias") == "app" and not (release / ".ship").exists()
+
+
+def test_a_host_with_sync_gets_its_environment_from_the_lock(bench):
+    table = json.loads((bench.repo / "deploy/ops.json").read_text())
+    table["hosts"]["pi"]["sync"] = "--only-group pi"
+    table["deploy"]["ship"]["paths"] += ["uv.lock"]
+    bench.write("deploy/ops.json", json.dumps(table))
+    bench.write("uv.lock", "lock\n")
+    (bench.tmp / "bin/uv").write_text('#!/bin/sh\necho "$*" >> "$BENCH/uv-calls"\nmkdir -p "$UV_PROJECT_ENVIRONMENT"\n')
+    (bench.tmp / "bin/uv").chmod(0o755)
+    sha = bench.commit()
+    r = bench.run("--prepare-only", sha)
+    assert r.returncode == 0, r.stdout + r.stderr
+    venv = (bench.deploy / f"toy-{sha}/.venv").resolve()
+    assert venv.is_dir() and venv.name.startswith("venv-") and "--only-group pi" in (bench.tmp / "uv-calls").read_text()

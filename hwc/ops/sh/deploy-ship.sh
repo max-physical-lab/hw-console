@@ -1,9 +1,9 @@
 # hwc ops deploy when the table has `deploy.ship` (sourced by deploy.sh on the machine that has the repository; not run): the services' hosts
-# build and fetch nothing. The same three commands, run from any machine that reaches them by ssh (prepare and status go to every host a
+# build nothing (a host with `sync` installs its own Python environment from the release's uv.lock). The same three commands, run from any machine that reaches them by ssh (prepare and status go to every host a
 # service runs on, a switch to its service's; a host may set its own `deploy_dir` and `state_dir`):
 #   --prepare-only <sha|main>  the commit (one a pushed branch holds) is packed: `git archive` of ship.paths, then ship.pack_cmd (run in that tree,
 #                              $SHIP_REPO the checkout) adds what git does not hold and verifies it; COMMIT, the shell tools (.hwc-ops) and
-#                              release.sha256 go with it over ssh; the host checks it and names it <deploys>/<slug>-<sha12>
+#                              release.sha256 go with it over ssh (only the files the host lacks: shipstore.py); the host checks it and names it <deploys>/<slug>-<sha12>
 #   <service> <sha|main>       the release's own deploy.sh switches on the host (a lost connection does not stop it); a live one is tagged here
 #   status                     the host's answer, against HEAD here: this checkout's tools and hooks are sent to a temporary directory and removed
 hosts=$(jq -r '[.services[] | select(.label) | .host] | unique | .[]' "$hwc_ops")  # every host a service runs on
@@ -64,10 +64,10 @@ if [ "$prepare" = 1 ]; then
     fi
     echo "$sha" > "$tree/COMMIT"
     cp -R "$here" "$tree/.hwc-ops" || exit 1
-    (cd "$tree" && find . -type f ! -name release.sha256 | LC_ALL=C sort | while IFS= read -r f; do plat_sha256 "$f"; done > release.sha256) || exit 1
-    incoming=$hdeploys/.incoming-$sha12-$$
-    COPYFILE_DISABLE=1 tar --no-xattrs -C "$tree" -cf - . |
-      remote "mkdir -p $(q "$incoming") && tar -xf - -C $(q "$incoming") && HWC_INCOMING=$(q "$incoming") $(release_deploy "$incoming" --prepare-only "$sha12")" || exit $?
+    incoming=$hdeploys/.incoming-$sha12-$$ store=$hdeploys/.store
+    remote "mkdir -p $(q "$store") && ls $(q "$store")" > "$work/.have" || { say "cannot reach $hname: nothing was changed"; exit 1; }
+    python3 -I "$here/shipstore.py" pack "$tree" "$work/.have" |
+      remote "mkdir -p $(q "$incoming/.ship") && tar -xzf - -C $(q "$incoming/.ship") && python3 -I $(q "$incoming/.ship/shipstore.py") assemble $(q "$incoming") $(q "$store") && HWC_INCOMING=$(q "$incoming") $(release_deploy "$incoming" --prepare-only "$sha12")" || exit $?
   done
   exit 0
 fi
