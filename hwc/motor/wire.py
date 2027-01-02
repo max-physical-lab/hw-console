@@ -1,6 +1,6 @@
 """The PC <-> G474 USB wire (docs/hardware/controller-g474.md §5): the one codec both ends use.
 
-the machine repo's usb.py's simulated link carries Python objects (a output-angle row and its host tag down, a
+hwc/motor/usb.py's simulated link carries Python objects (an output-angle row and its host tag down, a
 hwc/motor/linkvocab.py Status up) with its latency, losses and jitter; this module is those same two payloads
 as bytes, for a real byte stream (a CDC serial port, or the pty of the machine repo's emulator.py). The host side
 (the machine repo's machine.py), the emulated G474 (the machine repo's emulator.py, which runs the C firmware) and the C firmware (`firmware/g474/`, on main since
@@ -29,7 +29,7 @@ Down (PC -> G474), one TARGET every host tick (800 Hz):
                working current (0x83, no-save form, written at the boot's provisioning: CURRENT_MIN..CURRENT_MAX);
                the G474 applies it and reports crc32 of the 36 bytes after `seq` (<6B6b6h6H) in every STATUS: `cfg`)
                CONFIG RULE: the G474 answers CONFIG ok=0 (text: why) unless its state is `off` or `booting`, and then
-               changes nothing. A map changed under powered drives would move a output shaft by a turn (22.5 deg) or turn a
+               changes nothing. A map changed under powered drives would move an output shaft by a turn (22.5 deg) or turn a
                leg the wrong way on the next TARGET. The host therefore waits for the first STATUS, and sends CONFIG
                only to an `off`/`booting` G474 that reports another `cfg`; to a powered one reporting another `cfg`
                it refuses to connect (the operator stops and releases it, or power-cycles it).
@@ -85,7 +85,7 @@ Up (G474 -> PC), one STATUS every F5 timer tick (800 Hz) whether or not the PC t
                fan's (on, ms, dwell_ms; no seq); a firmware without the motor supply sends neither (mpwr: None). Wire rev 3: then the ambiguity tail, hwc/motor/wirehealth.py.
   0x88 FDIAG   n u16 (diagnoses since boot), leg u8, end u8 (DIAG_ENDS), hold u8 (DIAG_HOLDS: what the end ordered, not what was seen on the bus),
                t i64 µs (the fault) and done i64 µs (the diagnosis' end),
-               command f32, read f32, origin f32 (output deg: the command and the last position read at the fault, 0x35 as a output angle, NaN none),
+               command f32, read f32, origin f32 (output deg: the command and the last position read at the fault, 0x35 as an output angle, NaN none),
                count u8, then per register: code u8, asked i64 µs, answered i64 µs (NONE_US: never sent; no answer), len u8, data 6 x u8 (the first
                `len` are the drive's, between the reply's code and CRC: signed in the drive's own direction, not the output's). What the G474 read of the
                drive that stopped following F5 (#1866, fw_boot.c): the fault text has room for some of it only. Sent when the diagnosis is over, then
@@ -114,7 +114,7 @@ from hwc.motor.linkvocab import (
     ACTIONS,
     AUX_TEXT,
     DRIVES,
-    LEG_ACTIONS,
+    DRIVE_ACTIONS,
     MAX_TEXT,
     ST_BACK_SHIFT,
     ST_PINGS,
@@ -269,7 +269,7 @@ def _encode_power(msg: PowerCmd, m: MachineDef) -> bytes:
     if msg.action not in ACTIONS:
         raise WireError(f"power {msg.action!r}: one of {ACTIONS}")
     code = ACTIONS.index(msg.action) + 1
-    if msg.action in LEG_ACTIONS:
+    if msg.action in DRIVE_ACTIONS:
         if msg.leg is None or not 0 <= msg.leg < m.n:
             raise WireError(f"power {msg.action}: needs a leg 0-{m.n - 1}, not {msg.leg!r}")
         return frame(T_POWER, _POWER_LEG.pack(msg.seq, code, msg.leg))
@@ -351,7 +351,7 @@ def _decode_power(p: bytes, m: MachineDef) -> PowerCmd:
     if not 1 <= code <= len(ACTIONS):
         raise WireError(f"power action code {code}")
     action = ACTIONS[code - 1]
-    if action in LEG_ACTIONS:
+    if action in DRIVE_ACTIONS:
         if len(p) != _POWER_LEG.size or p[_POWER.size] >= m.n:
             raise WireError(f"power {action}: want one leg index 0-{m.n - 1}")
         return PowerCmd(seq, action, p[_POWER.size])

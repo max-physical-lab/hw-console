@@ -8,6 +8,7 @@ import pytest
 
 from hwc.motor import linkvocab as v
 from hwc.motor import wire
+from hwc.motor.currents import CURRENT_DEFAULT
 from hwc.motor.fwcfg import machine
 
 FIXTURES = Path(__file__).parent / "fixtures" / "motor"
@@ -18,7 +19,7 @@ def messages(n: int) -> list:
     return [
         v.PowerCmd(1, "enable"),
         v.PowerCmd(2, "reboot", n - 1),
-        v.ConfigCmd(3, tuple(range(1, n + 1)), (1,) * n, (0,) * n, (v.CURRENT_DEFAULT,) * n),
+        v.ConfigCmd(3, tuple(range(1, n + 1)), (1,) * n, (0,) * n, (CURRENT_DEFAULT,) * n),
         v.OriginCmd(4, (v.NO_TURN,) * (n - 1) + (2,)),
         v.MotionCmd(5, 7),
         v.FanCmd(6, 500),

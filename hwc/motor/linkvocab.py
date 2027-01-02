@@ -63,7 +63,7 @@ NO_TURN = -(2**15)  # ORIGIN: this leg's turn is left as it is
 ACTIONS = tuple(
     n for n, _ in enum("fw_core.h", "FW_POWER_ENABLE", "FW_POWER_")
 )  # the code is the index + 1 (FW_POWER_*: the index)
-LEG_ACTIONS = ("reboot",)  # the actions that carry a leg index
+DRIVE_ACTIONS = ("reboot",)  # the actions that carry a leg index
 
 RESETS = tuple(
     n for n, _ in enum("fw_app.h", "FW_RESET_POWER", "FW_RESET_")
