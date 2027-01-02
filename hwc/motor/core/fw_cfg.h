@@ -37,6 +37,9 @@ static inline int64_t fw_ord(double x) {
 #define fw_gt(a, b) (!FW_UNORD(a, b) && fw_ord(a) > fw_ord(b))
 #define fw_ge(a, b) (!FW_UNORD(a, b) && fw_ord(a) >= fw_ord(b))
 
+#ifndef FW_BUS_STAMPS
+#define FW_BUS_STAMPS 1 /* the port reports when a frame ended on the bus; 0: it cannot, and no slot is locked to a drive's tick */
+#endif
 #define FW_CAN_RATE 500e3 /* bit/s (hw/can.py CAN_BIT_RATE) */
 /* a drive's reply whose first bit lies within this of another frame's end began where that frame ended: it waited for the bus (fw_reply_tick).
  * One bit, not the clock's tick: the port's end and the reply's SOF are whole ticks but may differ by a tick at the frame's edge */

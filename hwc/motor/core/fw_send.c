@@ -212,6 +212,9 @@ void fw_reply_tick(fw_t *f, int i, double start, double tr, bool current) {
         }
     }
     span(b, start, tr);
+#if !FW_BUS_STAMPS
+    return; /* `tr` is when the port read the frame: no evidence of a drive's tick */
+#endif
     double gap = current ? l->read_slot : INFINITY;
     if (current) l->read_slot = l->rw0 = l->rw1 = INFINITY;
     double tick = start - FW_REPLY_C;
