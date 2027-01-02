@@ -128,7 +128,7 @@ bool fw_reply_hazard(const fw_t *f, int leg) {
     return (!isnan(l->asked) && f->now < l->asked + FW_REPLY_PENDING) || f->now < l->reply_due;
 }
 
-void fw_f5(fw_t *f, int leg, double x) {
+static void f5(fw_t *f, int leg, double x, int rpm) {
     fw_frame fr;
     /* an adopted drive (enabled at power-up) is never sent an absolute target: its command coordinates are its 0x31's shifted by a Δ no
      * register gives (servo42d-model §5), so "F5 where it reads" moves it by Δ, and the F3 0 of a Release then finds it running and is
@@ -147,7 +147,7 @@ void fw_f5(fw_t *f, int leg, double x) {
         fw_fail(f, m, false);
         return;
     }
-    if (can42d_f5(&fr, f->addr[leg], (uint16_t)f->cfg.rpm, (uint8_t)f->cfg.acc, (int32_t)can42d_quant(x)))
+    if (can42d_f5(&fr, f->addr[leg], (uint16_t)rpm, (uint8_t)f->cfg.acc, (int32_t)can42d_quant(x)))
         f->f5_clipped++;
     f->f5_sent++;
     f->f5_t = f->now;
@@ -158,6 +158,33 @@ void fw_f5(fw_t *f, int leg, double x) {
     }
     fw_tx(f, leg, &fr);
 }
+
+void fw_f5(fw_t *f, int leg, double x) {
+#if FW_F5_LEAD_MS
+    f->leg[leg].ref_t = NAN; /* (at full speed: it is there before the next one) */
+    f->leg[leg].ref = x;
+#endif
+    f5(f, leg, x, f->cfg.rpm);
+}
+
+#if FW_F5_LEAD_MS
+/* An F5 to `x`, due there FW_F5_LEAD_MS from now: its speed is the distance from the drive's own reference, kept here from the speeds sent, over that
+ * time. So the drive runs at the path's speed and never arrives before the next frame, and a late frame lengthens the run, not a stop. */
+static void fw_f5_match(fw_t *f, int leg, double x) {
+    fw_leg *l = &f->leg[leg];
+    if (!isnan(l->ref_t)) {
+        double step = l->ref_v * (f->now - l->ref_t), left = l->ref_to - l->ref;
+        l->ref = fabs(step) >= fabs(left) ? l->ref_to : l->ref + step;
+    }
+    double to = can42d_quant(x) * (FW_TWO_PI / FW_ABS_AXIS), way = to - l->ref;
+    double rpm = ceil(fabs(way) / (FW_F5_LEAD_MS * 1e-3) * (60.0 / FW_TWO_PI));
+    int field = way == 0.0 || !(rpm < f->cfg.rpm) ? (int)f->cfg.rpm : (int)rpm; /* (there already: a stand is held at full speed) */
+    l->ref_to = to;
+    l->ref_v = copysign(field * (FW_TWO_PI / 60.0), way);
+    l->ref_t = f->now;
+    f5(f, leg, x, field);
+}
+#endif
 
 void fw_f5_legs(fw_t *f, unsigned legs) {
     for (int i = 0; i < FW_N; i++)
@@ -184,12 +211,16 @@ void fw_stream(fw_t *f, int leg, double mid) {
         if (isfinite(f->leg[leg].target)) fw_f5(f, leg, f->leg[leg].target);
         return;
     }
-    double q = fw_play_at(&f->play, leg, mid - FW_LAG);
+    double q = fw_play_at(&f->play, leg, mid - FW_LAG + FW_F5_LEAD_MS * 1e-3);
     /* the playout extrapolates up to FW_HOLD past the last frame: never beyond the certified range it was admitted in */
     double lo, hi;
     fw_q_range(f, leg, &lo, &hi);
     q = q < lo ? lo : q > hi ? hi : q;
+#if FW_F5_LEAD_MS
+    fw_f5_match(f, leg, motor(f, leg, q));
+#else
     fw_f5(f, leg, motor(f, leg, q));
+#endif
 }
 
 /* a read's reply from drive i on the wire from `start` (its first bit) to tr: its first bit gives the drive's tick, unless it waited
@@ -291,7 +322,8 @@ static void lock(fw_t *f, double t) {
         if (!isfinite(l->slot_t) && l->drive == DV_ON) {
             l->unl_ticks++;
             fw_bus *b = &f->bus[fw_bus_of(f, i)];
-            if (t < fw_acquiring(f, fw_bus_of(f, i))) { /* a reply that gives a tick is due: after it */
+            if (FW_BUS_STAMPS && t < fw_acquiring(f, fw_bus_of(f, i))) { /* a reply that gives a tick is due: after it (with no stamps none does, and
+                                                                          * this would add an F5 of every leg to each read: uneven frames) */
                 bool in = false;
                 for (int k = 0; k < b->nheld; k++) in = in || b->held[k] == i;
                 if (!in) b->held[b->nheld++] = i;

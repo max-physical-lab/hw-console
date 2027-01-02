@@ -12,6 +12,7 @@
 #define FW_MAX_TURNS 32000
 #define FW_RPM_MAX 1000.0
 #define FW_F5_RPM 1200
+#define FW_F5_LEAD_MS 20 /* a moving axis runs at the path's speed (fw_cfg.h): stop-and-go frames were loud, and a speed ripple of 106 % */
 #define FW_ENDLESS 1
 #define FW_ADOPT_ORIGIN 1
 #define FW_ACCEL_OF(i) 2000.0
