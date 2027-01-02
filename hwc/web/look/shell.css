@@ -54,3 +54,13 @@ html[data-hub="real"] .sh-bar { box-shadow: inset 0 3px 0 var(--red); }
   .sh-bar > .sh-set:first-child a i { position: absolute; top: 4px; right: 12px; }
   .sh-end { order: 3; margin-left: auto; }
 }
+
+.sh-system { position: absolute; inset: 0; overflow: auto; padding: var(--space-5); }
+.sh-system[hidden] { display: none; }
+.sh-system table { margin: 0 auto; width: min(760px, 100%); border-collapse: collapse; background: var(--card); border: 1px solid var(--card-line); }
+.sh-system th, .sh-system td { text-align: left; padding: var(--space-3); border-bottom: 1px solid var(--card-line); font-variant-numeric: tabular-nums; }
+.sh-system th { color: var(--ink-muted); font-weight: var(--weight-strong); }
+.sh-system a { color: var(--ink); font-weight: var(--weight-strong); }
+.sh-system tr[data-up="0"] td { color: var(--ink-muted); }
+.sh-system td[data-tone="alarm"] { color: var(--bad-ink); font-weight: var(--weight-strong); }
+@media (max-width: 600px) { .sh-system th:nth-child(5), .sh-system td:nth-child(5) { display: none; } .sh-system th, .sh-system td { padding: var(--space-2); } }

@@ -4,6 +4,7 @@
 // The machines are the server's /api/hubs (hwc.serve.hubs): what `hwc ops deploy` registered on that host.
 import { button, el } from '../ui/index.js';
 import { getTheme, initTheme } from '../shared/theme.js';
+import { systemView } from './system.js';
 import { address, frameUrl, passed, resolve, VIEWS } from './route.js';
 
 const POLL_MS = 2000;
@@ -66,7 +67,8 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
   const bar = el('header', { class: 'sh-bar' }, machinesNav.root, hubsNav.root, viewsNav.root, el('div', { class: 'sh-end' }, unsure, state, driver, stop));
   const stage = el('main', { class: 'sh-stage' });
   const empty = el('p', { class: 'sh-empty' });
-  stage.append(empty);
+  const system = systemView((m, h) => { at = { m, hub: h, view: 'control' }; history.pushState(null, '', address(m, h, 'control')); paint(); });
+  stage.append(empty, system.root);
   root.append(bar, stage);
 
   /** @type {Map<string, { node: HTMLIFrameElement, said: Record<string, any>, url: string }>} */
@@ -138,7 +140,8 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
   function show(place) {
     const { machine, view } = place;
     const next = `${machine.id}/${place.hub.name}/${view}`;
-    const f = frameOf(place);
+    const own = view === 'system'; // no page of the machine's
+    const f = own ? undefined : frameOf(place);
     hub = place.hub;
     shownName = `${machine.title} ${place.hub.name.toUpperCase()}`;
     if (next !== key) {
@@ -149,8 +152,10 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
       f?.node.focus();
     }
     for (const [k, o] of frames) o.node.classList.toggle('off', k !== key);
-    empty.textContent = f ? '' : `${shownName} is not running`;
-    empty.hidden = !!f;
+    system.root.hidden = !own;
+    if (own) system.paint(machines);
+    empty.textContent = f || own ? '' : `${shownName} is not running`;
+    empty.hidden = !!f || own;
     document.title = shownName;
     document.documentElement.dataset.hub = place.hub.name;
     paintEnd();
@@ -188,9 +193,8 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
       send(current(), { type: 'both', on: false });
       go({ hub: id });
     });
-    viewsNav.paint(VIEWS.filter(([v]) => hub.views[v]).map(([v, text]) => ({ id: v, text, on: v === view, href: address(machine.id, hub.name, v) })),
+    viewsNav.paint(VIEWS.filter(([v]) => v === 'system' || hub.views[v]).map(([v, text]) => ({ id: v, text, on: v === view, href: address(machine.id, hub.name, v) })),
       (id) => go({ view: id }));
-    viewsNav.root.hidden = Object.keys(hub.views).length < 2;
     show(place);
   }
 

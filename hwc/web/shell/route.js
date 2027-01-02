@@ -1,5 +1,5 @@
 // The shell's address and machine list, pure: ?m=<machine>&hub=<name>&view=<name> says where a link opens.
-/** @typedef {{ name: string, url: string, views: Record<string, string>, up?: boolean, self?: boolean, kind?: string, power?: string | null }} Hub */
+/** @typedef {{ name: string, url: string, views: Record<string, string>, up?: boolean, self?: boolean, kind?: string, power?: string | null, sha?: string | null, uptime_s?: number | null }} Hub */
 /** @typedef {{ id: string, title: string, self?: boolean, hubs: Hub[] }} Machine */
 export const VIEWS = Object.freeze([['control', 'Control'], ['motions', 'Motions'], ['recordings', 'Recordings'], ['system', 'System']]);
 
@@ -10,7 +10,7 @@ export function resolve(machines, at = {}) {
   if (!machine) return null;
   const hub = machine.hubs.find((h) => h.name === at.hub) ?? machine.hubs.find((h) => h.self) ?? machine.hubs.find((h) => h.up) ?? machine.hubs[0];
   if (!hub) return null;
-  const view = at.view && hub.views[at.view] ? at.view : 'control';
+  const view = at.view && (at.view === 'system' || hub.views[at.view]) ? at.view : 'control'; // System is the shell's own
   return { machine, hub, view };
 }
 

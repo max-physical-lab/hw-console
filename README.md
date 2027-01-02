@@ -105,7 +105,7 @@ Stop) over the machine's own page in a frame. A link says the place: `/?m=<proje
 
 A machine is its own hub process and brings only this:
 1. **`deploy/ops.json`**: `title` (its name in the bar); each `services.<sim|real>` has `host`, `port`, `page` (the Control view) and
-   optionally `views: {"motions": "/x.html", "recordings": "/y.html", "system": "/z.html"}`. Nothing else lists machines.
+   optionally `views: {"motions": "/x.html", "recordings": "/y.html"}` (System is the shell's own view). Nothing else lists machines.
 2. **`hwc ops deploy`**: a live deploy registers those hubs in the host's lab file (`~/.hwc/lab.json`, `$HWC_LAB_FILE`), which
    `GET /api/hubs` (`serve/hubs.py`) serves as `machines`. Not running: shown as off.
 3. **`GET /api/deploy`** (`serve/deployinfo.py`), which the list asks; no `X-Frame-Options` / `frame-ancestors`.
