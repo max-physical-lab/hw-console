@@ -27,7 +27,7 @@ ROUNDTRIP_REL, ROUNDTRIP_ABS = 2e-3, 2e-3  # of the axis's peak, plus mm or deg
 @dataclass(frozen=True)
 class Compiled:
     routine: Routine
-    recipe: dict  # {gen, gen_ver, params}: how it was made (kept beside the routine, never used to run it)
+    recipe: dict[str, Any]  # {gen, gen_ver, params}: how it was made (kept beside the routine, never used to run it)
     roundtrip: float  # the largest spline-vs-ideal error found, mm or deg
 
 
