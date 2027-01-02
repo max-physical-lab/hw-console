@@ -217,6 +217,7 @@ def test_a_host_with_sync_gets_its_environment_from_the_lock(bench):
     table = json.loads((bench.repo / "deploy/ops.json").read_text())
     table["hosts"]["pi"]["sync"] = "--only-group pi"
     table["deploy"]["ship"]["paths"] += ["uv.lock"]
+    table["deploy"]["build_cmd"] = "test -e .venv && echo built > built"
     bench.write("deploy/ops.json", json.dumps(table))
     bench.write("uv.lock", "lock\n")
     (bench.tmp / "bin/uv").write_text('#!/bin/sh\necho "$*" >> "$BENCH/uv-calls"\nmkdir -p "$UV_PROJECT_ENVIRONMENT"\n')
@@ -226,3 +227,4 @@ def test_a_host_with_sync_gets_its_environment_from_the_lock(bench):
     assert r.returncode == 0, r.stdout + r.stderr
     venv = (bench.deploy / f"toy-{sha}/.venv").resolve()
     assert venv.is_dir() and venv.name.startswith("venv-") and "--only-group pi" in (bench.tmp / "uv-calls").read_text()
+    assert (bench.deploy / f"toy-{sha}/built").read_text() == "built\n"

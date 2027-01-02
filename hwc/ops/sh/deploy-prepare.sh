@@ -1,6 +1,10 @@
 # hwc ops deploy --prepare-only (sourced by deploy.sh, which has parsed the arguments and holds prepare.lock; not run).
 # ---- --prepare-only -----------------------------------------------------------------------------------------------------------------------
 # (its log lines are phases of their own, `preparing` `prepared` `prepare_refused`: a reader that counts a deploy from `staged` to `live` skips them)
+start_build() {  # deploy.build_cmd: needs only the release and its environment; finish_prepare waits for it
+  bcmd=$(tget .deploy.build_cmd)
+  [ -z "$bcmd" ] || { (cd "$staging" && eval "$bcmd") > "$state/logs/build-$sha12.log" 2>&1 < /dev/null & bpid=$!; }
+}
 finish_prepare() {  # warm, prune, say; ends in an exit
   if [ -n "$bpid" ] && ! wait "$bpid"; then
     log prepare_refused gate '{"code": "build_failed", "msg": "deploy.build_cmd failed"}'
@@ -50,6 +54,8 @@ if [ -n "$shipped" ]; then  # the files arrived: checked whole, then they take t
       { say "uv sync failed in $venv"; rm -rf -- "${staging:?}"; exit 1; }
     ln -sfn "$venv" "$staging/.venv"
   fi
+  mkdir -p "$state/logs"
+  start_build
   finish_prepare
 fi
 if [ ! -d "$staging" ]; then
@@ -66,8 +72,7 @@ if [ -n "$(dirty "$staging")" ]; then
   exit 7
 fi
 release_tools "$staging" || exit 1  # the tools of the environment just synced, not of whatever runs this prepare
-bcmd=$(tget .deploy.build_cmd)  # needs only the checkout and its environment: runs beside the assets
-[ -z "$bcmd" ] || { (cd "$staging" && eval "$bcmd") > "$state/logs/build-$sha12.log" 2>&1 < /dev/null & bpid=$!; }
+start_build  # beside the assets
 
 marker=$(tget .assets.marker)
 assets=none
