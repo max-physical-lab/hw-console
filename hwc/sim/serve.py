@@ -19,6 +19,11 @@ from hwc.serve.simjoint.host import SimJoints
 from hwc.serve.simjoint.plant import MujocoPlant
 
 
+def joints_of(facts: dict) -> tuple[Joint, ...]:
+    """The command layer's joints from <assets>/sim/machine.json."""
+    return tuple(Joint(j["name"], j["lo"], j["hi"], j["vmax"], j["amax"], park=j["park"], label=j["label"]) for j in facts["joints"])
+
+
 def serve(root: Path, *, port: int | None, bind: str | None, state_dir: Path | None, check: bool) -> None:
     """Port, bind and state directory default to ops.json's `sim` service."""
     project = load_project(root)
@@ -31,7 +36,7 @@ def serve(root: Path, *, port: int | None, bind: str | None, state_dir: Path | N
     port = port or service.get("port", 8790)
     bind = bind or "127.0.0.1"
     state = (state_dir or Path(ops.get("state_dir", f"~/{project.id}-state")) / service.get("state_subdir", "sim")).expanduser()
-    joints = tuple(Joint(j["name"], j["lo"], j["hi"], j["vmax"], j["amax"], park=j["park"], label=j["label"]) for j in facts["joints"])
+    joints = joints_of(facts)
 
     def build(emit: Callable[[dict], None], lease: Lease) -> SimJoints:
         scene = Scene(project)

@@ -5,7 +5,8 @@ The source is a design export ("design": "design.json") or a model of its own ("
 other key is optional and holds only what the source cannot know:
     "sim": {"design": "design.json", "omit": ["fit_coupon*"], "stand_mm": 40,
             "joints": {"hip": {"servo": "el05", "gear": 2, "park": 10, "home": 0, "vmax": 60, "limits": [-30, 30],
-                               "label": "Hip", "passive": false}}}
+                               "label": "Hip", "amax": 400, "passive": false}}}
+"arrange": "module:function" of the machine, called as (the export, read) -> links, edits the export before it is read.
 Angles are deg (slides mm). A joint whose motor the design does not show gets the "assumed" servo and says so."""
 
 from __future__ import annotations
@@ -21,9 +22,10 @@ import fast_simplification
 import mujoco
 import numpy as np
 
+from hwc.parity import resolve
 from hwc.project import ConfigError, Project
 from hwc.schemas import Problem
-from hwc.sim.design import BASE, STATIC, Link, read
+from hwc.sim.design import BASE, STATIC, Link, load, read
 
 SERVOS: dict[str, dict[str, Any]] = json.loads((Path(__file__).with_name("servos.json")).read_text())
 TRIANGLES = 140_000  # of the whole drawn model
@@ -32,7 +34,7 @@ DEG_S, MM_S, AMAX_DEG, AMAX_MM = 120.0, 100.0, 400.0, 600.0  # what the command 
 SAG_DEG = 6.0  # a servo gives its stall torque at this error (estimate)
 TURNS = 359.0  # deg: a joint allowed this far turns freely
 STAND_MM = 40.0  # a machine with wheels is held this far off the floor: balancing is not simulated
-KEYS = ("servo", "gear", "park", "home", "vmax", "limits", "label", "passive")
+KEYS = ("servo", "gear", "park", "home", "vmax", "limits", "label", "amax", "passive")
 
 
 @dataclass
@@ -46,6 +48,7 @@ class Axis:
     gear: float = 1.0
     park: float = 0.0
     vmax: float = 0.0
+    amax: float = 0.0
     label: str = ""
 
     @property
@@ -107,6 +110,7 @@ def _finish(axis: Axis, table: Mapping[str, Any]) -> None:
     axis.park = min(hi, max(lo, float(table.get("park", axis.home))))
     if not axis.servo:
         return
+    axis.amax = float(table.get("amax", AMAX_MM if axis.slides else AMAX_DEG))
     top = math.degrees(SERVOS[axis.servo]["speed_rad_s"]) / axis.gear
     wheel = axis.limits is None
     axis.vmax = float(table.get("vmax", MM_S if axis.slides else top if wheel else min(DEG_S, top)))
@@ -308,7 +312,7 @@ def machine_joints(axes: list[Axis]) -> list[dict[str, Any]]:
         unit = (lambda v: v) if a.slides else math.radians
         lo, hi = a.limits or (-1e6, 1e6)
         out.append({"name": a.name, "label": a.label, "slides": a.slides, "lo": round(unit(lo), 6), "hi": round(unit(hi), 6), "park": round(unit(a.park), 6),
-                    "vmax": round(unit(a.vmax), 6), "amax": round(unit(AMAX_MM if a.slides else AMAX_DEG), 6),
+                    "vmax": round(unit(a.vmax), 6), "amax": round(unit(a.amax), 6),
                     "effort": round(a.effort, 4), "servo": SERVOS[a.servo]["name"], "assumed": a.servo == "assumed"})
     return out
 
@@ -318,7 +322,9 @@ def compose(project: Project) -> tuple[Any, list[Axis], dict[str, Any]]:
     table = project.config["sim"]
     joints = table.get("joints", {})
     if "design" in table:
-        links = read(project.root / table["design"], tuple(table.get("omit", ())))
+        doc, omit = load(project.root / table["design"]), tuple(table.get("omit", ()))
+        arrange = resolve(table["arrange"], project.root) if "arrange" in table else None
+        links = arrange(doc, lambda d: read(d, omit)) if arrange else read(doc, omit)
         axes = axes_of(links, joints)
         spec, facts = from_design(links, axes, table.get("stand_mm"))
     else:

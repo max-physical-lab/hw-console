@@ -189,7 +189,7 @@ def validate_config(doc: Any) -> list[Problem]:  # noqa: C901
 
 def _sim(v: _V, val: Any) -> None:
     fix = '"sim": {"design": "design.json"}  or  {"model": "robot.urdf", "joints": {"hip": {"servo": "sts3215"}}}'
-    if v.obj("sim", val, ("design", "model", "omit", "stand_mm", "joints", "title"), (), fix) and ("design" in val) == ("model" in val):
+    if v.obj("sim", val, ("design", "model", "omit", "arrange", "stand_mm", "joints", "title"), (), fix) and ("design" in val) == ("model" in val):
         v.bad("sim", "names its source once: 'design' (a design export) or 'model' (an MJCF or URDF)", fix)
 
 

@@ -165,11 +165,16 @@ def _links(doc: dict, base: int, of: dict) -> dict[int, tuple[Link, np.ndarray]]
     return done
 
 
-def read(path: Path, omit: tuple[str, ...] = ()) -> list[Link]:
-    """The links, every parent before its children, then the static parts; `omit`: name patterns of parts left out."""
+def load(path: Path) -> dict:
     doc = json.loads(path.read_text())
     if not str(doc.get("format", "")).startswith("built "):
         raise ValueError(f'{path.name}: not a design export (format "built 1"); export the design to a .json')
+    return doc
+
+
+def read(source: Path | dict, omit: tuple[str, ...] = ()) -> list[Link]:
+    """The links, every parent before its children, then the static parts; `omit`: name patterns of parts left out."""
+    doc = source if isinstance(source, dict) else load(source)
     if doc["plan"]["linkage"].get("closes"):
         raise _refused("the design closes a loop of joints: closed chains are not imported", "write an MJCF with `connect` equalities: hwc new --from it")
     names = [n for n, _ in doc["plan"]["bodies"]]
