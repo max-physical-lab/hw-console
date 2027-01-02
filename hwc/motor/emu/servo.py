@@ -43,9 +43,7 @@ def load(path: Path = SERVO_JSON) -> tuple[dict, dict]:
         raise RuntimeError(
             f"{path.name}: its dq fit is not on the bench's Kt (stale): fit it again (docs/hardware/servo42d-model.md §9)"
         )
-    if (
-        dq.get("datasheet") != datasheet()
-    ):  # R, L, poles, i_max set the ceilings (and bench_vdc, the rpm cap)
+    if dq.get("datasheet") != datasheet():  # R, L, poles, i_max set the ceilings (and bench_vdc, the rpm cap)
         raise RuntimeError(
             f"{path.name}: its dq fit is on other motor constants than motor_dq.py ({dq.get('datasheet')} vs {datasheet()}): fit it again (docs/hardware/servo42d-model.md §9)"
         )
@@ -135,9 +133,7 @@ def rpm_cap(p: dict, fixed: dict) -> float:
     return float(min(F5_RPM_MAX, 100 * math.floor(0.95 * smooth_rpm(p, fixed) / 100)))
 
 
-STALL_MARGIN = (
-    3  # 0x9D's error over the steady lag at the cap (servo42d-model L6: ≥ 3×)
-)
+STALL_MARGIN = 3  # 0x9D's error over the steady lag at the cap (servo42d-model L6: ≥ 3×)
 
 
 def stall_err(kp: float, tick: float, rpm: float) -> float:
@@ -163,9 +159,7 @@ class Servo:
 
     def command(self, t: float, target: float, speed_rpm: float, acc: int) -> None:
         """F5 at time t: target (rad, motor shaft), speed (RPM), acc (0–255)."""
-        self.queue.append(
-            (t + self.td, target, speed_rpm * RPM, f5_slew(acc) * self.p["acc"])
-        )
+        self.queue.append((t + self.td, target, speed_rpm * RPM, f5_slew(acc) * self.p["acc"]))
 
     def step(self, t: float, theta: float, omega: float) -> float:
         """One DT step at time t from shaft state (θ, ω) -> α_cmd."""

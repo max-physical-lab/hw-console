@@ -38,9 +38,7 @@ POLES = 50  # pole pairs (1.8° full step)
 R = 1.575  # Ω, mid of the datasheets' 1.5–1.65
 L = 3.0e-3  # H, mid of 2.8–3.2 mH
 KT_DATASHEET = 0.235  # N·m/A: 0.40 N·m holding at 1.7 A (recorded; the model runs the bench's kt_bench)
-BENCH_MA = (
-    1000  # the bench's current setting where the iron is linear (2 A and 3 A saturate)
-)
+BENCH_MA = 1000  # the bench's current setting where the iron is linear (2 A and 3 A saturate)
 J_ROTOR = 54.0  # g·cm², datasheet (the bench's J0 is 128: docs/mechanics.md §6 E1)
 I_MAX = 3.0  # A, the bench's (and the machine's) current setting
 ID_GRID = 801  # field-weakening search over i_d ∈ [−I, 0]
@@ -61,11 +59,7 @@ def datasheet() -> dict:
 
 def kt_bench(fixed: dict) -> float:
     """N·m/A from the bench's low-speed torque at BENCH_MA (every load agrees to 0.6 %)."""
-    tau = [
-        v
-        for k, v in fixed["evidence"]["tau_by_point"].items()
-        if k.endswith(f" {BENCH_MA} mA")
-    ]
+    tau = [v for k, v in fixed["evidence"]["tau_by_point"].items() if k.endswith(f" {BENCH_MA} mA")]
     return float(np.mean(tau)) / (BENCH_MA * 1e-3)
 
 
@@ -90,9 +84,7 @@ def torque(
     root = np.sqrt(np.maximum(disc, 0.0))
     lim = np.sqrt(np.maximum(i_max * i_max - i_d * i_d, 0.0))
     if braking:
-        q = np.minimum(
-            np.maximum((-b - root) / a, -lim), 0.0
-        )  # the most negative i_q within both
+        q = np.minimum(np.maximum((-b - root) / a, -lim), 0.0)  # the most negative i_q within both
         q = np.where((disc >= 0) & ((-b + root) / a >= q), -q, 0.0)
     else:
         q = np.minimum((-b + root) / a, lim)

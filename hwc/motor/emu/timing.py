@@ -38,13 +38,13 @@ class PassTiming:
 
     def __init__(self) -> None:
         self.last: float | None = None  # perf_counter at the start of the previous pass
-        self.waited = 0.0  # wall s the current pass has waited on purpose (for the clock or a packet), counted by the caller
+        self.waited = (
+            0.0  # wall s the current pass has waited on purpose (for the clock or a packet), counted by the caller
+        )
         self.passes = 0
         self.gap_max = 0.0  # s: the longest wall time a pass ran without waiting on purpose (a stall, or the scheduler not running it)
         self.gap_max_pass = 0  # the pass that ended at gap_max
-        self.lag_max = (
-            0.0  # plant s: the most the world was behind the clock at the end of a pass
-        )
+        self.lag_max = 0.0  # plant s: the most the world was behind the clock at the end of a pass
         self.lag_max_pass = 0  # the pass that ended at lag_max
         self.gap_hist = [0] * (len(GAP_EDGES_MS) + 1)
         self.lag_hist = [0] * (len(LAG_EDGES_MS) + 1)

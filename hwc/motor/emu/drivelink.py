@@ -32,9 +32,7 @@ from hwc.motor.fwcfg import const
 from .drive import PHASE_PAIRS
 from .record import Record
 
-ABS_AXIS = int(
-    const("ABS_AXIS")
-)  # absAxis counts per motor turn (fw_cfg.h FW_ABS_AXIS)
+ABS_AXIS = int(const("ABS_AXIS"))  # absAxis counts per motor turn (fw_cfg.h FW_ABS_AXIS)
 Q = ABS_AXIS / (2 * math.pi)  # absAxis counts per motor rad
 
 
@@ -84,9 +82,7 @@ class DriveLink:
             raise AttributeError(name)
         return getattr(self._d, name)
 
-    def __setstate__(
-        self, d: dict
-    ) -> None:  # (its __setattr__ forwards to the drive: the state goes in as it was)
+    def __setstate__(self, d: dict) -> None:  # (its __setattr__ forwards to the drive: the state goes in as it was)
         self.__dict__.update(d)
 
     def __setattr__(self, name, value) -> None:
@@ -108,9 +104,7 @@ class DriveLink:
         return what in TAKES[self.supply]
 
     def read_pos(self) -> float:
-        if (
-            self.supply is not Supply.READY
-        ):  # (its raw single-turn angle, whatever 0x92 it was sent: bench 12-11)
+        if self.supply is not Supply.READY:  # (its raw single-turn angle, whatever 0x92 it was sent: bench 12-11)
             return qz(self._d.read_abs())
         return qz(self._d.read_pos() + self.count_off + self.live_off)
 
@@ -127,12 +121,7 @@ class DriveLink:
     def f3(self, t, on):
         self.log.append((t, self.leg, "f3", on))
         if self.takes("f3"):
-            if (
-                on
-                and self.one_phase
-                and not self._d.enabled
-                and self._d.phase_next is None
-            ):
+            if on and self.one_phase and not self._d.enabled and self._d.phase_next is None:
                 self.one_phase -= 1  # (no torque a quarter of the way to the next such place from where the shaft stands: near, not at it)
                 self._d.phase_next = self._d.theta + math.pi / PHASE_PAIRS / 4
             self._d.f3(t, on)

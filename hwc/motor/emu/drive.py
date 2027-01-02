@@ -79,22 +79,18 @@ from .servo import Servo
 REENABLE = 1.32  # s after 0x3D (prot §3: 1.28–1.38)
 DEAF = (0.215, 0.315)  # s after 0x3D: requests served then wait for the end of it
 DRIVE_TICK = 0.995e-3  # s, the drive's command tick (servo42d-model §1)
-ABS_AXIS = 16384  # F5's absAxis counts per motor turn (docs/hardware/g474-delivery.md §4.3; B9): the G474 sends whole ones
+ABS_AXIS = (
+    16384  # F5's absAxis counts per motor turn (docs/hardware/g474-delivery.md §4.3; B9): the G474 sends whole ones
+)
 RX_DEPTH = 6  # frames waiting to be served (ASSUMED cap: K1 saw 6 served in order, deeper untested; manual: none)
 BENCH_SERVE = 0.334e-3  # s, bench F5 send → its tick: a 0x31 reply is in 0.41 ms after a tick (REPLY_PROC + its wire), the F5 sent 0.25 later
 BRAKE = 0.1  # s, F7 to a stop (id3 §2)
-PHASE_PAIRS = (
-    50  # pole pairs of the 1.8 deg stepper: electrical turns per turn of the shaft
-)
+PHASE_PAIRS = 50  # pole pairs of the 1.8 deg stepper: electrical turns per turn of the shaft
 STALL_SENT = 19.3e-3  # s, 0x9D trips this long after W counted from the send (21 trips, RMS 10 ms)
 AT_TARGET = 200 / 65535 * 2 * math.pi  # rad, the 0x95 band (default 200)
-AT_REST = (
-    2 * math.pi / 60
-)  # rad/s (1 RPM): the reference is at rest (it settles to ~1e-6, never exactly)
+AT_REST = 2 * math.pi / 60  # rad/s (1 RPM): the reference is at rest (it settles to ~1e-6, never exactly)
 SERVICE = 0.65e-3  # s, median reply: when a non-motion command acts (id3 §3)
-WRITE = (
-    5.4e-3 - SERVICE
-)  # s, a 0x9D write served → replied: its send → reply 5.4 ms (§1) less 0.65 (ASSUMED split)
+WRITE = 5.4e-3 - SERVICE  # s, a 0x9D write served → replied: its send → reply 5.4 ms (§1) less 0.65 (ASSUMED split)
 REPLY_LATE = (
     50e-6,
     0.015,
@@ -119,21 +115,15 @@ class Drive:
     def __init__(self, p: dict, td: float | None = None, abs0: float = 0.0, clock=None):
         self.servo = Servo(p, 0.0, 0.0)  # its delay is the drive's, below
         self.td = p["td"] if td is None else td
-        self.stall_lag = (
-            STALL_SENT - p["td"]
-        )  # past W: the bench's lag from the send less its F5 delay
+        self.stall_lag = STALL_SENT - p["td"]  # past W: the bench's lag from the send less its F5 delay
         self.clock = clock  # (period, phase) s: clocked; None: lumped
         if clock:
             self.period, self.next_tick = clock[0], clock[1]
             self.dead = self.td - BENCH_SERVE
-        self.rx: deque = (
-            deque()
-        )  # clocked: (t arrived, n, f5?, fn(θ)) not served yet, RX_DEPTH at most
+        self.rx: deque = deque()  # clocked: (t arrived, n, f5?, fn(θ)) not served yet, RX_DEPTH at most
         self.dropped = 0  # clocked: frames lost to a full RX FIFO
         self.served = 0.0  # clocked: the tick the last request was served at
-        self.busy = (
-            -math.inf
-        )  # clocked: writing its flash until then (a 0x9D): serves nothing
+        self.busy = -math.inf  # clocked: writing its flash until then (a 0x9D): serves nothing
         self.abs0 = abs0  # rad: the magnet's angle at pose 0 (0x35 = (θ + abs0) mod 2π)
         self.queue: list = []  # heap of (t due, n, f5?, fn(θ)): commands in flight, served by due time then order
         self.n = 0
@@ -146,14 +136,14 @@ class Drive:
         self.heard = 0.0  # t of the last frame for this drive
         self.theta = self.omega = 0.0  # the shaft at the last step
         self.refused = 0  # F3 0 refused while running (a firmware fault if it happens)
-        self.phase_off = None  # rad: enabled with one phase only, no torque at this shaft angle (and every half electrical turn)
+        self.phase_off = (
+            None  # rad: enabled with one phase only, no torque at this shaft angle (and every half electrical turn)
+        )
         self.phase_next: float | None = None  # rad: its next F3 1 leaves it so
 
     # ---- commands ----
     def _send(self, t: float, delay: float, fn, f5: bool = False) -> None:
-        if (
-            self.clock and len(self.rx) >= RX_DEPTH
-        ):  # full: the newest is lost, unseen (acked on the wire)
+        if self.clock and len(self.rx) >= RX_DEPTH:  # full: the newest is lost, unseen (acked on the wire)
             self.dropped += 1
             return
         self.n += 1
@@ -168,9 +158,7 @@ class Drive:
         def run(th):
             if self.enabled:
                 self.stopped = self.braking = False
-                self.servo.command(
-                    -math.inf, target + self.zero_at + self.delta, speed_rpm, acc
-                )
+                self.servo.command(-math.inf, target + self.zero_at + self.delta, speed_rpm, acc)
 
         self._send(t, self.td, run, f5=True)
 
@@ -190,9 +178,7 @@ class Drive:
                 # not clipped to |om| — in a slow move that clip leaves a load free to push the shaft off the braking reference, and the
                 # snap back when the hold engages reads as a jolt no real Stop makes (#2033)
                 sv.v, sv.slew = math.inf, max(abs(om), 1e-3) / BRAKE
-                sv.target = (
-                    th + om * BRAKE / 2
-                )  # constant deceleration to rest in BRAKE
+                sv.target = th + om * BRAKE / 2  # constant deceleration to rest in BRAKE
                 self.braking = True
 
         self._send(t, SERVICE, run)
@@ -316,9 +302,7 @@ class Drive:
             self.reenable_at is not None,
             None,
         )  # in place of 0x3D's own re-enable
-        self.delta += (
-            self.frozen if cleared else self.read_err()
-        )  # the numbers it was told now mean here (§5)
+        self.delta += self.frozen if cleared else self.read_err()  # the numbers it was told now mean here (§5)
         self._hold_here(th)
         self.enabled, self.stopped, self.over_since = True, False, None
         self.phase_off, self.phase_next = self.phase_next, None
@@ -352,12 +336,7 @@ class Drive:
         while self.clock and self.next_tick <= t:  # one frame per tick (C1)
             tk = self.next_tick
             self.next_tick += self.period
-            if (
-                self.rx
-                and self.rx[0][0] <= tk
-                and tk >= self.busy
-                and not self.deaf[0] <= tk < self.deaf[1]
-            ):
+            if self.rx and self.rx[0][0] <= tk and tk >= self.busy and not self.deaf[0] <= tk < self.deaf[1]:
                 _, n, f5, fn = self.rx.popleft()
                 if f5:
                     heapq.heappush(self.queue, (tk + self.dead, n, True, fn))
@@ -371,9 +350,7 @@ class Drive:
             heapq.heappop(self.queue)[3](theta)
         if self.reenable_at is not None and t >= self.reenable_at:  # 1.32 s after 0x3D
             self.reenable_at = None
-            self.delta += (
-                self.frozen
-            )  # shifted by the lag it dropped, as frozen at the trip (bus §5)
+            self.delta += self.frozen  # shifted by the lag it dropped, as frozen at the trip (bus §5)
             self._hold_here(theta)
             self.enabled, self.stopped = True, False
         if not self.enabled:

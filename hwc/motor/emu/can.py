@@ -25,9 +25,7 @@ import numba
 import numpy as np
 
 CAN_BIT_RATE = 500e3  # bit/s
-TAIL_BITS = (
-    1 + 2 + 7 + 3
-)  # CRC delimiter, ACK slot and delimiter, EOF, intermission: none stuffed
+TAIL_BITS = 1 + 2 + 7 + 3  # CRC delimiter, ACK slot and delimiter, EOF, intermission: none stuffed
 
 
 @numba.njit(cache=True)
@@ -36,9 +34,7 @@ def _count(ident: int, data: np.ndarray) -> int:
     reference's (the machine's tests keep it and check this on random frames): the same integers, numba instead of
     ~110 Python iterations a frame (17.6 µs; 7.5 % of the emulator's wall time, 3409 frames per sim-second)."""
     n_data = data.shape[0]
-    bits = np.zeros(
-        1 + 11 + 3 + 4 + 8 * n_data + 15, np.int64
-    )  # SOF 0, then the id, RTR IDE r0 (0), DLC, data, CRC
+    bits = np.zeros(1 + 11 + 3 + 4 + 8 * n_data + 15, np.int64)  # SOF 0, then the id, RTR IDE r0 (0), DLC, data, CRC
     k = 1
     for i in range(10, -1, -1):
         bits[k] = (ident >> i) & 1
