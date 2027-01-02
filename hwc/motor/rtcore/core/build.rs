@@ -191,7 +191,10 @@ fn main() -> Result<(), String> {
     let rust = real(&repo.join("rtcore/machines").join(&machine))?;
     println!("cargo::metadata=machine_dir={}", rust.display());
     // (the compiler follows the headers' own includes: any of these directories' files may be read)
-    for dir in [&core, &common, &machine_dir] {
+    // uv.lock too: an install keeps the file times of uv's cache, so another pin may bring headers and library sources
+    // that look older than the last build; this script running again rebuilds both
+    let pin = repo.join("uv.lock");
+    for dir in [&core, &common, &machine_dir, &pin] {
         println!("cargo::rerun-if-changed={}", dir.display());
     }
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").map_err(|e| e.to_string())?);
