@@ -30,7 +30,7 @@ if [ -n "$py" ]; then
   # shellcheck disable=SC2086 # one argument a file
   if [ -x "$venv/bin/ruff" ]; then check ruff "$venv/bin/ruff" check -q --force-exclude $py; else skip ruff; fi
   # shellcheck disable=SC2086
-  if [ -x "$venv/bin/basedpyright" ]; then check basedpyright "$venv/bin/basedpyright" --pythonpath "$venv/bin/python" --level error $py; else skip basedpyright; fi
+  if [ -x "$venv/bin/basedpyright" ]; then check basedpyright "$venv/bin/basedpyright" --venvpath "${venv%/.venv}" --level error $py; else skip basedpyright; fi
 fi
 if [ -n "$js" ]; then
   # tsc finds the types beside the sources: the main checkout's modules are linked in for the run
