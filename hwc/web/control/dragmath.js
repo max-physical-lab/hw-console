@@ -11,7 +11,7 @@ const PARALLEL = 1e-6; // |ray·normal| below this: the ray runs along the plane
 
 // The point where the ray (origin, dir) meets the plane through `point` with
 // `normal`, or null (parallel, or behind the origin).
-/** @typedef {'xy' | 'z' | 'yaw'} DragKind */
+/** @typedef {'xy' | 'z' | 'yaw' | 'view'} DragKind */
 /** @param {number[]} origin @param {number[]} dir @param {number[]} point @param {number[]} normal */
 export function planeHit(origin, dir, point, normal) {
   const d = dir[0] * normal[0] + dir[1] * normal[1] + dir[2] * normal[2];
@@ -24,9 +24,14 @@ export function planeHit(origin, dir, point, normal) {
 
 // The drag's plane through the grab point: 'xy' and 'yaw' the horizontal one;
 // 'z' the vertical one facing the camera (its normal the view direction
-// flattened; looking straight down there is none: null).
+// flattened; looking straight down there is none: null); 'view' the one facing
+// the camera, so the part stays under the pointer.
 /** @param {DragKind} kind @param {number[]} grab @param {number[]} eye */
 export function dragPlane(kind, grab, eye) {
+  if (kind === 'view') {
+    const d = [0, 1, 2].map((k) => eye[k] - grab[k]), l = Math.hypot(...d);
+    return { point: grab, normal: d.map((x) => x / l) };
+  }
   if (kind !== 'z')
     return { point: grab, normal: [0, 0, 1] };
   const n = [eye[0] - grab[0], eye[1] - grab[1], 0], r = Math.hypot(n[0], n[1]);
@@ -35,7 +40,7 @@ export function dragPlane(kind, grab, eye) {
 
 // the axes each kind of drag writes
 /** @type {Record<DragKind, string[]>} */
-const NEEDS = { xy: ['x', 'y'], z: ['z'], yaw: ['yaw'] };
+const NEEDS = { xy: ['x', 'y'], z: ['z'], yaw: ['yaw'], view: ['x', 'y', 'z'] };
 /** whether this machine's target has the axes a drag of `kind` writes @param {DragKind} kind */
 export const canDrag = (kind) => NEEDS[kind].every((name) => AXIS_NAMES.includes(name));
 /** where the grabbed part's center `c` is at `pose`: moved by the translation axes the machine has @param {number[]} c @param {number[]} pose */
@@ -48,7 +53,9 @@ export const centerAt = (c, pose) => ['x', 'y', 'z'].map((name, k) => c[k] + (po
 export function dragPose(start, kind, grab, at, center) {
   const p = [...start];
   const i = (/** @type {string} */ name) => AXIS_NAMES.indexOf(name);
-  if (kind === 'xy') {
+  if (kind === 'view')
+    ['x', 'y', 'z'].forEach((name, k) => { p[i(name)] += at[k] - grab[k]; });
+  else if (kind === 'xy') {
     p[i('x')] += at[0] - grab[0];
     p[i('y')] += at[1] - grab[1];
   }

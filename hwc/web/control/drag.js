@@ -6,7 +6,8 @@
 // in that frame), and the drop's (onDrop): in Stream each is
 // streamed and the host walks it along the wall (space/project.py slide:
 // the machine slides where the part is dragged past it); in Move it sets
-// the target for Go. It is the Drag tool's owner (pointer.js): a press on the
+// the target for Go. With inView the part instead follows the pointer in the
+// plane facing the camera (an arm's tip). It is the Drag tool's owner (pointer.js): a press on the
 // part with Move picked; a press elsewhere orbits, and a press that does not
 // travel is the pick's click (pick.js). Escape: in Move the part goes back where
 // the drag began; in Stream it stops where it last streamed (no second target is
@@ -23,9 +24,9 @@ import { pointRay, visible } from './ray.js';
 /**
  * @param {{ v: import('./ray.js').Viewer, parts: ReturnType<typeof import('../shared/parts.js').organize> }} app @param {{ stop: () => void }} camera
  * @param {ReturnType<typeof import('./pointer.js').makeRouter>} router
- * @param {{ part: { ids: any[], center: number[] }, active: () => boolean, pose: () => number[], onDrag: (p: number[]) => void, onDrop: (p: number[]) => void, streaming?: () => boolean }} o
+ * @param {{ part: { ids: any[], center: number[] }, active: () => boolean, pose: () => number[], onDrag: (p: number[]) => void, onDrop: (p: number[]) => void, streaming?: () => boolean, inView?: boolean }} o
  */
-export function attachDrag(app, camera, router, { part, active, pose, onDrag, onDrop, streaming = () => false }) {
+export function attachDrag(app, camera, router, { part, active, pose, onDrag, onDrop, streaming = () => false, inView = false }) {
   const { v, parts } = app;
   const canvas = v.renderer.domElement, picker = pointRay(v);
   const dragged = new Set(part.ids);
@@ -53,7 +54,7 @@ export function attachDrag(app, camera, router, { part, active, pose, onDrag, on
     const grab = grabAt(e.clientX, e.clientY);
     if (!grab)
       return null;
-    const start = pose(), kind = dragKind(e);
+    const start = pose(), kind = inView ? 'view' : dragKind(e);
     if (!canDrag(kind))
       return null;
     const plane = dragPlane(kind, grab, v.camera.position.toArray());
