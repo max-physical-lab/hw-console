@@ -36,7 +36,7 @@ void fw_ping(fw_t *f) {
         fw_frame fr;
         can42d_cmd(&fr, f->addr[i], 0x40);
         while (l->ping_next <= f->now) l->ping_next += FW_PING_PERIOD; /* (also when it could not go: the bus is recovering, or its FIFO is full) */
-        if (!fw_request_frame(f, i, RQ_PING, &fr, 0x40, 6)) l->retry = false; /* (a ping is not a read slot's retry: the timer must not ask a position instead) */
+        if (!fw_request_frame(f, i, RQ_PING, &fr, 0x40, 0)) l->retry = false; /* (a ping is not a read slot's retry: the timer must not ask a position instead) */
     }
 }
 

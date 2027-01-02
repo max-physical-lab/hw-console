@@ -91,6 +91,7 @@ FACTORY = {  # (code, sub) -> the bytes its read answers after the code, as the 
     (0x96, 1): b"\x01\x0e\x01\x40",
     (0x95, None): b"\x01\x00\xc8",
     (0x4A, None): b"\x00",
+    (0x40, None): b"\x12\x01\x00\x09",  # the version, only read; a drive of another batch says one byte more (b"\x12\x01\x00\x09\x20")
 }
 WRITES = {
     0x8C: (1, 3),
@@ -288,7 +289,7 @@ class World:
             elif code in READS:
                 dv.request(ta, self.reply(leg, lambda: bytes([code]) + READS[code](dv)))
             elif code == 0x40:
-                dv.request(ta, self.reply(leg, b"\x40\x12\x01\x00\x09"))  # a real drive's: 40 12 01 00 09 + crc
+                dv.request(ta, self.reply(leg, b"\x40" + self.regs[leg][0x40, None]))
             elif code == 0x00:
                 self._config_read(leg, dv, d, ta)
             elif code in SETTINGS:

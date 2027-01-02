@@ -43,10 +43,11 @@ from .clocks import machine_clocks
 from .emulator import machine_build
 from .plants import CrudePlant, MjcfPlant
 from .record import KEEP, record
-from .world import World
+from .world import FACTORY, World
 
 # One way over the adapter's USB, s, by quantile: the round trip of a read measured on the real adapter and computer (2027-01-02,
 # 64000 reads: p50 1.05 ms, p99 1.56, p99.9 1.9, max 6.5) less what the drive and the bus take in the model, halved.
+VERSIONS = (b"\x12\x01\x00\x09", b"\x12\x01\x00\x09\x20")  # what 0x40 answers: two batches of the same drive, both real
 USB_Q = (0.0, 0.5, 0.99, 0.999, 1.0)
 USB_S = (0.15e-3, 0.25e-3, 0.5e-3, 0.65e-3, 2.7e-3)
 # How late the real computer's real-time thread wakes with the bus running, s, by quantile (the same day, 96000 ticks): a frame
@@ -400,6 +401,7 @@ def main(argv=None) -> None:
         log=log,
         seed=args.seed,
         keep=KEEP,
+        regs=[{**FACTORY, (0x40, None): VERSIONS[i % 2]} for i in range(m.n)],
     )
     for drive in world.p.drives:
         drive.cut()  # (dark until the relay closes)
