@@ -16,6 +16,9 @@ class Recorder:
     def __init__(self, directory: Path, robot: Mapping[str, Any], fps: float):
         self.directory, self.robot, self.fps = directory, robot, fps
         self.rows: list[tuple[float, list, Any, dict]] | None = None
+        if not (directory / "index.json").is_file():  # the replay page's list reads empty before the first recording, not 404
+            directory.mkdir(parents=True, exist_ok=True)
+            runindex.write_index(directory)
 
     @property
     def on(self) -> bool:
