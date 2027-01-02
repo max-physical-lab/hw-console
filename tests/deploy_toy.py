@@ -41,7 +41,7 @@ def shims(tmp: Path) -> str:
     bin_.mkdir(exist_ok=True)
     fakes = {
         "uv": f'case "$1" in sync) {SYNC};; run) echo "{SH}";; esac',  # (`uv run hwc path ops`: the tools of the environment)
-        "launchctl": "exit 0",
+        "launchctl": f'case "$1" in bootout) : > {tmp}/out ;; bootstrap) rm -f {tmp}/out ;; print) [ ! -e {tmp}/out ] ;; esac',
         "curl": 'if [ -n "$ANSWER" ]; then echo "{\\"sha\\": \\"$ANSWER\\"}"; else exit 7; fi',
         "judge": 'echo "$FRESH_MSG" >&2; exit "${FRESH_RC:-0}"',
         "repair-judge": 'echo "$FRESH_MSG" >&2; exit "${FRESH_RC:-0}"',

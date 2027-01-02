@@ -116,6 +116,19 @@ if [ "$rc" -ne 0 ]; then
   printf '%s\n' "$check"
   exit 5
 fi
+unit= prevunit=  # (launchd) the release's rendered unit, when it differs from what is installed and loaded
+if [ "$supervisor" = launchd ] && sv_render "$staging" "$label" "$svc" "$state/run/$svc.plist"; then
+  if [ "$(tget .deploy.check_unit)" = true ] && ! uout=$(python3 -I "$here/unit-check.py" "$state/run/$svc.plist" "$deploys/$link" "$staging" 2>&1); then
+    log refused check null
+    say "the release cannot start as its unit runs it (nothing was changed):"
+    printf '%s\n' "$uout" | tail -n 20
+    exit 5
+  fi
+  if ! cmp -s "$state/run/$svc.plist" "$(sv_plist "$label")" || ! sv_ready "$label"; then
+    unit=$state/run/$svc.plist
+    [ ! -r "$(sv_plist "$label")" ] || { prevunit=$state/run/$svc.plist.prev; cp "$(sv_plist "$label")" "$prevunit"; }
+  fi
+fi
 log checked check "$checked" assets "\"$assets\""
 
 # 6
@@ -147,12 +160,12 @@ answers() {  # answers <sha12>: poll until the service reports <sha12> (POLL_S);
     sleep 2
   done
 }
-if [ -n "$shipped" ] && [ -z "$changes" ] && [ "$prev_dir" = "$slug-$sha12" ] && [ "$(serves "$sha12")" = "$sha12" ]; then
+if [ -n "$shipped" ] && [ -z "$changes$unit" ] && [ "$prev_dir" = "$slug-$sha12" ] && [ "$(serves "$sha12")" = "$sha12" ]; then
   say "$sha12 already runs and is healthy: nothing restarted"
   exit 0
 fi
 gate "$staging"
-if ! sv_ready "$label"; then
+if [ -z "$unit" ] && ! sv_ready "$label"; then  # a release that ships no unit file: it is installed by hand
   ln -sfn "$slug-$sha12" "$deploys/$link"
   say "$deploys/$link -> $slug-$sha12; $label is not installed: hwc ops install $svc"
   exit 0
@@ -176,7 +189,9 @@ backup=$state/backup/$svc
 ok=1
 [ -z "$gone" ] || sv_disable $gone || say "not every dropped unit was disabled:" $gone
 { [ -z "$changes" ] || files_apply "$ftree" "$backup" "$changes"; } && ln -sfn "$slug-$sha12" "$deploys/$link" || ok=
-[ -z "$ok" ] || sv_start $units $extra || say "$label did not start (its supervisor retries)"
+if [ -n "$ok" ]; then
+  if [ -n "$unit" ]; then sv_load "$label" "$unit"; else sv_start $units $extra; fi || say "$label did not start (its supervisor retries)"
+fi
 
 # 8
 restart_after() {  # restart_after <service> <sha12>: a service whose supervisor (launchd or a terminal loop) restarts it only when it exits
@@ -234,7 +249,7 @@ say "$url did not answer $sha12 within $poll s: rolling back to ${prev_dir:-noth
 back=$units; [ "$supervisor" = launchd ] || back=$ran
 if [ -n "$prev_dir" ]; then
   ln -sfn "$prev_dir" "$deploys/$link"
-  sv_start $back || say "rollback: $label did not start (its supervisor retries)"
+  if [ -n "$prevunit" ]; then sv_load "$label" "$prevunit"; else sv_start $back; fi || say "rollback: $label did not start (its supervisor retries)"
   [ -z "$gone_on" ] || sv_enable $gone_on || say "rollback: not enabled again:" $gone_on
   if answers "$prev"; then  # the restored version is checked like the new one: a rollback is live only when it answers
     log rolled_back to "\"$prev_dir\"" live true

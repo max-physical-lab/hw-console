@@ -6,10 +6,11 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 import time
 from pathlib import Path
 
-from tests.deploy_toy import ASSETS, SH, calls, log_phases, prepare, repo, sha12_of, switch
+from tests.deploy_toy import ASSETS, GIT, SH, calls, log_phases, prepare, repo, sha12_of, switch
 
 SLOW = ("uv sync", "make-assets", "repair-judge", "warm-up")  # what only a prepare may call
 
@@ -206,3 +207,35 @@ def test_a_service_link_into_another_projects_release_is_never_taken(tmp_path):
     r = switch(tmp_path)
     assert r.returncode == 2 and "its own deploy_dir" in r.stdout, r.stdout + r.stderr
     assert os.readlink(tmp_path / "deploy" / "sim") == "other-1234"
+
+
+def commit(r: Path) -> None:
+    subprocess.run([*GIT, "-C", str(r), "add", "-A"], check=True)
+    subprocess.run([*GIT, "-C", str(r), "commit", "-qm", "c"], check=True)
+
+
+def test_the_switch_installs_the_releases_unit_checks_it_and_a_rollback_puts_the_old_one_back(tmp_path):
+    r = repo(tmp_path, live=False, deploy={"check_unit": True})
+    template = r / "deploy/launchd/com.example.sim.plist.in"
+    template.parent.mkdir()
+    entry = "import sys, pathlib; sys.exit(0 if pathlib.Path('deploy/ok').exists() else 3)"
+    template.write_text('<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>ProgramArguments</key><array>'
+                        f"<string>{sys.executable}</string><string>-c</string><string>{entry}</string></array>"
+                        "<key>WorkingDirectory</key><string>@HOME@/deploy/@SVC@</string></dict></plist>\n")
+    (r / "deploy/ok").write_text("")
+    commit(r)
+    dest = tmp_path / "Library/LaunchAgents/com.example.sim.plist"
+    first = prepare(tmp_path), switch(tmp_path)
+    assert first[1].returncode == 0, first[0].stdout + first[1].stdout + first[1].stderr
+    old = dest.read_text()
+    assert f"{tmp_path}/deploy/sim</string>" in old
+    template.write_text(template.read_text().replace("</dict>", "<key>Nice</key><integer>0</integer></dict>"))
+    commit(r)
+    prepare(tmp_path)
+    rolled = switch(tmp_path, answer=False)
+    assert rolled.returncode == 8 and dest.read_text() == old, rolled.stdout + rolled.stderr  # (the fake serves no sha)
+    (r / "deploy/ok").unlink()
+    commit(r)
+    prepare(tmp_path)
+    refused = switch(tmp_path)
+    assert refused.returncode == 5 and "cannot start" in refused.stdout and dest.read_text() == old, refused.stdout + refused.stderr

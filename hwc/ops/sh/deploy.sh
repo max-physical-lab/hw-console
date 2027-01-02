@@ -19,7 +19,9 @@
 #   5 deploy.check_cmd in the staged directory with the environment the service will run with (no port, no session)
 #   6 a rollback target before the switch: the directory the symlink points at now (`prev_dir`; deploy.legacy.<service> the first time), or
 #     none. A target that is gone is refused (exit 2): nothing is switched that cannot go back
-#   7 gate again, just before the switch; the symlink, launchctl kickstart -k (not installed yet: stop here, `hwc ops install <service>`)
+#   7 gate again, just before the switch; the symlink, then restart. launchd: the release's deploy/launchd/<label>.plist.in, rendered, is
+#     installed when it differs (a rollback puts the previous one back), else kickstart -k; with deploy.check_unit its command was first run
+#     with --check from the staged release (5). A release with no template on a host where the label is not loaded: stop here, `hwc ops install`
 #   8 poll the service's probe (curl -f, so a 503 is no answer) until it answers with the new sha (POLL_S, 90 s); then the service named by
 #     `post_deploy` is restarted at it (the process listening on its port is ended, its supervisor restarts it, polled for the sha); tag it
 #     (a failed tag is logged as tag "none" and the deploy stays live); otherwise roll back to prev_dir and kickstart, polled for the previous

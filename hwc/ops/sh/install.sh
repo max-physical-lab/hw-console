@@ -13,6 +13,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 HWC_OPS_SH=$here
 export HWC_OPS_SH
 . "$here/ops-lib.sh"
+. "$here/sv-launchd.sh"  # sv_load
 ops_need || exit 78
 _hwc_pfx=$(ops_prefix)
 names=$(ops_services) jobs=$(ops_jobs)
@@ -65,8 +66,5 @@ if cmp -s "$tmp" "$dest" && launchctl print "$domain/$label" >/dev/null 2>&1; th
 fi
 [ ! -e "$dest" ] || diff -u "$dest" "$tmp" || true
 mkdir -p "$state/logs" "$HOME/Library/LaunchAgents"
-launchctl bootout "$domain/$label" 2>/dev/null || true
-cp "$tmp" "$dest"
-chmod 644 "$dest"
-launchctl bootstrap "$domain" "$dest" || { echo "install: launchctl bootstrap $label failed" >&2; exit 1; }
+sv_load "$label" "$tmp" || { echo "install: launchctl bootstrap $label failed" >&2; exit 1; }
 echo "install: $label loaded ($dest)"
