@@ -13,6 +13,10 @@ dependencies = [
     "psutil>=7.0",
 ]
 
+[project.optional-dependencies]
+# The emulated controller (hwc.motor.emu): a machine's simulation installs it; a host that drives real motors does not.
+emu = ["numba>=0.62"]
+
 [project.scripts]
 hwc = "hwc.cli:main"
 
