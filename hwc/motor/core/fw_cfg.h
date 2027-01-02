@@ -166,6 +166,10 @@ static const double fw_ft_t[9] = {FW_FT(0), FW_FT(1), FW_FT(2), FW_FT(3), FW_FT(
  * diagnosis reads displace, and a leg whose read is older than FW_READ_FRESH keeps its command instead of being held. A reply that has not come by then is given up on
  * only after FW_NO_REPLY (150 ms), so the cap, not the C2 give-up, ends the wait */
 #define FW_F5_ACC 0 /* the F5 acc field: 0 = the reference jumps to each target */
+/* 0x82's work mode, leg by leg: a machine whose axes want different drive loops names FW_WORKMODE_OF (the gimbal: 2027-01-02) */
+#ifndef FW_WORKMODE_OF
+#define FW_WORKMODE_OF(i) FW_WORKMODE
+#endif
 /* ms a moving leg's F5 aims ahead, its speed field the one that gets there then (fw_f5_match, fw_send.c); 0: it aims at the pose of its own hold at
  * FW_F5_RPM, a dash and a stop per frame. On the gimbal (2026-10-07, SR_CLOSE) the dashes were a speed ripple of 106 % of the planned peak, the
  * matched speed 12-16 %, and frames up to 8.9 ms apart did not show from 20 ms on. At most FW_HOLD less FW_LAG: the playout is followed no further */

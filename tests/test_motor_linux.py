@@ -130,6 +130,16 @@ class Host:
             if line.startswith("SIM f5 "):
                 return np.array(json.loads(line.removeprefix("SIM f5 ")))
 
+    def modes(self) -> list[int]:
+        """The work mode (0x82) each drive holds."""
+        self.fail("modes")
+        assert self.sim.stdout
+        while True:
+            line = self.sim.stdout.readline()
+            assert line, "the simulation ended"
+            if line.startswith("SIM modes "):
+                return json.loads(line.removeprefix("SIM modes "))
+
     def span(self) -> tuple[np.ndarray, np.ndarray]:
         """The simulation's truth since the last `mark`: the lowest and highest the axes have been, rad."""
         self.fail("span")
@@ -174,6 +184,7 @@ def test_a_host_powers_configures_enables_and_moves_the_machine_and_its_silence_
     host,
 ):
     host.switch_on_and_enable()
+    assert host.modes() == [4, 5], "each drive holds the work mode its axis names"
     goal = host.move([0.3, 0.2], 2.0)
     held = host.health.quiet[0]
     host.pump(lambda: host.health.quiet[0] > held, 10)

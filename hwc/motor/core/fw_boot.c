@@ -48,7 +48,7 @@ static const uint8_t REHOLD[] = {B_ENQ, B_SILENCE, B_ORIGIN, B_ADOPT}; /* found 
 typedef struct { uint8_t code; int8_t sub; uint8_t ne; uint8_t exp[4]; uint8_t nw; uint8_t wr[6]; } cfgstep;
 static const cfgstep CFG[] = {
     [B_ACK] = {0x8C, -1, 2, {0, 0}, 3, {0x8C, 0, 0}},
-    [B_MODE] = {0x82, -1, 1, {FW_WORKMODE}, 2, {0x82, FW_WORKMODE}},
+    [B_MODE] = {0x82, -1, 1, {0}, 2, {0x82, 0}}, /* (the mode is the leg's: cfg_of) */
     [B_CUR] = {0x83, -1, 2, {0, 0}, 4, {0x83, 0, 0, 0}}, /* (the current is the leg's: cfg_of) */
 #if FW_SUBDIV
     [B_SUB] = {0x84, -1, 1, {FW_SUBDIV}, 2, {0x84, FW_SUBDIV}},
@@ -66,8 +66,13 @@ static const cfgstep CFG[] = {
 #endif
 };
 
-/* the step's setting for leg i: B_CUR carries that leg's working current (the host's CONFIG: host/cal/calib.py current_ma) */
+/* the step's setting for leg i: B_MODE its work mode, B_CUR its working current (the host's CONFIG: host/cal/calib.py current_ma) */
 static const cfgstep *cfg_of(const fw_t *f, int i, int s, cfgstep *tmp) {
+    if (s == B_MODE) {
+        *tmp = CFG[s];
+        tmp->exp[0] = tmp->wr[1] = FW_WORKMODE_OF(i);
+        return tmp;
+    }
     if (s != B_CUR) return &CFG[s];
     *tmp = CFG[s];
     tmp->exp[0] = tmp->wr[1] = (uint8_t)(f->current_ma[i] >> 8);

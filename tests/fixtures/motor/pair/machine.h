@@ -34,6 +34,7 @@
 #define FW_STALL_TIME 10
 #define FW_SILENCE_MS 300
 #define FW_WORKMODE 4
+#define FW_WORKMODE_OF(i) ((i) ? 5 : FW_WORKMODE) /* (a mode of its own for one axis) */
 #define FW_PID_WRITE 0
 #define FW_CURRENT_MA_CAP 1600
 #define FW_CURRENT_MA_DEFAULT 1000
