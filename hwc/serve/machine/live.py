@@ -44,6 +44,9 @@ class Live:
         ValueError,
     )  # refused in their own words, without the type's name
     handlers: dict = {}  # the verb table's dispatch (VerbTable.handler_for), for the default `run`
+    # Every machine declares it. True: its Enable says a Stop that landed during its write again itself, under its own lock.
+    # False: the command thread says the Stop again after an Enable, as after any other power action.
+    restops_after_enable: bool
 
     def __init__(
         self,
@@ -100,6 +103,8 @@ class Live:
             ),
         ]
         machine.check(self)  # a member of the control layer's left out stops the start
+        if not isinstance(getattr(self, "restops_after_enable", None), bool):
+            raise TypeError(f"{type(self).__name__} does not say restops_after_enable: a Stop that lands during its Enable would be lost")
 
     @property
     def table(self) -> VerbTable:
@@ -438,10 +443,10 @@ class Live:
             if (
                 self.stops.epoch != before
                 and msg.get("type") == "power"
-                and msg.get("action") not in ("stop", "enable")
+                and msg.get("action") != "stop"
+                and not (msg.get("action") == "enable" and self.restops_after_enable)
             ):
-                # a Stop came while this power action was on its way out: it may have gone out after the Stop, so the Stop is said again.
-                # Not an Enable: a machine says it itself, under its own lock, after the Enable's write
+                # a Stop came while this power action was on its way out: it may have gone out after the Stop, so the Stop is said again
                 stop = {"type": "power", "action": "stop"}
                 self.stops.take_token()
                 self.stops.submit_stop(self.policy.key(stop), None, stop)

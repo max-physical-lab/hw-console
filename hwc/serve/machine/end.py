@@ -123,7 +123,7 @@ class SessionEnd:
                         self.logger,
                         logging.WARNING,
                         "shutdown_still_running",
-                        f"shutdown: still running after stop: {', '.join(names)}; the port claim is kept until they end",
+                        f"shutdown: still running after stop: {', '.join(names)}; the claim on the machine is kept until they end",
                     )
                     threading.Thread(
                         target=self.guarded(lambda: self._reap(stuck), "reap"),
@@ -150,7 +150,7 @@ class SessionEnd:
             self.logger,
             logging.INFO,
             "shutdown_reaped",
-            "shutdown: the companions that ran on have stopped; the port claim is let go",
+            "shutdown: the companions that ran on have stopped; the claim on the machine is let go",
         )
 
     # ---- what a machine's end consists of ----
@@ -164,7 +164,7 @@ class SessionEnd:
         """Under `swap`, before the machine is closed."""
 
     def close_machine(self) -> None:
-        """Under `swap`: the drives told stop (never a release) and the link closed. An exception is said, not raised."""
+        """Under `swap`: the machine told stop (never a release) and its link closed. An exception is said, not raised."""
 
     def release(self) -> None:
         """The claim on the machine is let go."""

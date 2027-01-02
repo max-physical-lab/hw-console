@@ -100,11 +100,12 @@ def test_a_stop_still_goes_when_telling_a_dropped_command_raises(hub, monkeypatc
     assert hub.power == "stopped" and not hub.stops.pending()
 
 
-@pytest.mark.parametrize("action, said", [("release", 2), ("enable", 1)])
+@pytest.mark.parametrize("action, restops, said", [("release", False, 2), ("enable", False, 2), ("enable", True, 1)])
 def test_a_stop_that_came_during_a_power_action_is_said_again_after_it(
-    hub, monkeypatch, action, said
+    hub, monkeypatch, action, restops, said
 ):
     enabled(hub)
+    monkeypatch.setattr(hub, "restops_after_enable", restops)
     run = hub.run
 
     def during(page, msg):
@@ -117,6 +118,17 @@ def test_a_stop_that_came_during_a_power_action_is_said_again_after_it(
     send(hub, {"type": "power", "action": action})
     hub.run_queued()
     assert hub.powered.count("stop") == said, hub.powered
+    if not restops:
+        until(lambda: hub.power == "stopped")
+
+
+def test_a_machine_that_does_not_say_who_restops_after_enable_does_not_start(tmp_path):
+    class Silent(ToyHub):
+        restops_after_enable = None  # type: ignore[assignment]
+
+    with pytest.raises(TypeError, match="restops_after_enable"):
+        rows = table(2)
+        Silent(lambda m: None, leases.Lease(rows.policy_for(KIND), table=rows, holds=holds_at(tmp_path)))
 
 
 def until(pred: Callable[[], object], timeout: float = 3.0) -> None:

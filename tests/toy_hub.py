@@ -54,6 +54,7 @@ class ToyHub(Live):
     """The lease's table is the one it serves (tests/toy_verbs.table), with as many axes."""
 
     handlers = HANDLERS
+    restops_after_enable = False
 
     def __init__(self, emit, lease: Lease):
         assert lease.table is not None and lease.table.axes is not None
