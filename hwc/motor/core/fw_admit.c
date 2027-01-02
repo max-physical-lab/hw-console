@@ -14,7 +14,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "fw_core.h"
+#include "fw_internal.h"
 #include "fw_log.h"
 
 void fw_q_range(const fw_t *f, int leg, double *lo, double *hi) {

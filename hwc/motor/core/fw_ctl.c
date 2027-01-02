@@ -5,7 +5,7 @@
  * the STATUS text says so (fw_status). A fault drops the waiting F3 1s: nothing enables itself after a fault. */
 #include <stdio.h>
 
-#include "fw_core.h"
+#include "fw_internal.h"
 
 static bool waiting_on(const fw_t *f, int bus) {
     for (int k = 0; k < f->nctl; k++)

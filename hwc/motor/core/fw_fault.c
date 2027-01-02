@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "fw_core.h"
+#include "fw_internal.h"
 
 
 /* every drive is done booting (an origin found, or the drive adopted: it was enabled at power-up). Off, unless some drive
@@ -86,15 +86,6 @@ static void fail(fw_t *f, const char *why, bool trip, unsigned defer) {
 void fw_fail(fw_t *f, const char *why, bool trip) { fail(f, why, trip, 0); }
 
 void fw_fail_defer(fw_t *f, const char *why, int leg) { fail(f, why, false, 1u << leg); }
-
-void fw_at(fw_t *f, double t, int kind, unsigned mask, double until) {
-    if (f->ndue == FW_DUE_MAX) { /* never: at most a few steps are pending; a step that is dropped silently is an Enable or Release that never finishes */
-        f->reboot_mask = 0; /* (an internal error: nothing goes on by itself) */
-        fw_fail(f, "internal: the timed-step table is full", false);
-        return;
-    }
-    f->due[f->ndue++] = (fw_due){t, ++f->dk, kind, mask, until};
-}
 
 /* 0x92 at drive i where it stands (its last read): the origin follows the zero */
 void fw_zero_here(fw_t *f, int i) {

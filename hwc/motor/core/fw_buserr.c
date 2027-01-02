@@ -6,7 +6,7 @@
  * bus-offs, and faults the whole machine at BUS_OFF_MAX within BUS_OFF_WINDOW. */
 #include <stdio.h>
 
-#include "fw_core.h"
+#include "fw_internal.h"
 
 #define BUS_OFF_QUIET 0.050  /* s the bus stays silent after a recovery (the first version lacked it) */
 #define BUS_OFF_RECOVER 0.003 /* s: 129 x 11 bits at 500 kbit/s is 2.8 ms */

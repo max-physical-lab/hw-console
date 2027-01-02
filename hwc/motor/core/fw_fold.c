@@ -14,7 +14,7 @@
  *   2. F7, then 0x92: expect no motion (0x35 as before, to a few counts), 0x31 near 0, and 0x35 - 0x31 moved by the old 0x31;
  *   3. F5 to absolute 0: expect no motion; F5 to one turn: expect exactly one turn;
  *   4. the same with 0x92 while the F5 of the held target is still being sent: a motion there is why the F7 stays. */
-#include "fw_core.h"
+#include "fw_internal.h"
 
 #if FW_ENDLESS
 #include <math.h>

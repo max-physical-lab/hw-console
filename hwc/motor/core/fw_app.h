@@ -67,4 +67,10 @@ void fw_app_init(fw_app *a, const fw_cfg_t *cfg, const fw_app_port *io, fw_reset
 void fw_app_rx(fw_app *a, double now, const uint8_t *p, size_t n);  /* bytes from the PC */
 void fw_app_report(fw_app *a);                                       /* the F5 timer ticked: one STATUS up (fw_port.report) */
 void fw_app_aux_rx(fw_app *a, double now, const uint8_t *p, size_t n, uint32_t uart_err); /* bytes from the ESP, and new receive errors */
+
+/* between fw_app.c and fw_outputs.c */
+void fw_app_fan_sync(fw_app *a, double now);
+void fw_app_reply(fw_app *a, uint16_t seq, bool ok, const char *text);
+void fw_app_output(fw_app *a, double now, const fw_down *m);
+
 #endif

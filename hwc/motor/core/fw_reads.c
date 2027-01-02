@@ -8,7 +8,7 @@
 #include <string.h>
 
 #include "fw_canbits.h"
-#include "fw_core.h"
+#include "fw_internal.h"
 
 static const int ROTATION[6] = {RQ_POS, RQ_POS, RQ_TRIP, RQ_POS, RQ_POS, RQ_EN};
 
@@ -133,7 +133,7 @@ static void follow_fault(fw_t *f, int i, double t, double k) {
     snprintf(s, sizeof s, "leg %d: drive does not follow F5 (reads within %.2f deg for %.0f ms, target moved %.2f deg, the last %ld replies carried the same bytes)", i,
              (l->fz_rhi - l->fz_rlo) / k, (t - l->fz_t) * 1e3, (l->fz_hi - l->fz_lo) / k, (long)l->same);
     l->fz_t = l->fz_c = NAN;
-    fw_fail_defer(f, s, i); /* (the others held where they read; this leg keeps its command until its diagnosis is in, so the drive's lag is still there to read, fw_boot.c) */
+    fw_fail_defer(f, s, i); /* (the others held where they read; this leg keeps its command until its diagnosis is in, so the drive's lag is still there to read, fw_follow_diag.c) */
 }
 
 static void follow_check(fw_t *f, int i, double r, double t) {

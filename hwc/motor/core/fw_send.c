@@ -4,7 +4,7 @@
 #include <string.h>
 
 #include "fw_canbits.h"
-#include "fw_core.h"
+#include "fw_internal.h"
 
 int fw_bus_of(const fw_t *f, int leg) { return f->bus_of[leg]; }
 

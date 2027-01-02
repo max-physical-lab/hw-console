@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "fw_core.h"
+#include "fw_internal.h"
 
 void fw_legs_str(char *out, size_t n, unsigned mask) {
     size_t k = 0;

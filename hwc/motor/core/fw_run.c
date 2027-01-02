@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "fw_core.h"
+#include "fw_internal.h"
 #include "fw_log.h"
 
 void fw_cfg_default(fw_cfg_t *c) {
@@ -85,7 +85,7 @@ void fw_drives_silent(fw_t *f, unsigned mask, const char *m) {
     fw_fail(f, m, false);
 }
 
-/* The motor supply's switch changed (fw_app.c mpwr_cmd). The G474 switches it, so the core is told what it did and is not left to find out from the
+/* The motor supply's switch changed (fw_outputs.c mpwr_cmd). The G474 switches it, so the core is told what it did and is not left to find out from the
  * drives' silence; from here to the boot's end the core alone acts, and the host only watches (state, qok).
  *   off  every drive is unpowered. Nothing the core holds about a drive stands: no drive is on, enabled or tripped, no boot is done (a drive powers up
  *        with its count at 0), no timed step or control frame is still owed; the angles are taken away and kept as the next origins' references

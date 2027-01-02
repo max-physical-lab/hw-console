@@ -12,7 +12,7 @@
  * What it does not see: the encoder sits on the motor, so a crank loose behind it (a slipped belt, a loose clamp) follows the check like a sound one. */
 #include <stdio.h>
 
-#include "fw_core.h"
+#include "fw_internal.h"
 #include "fw_log.h"
 
 #define DEG (FW_TWO_PI / 360.0)

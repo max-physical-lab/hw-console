@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "fw_core.h"
+#include "fw_internal.h"
 
 uint32_t fw_crc32(const uint8_t *p, size_t n) { /* zlib.crc32 */
     uint32_t c = 0xFFFFFFFFu;

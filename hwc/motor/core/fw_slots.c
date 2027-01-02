@@ -3,7 +3,7 @@
  * AIM of a period before the tick, less its wire time. Per bus the frames due go earliest tick first
  * (earliest-deadline-first, non-preemptive as a CAN controller is, a frame that would miss its
  * deadline dropped, Liu & Layland 1973); a gap read's reply has its window kept clear. */
-#include "fw_core.h"
+#include "fw_internal.h"
 
 static double wire_of(const fw_t *f, int i) { return f->leg[i].slot_k < f->f5n ? FW_F5_TX : FW_ASK_TX; }
 

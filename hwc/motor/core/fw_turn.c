@@ -11,7 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "fw_core.h"
+#include "fw_internal.h"
 #include "fw_log.h"
 
 #define AMBIGUOUS 0.25   /* of a turn (host/safety/continuity.py AMBIGUOUS): past it the two nearest whole turns are almost equally far */
