@@ -22,3 +22,5 @@ body.phone .topbar:not(.open) h1 {flex:1;min-width:0;overflow:hidden}
 .win td:first-child,.win th:first-child {text-align:left}
 .win td:nth-child(3) {color:var(--sky)}
 .win td {border-top:1px solid var(--panel-line)}
+/* in the app shell the shell names the machine and SIM: the card starts at its controls */
+html[data-embed] .topbar h1 {display:none}
