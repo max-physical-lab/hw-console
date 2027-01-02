@@ -1,15 +1,17 @@
 /* The controller on a Linux computer: the same core and wire codec as the chip's image, with this file as the port.
  *
- *   port --can <slcan tty> [one per bus] --link <path> [--stats]
+ *   port --can <slcan tty> [one per bus] --link <path> [--state <file>] [--stats]
  *
  * --can: a CAN adapter that keeps its own slcan firmware. --link: the path this process makes into a pty that speaks the
- * controller's USB protocol; the host opens it as it opens the board. One thread: pselect until the core's next wake.
+ * controller's USB protocol; the host opens it as it opens the board. --state (default: <link>.angles): where the axes last stood,
+ * kept across a restart of this process (on a RAM disk: a reboot forgets it). One thread: pselect until the core's next wake.
  *
  * What the adapter cannot tell is not made up: no frame's end on the bus (FW_BUS_STAMPS=0: no slot is locked to a drive's
  * tick), no TX-complete report, and HEALTH's TEC/REC are 255 ("not available").
  *
  * The motor supply keeps its state when this process ends (the host switches it), so a start asks the drives: one that answers
- * means the supply is on, and the core boots as after a reset with the drives live (adopted, held), never as after a switch-off.
+ * means the supply is on, and the core boots as after a reset with the drives live (held, never released), never as after a
+ * switch-off; the angles kept in --state are the references it takes the drives' whole turns from (FW_ADOPT_ORIGIN).
  * The adapter reports no lost frame, so: no F5 to a drive until it confirmed its 0x92; frames the adapter still holds are
  * purged when the supply changes; a bus that stays silent with the supply on is reopened. What does not recover ends the
  * process (the service manager starts it again); the drives hold the last position they were given. */
@@ -27,6 +29,7 @@
 #include <sys/mman.h>
 #include <sys/select.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/un.h>
 #include <termios.h>
 #include <time.h>
@@ -68,6 +71,8 @@ static fw_app app;
 static can_bus can[FW_NB];
 static int link_fd = -1;
 static double zero_by[FW_N]; /* when drive i's 0x92 must be confirmed (0: none out) */
+static double *kept;         /* the --state file: each axis' last angle, NaN: none */
+static bool recall;          /* started under powered drives: the kept angles are the CONFIG's references */
 static uint8_t up[UP_RING];
 static size_t up_n;
 static unsigned long bells, odd_lines, strays, skipped_ticks, late_bin[LATE_BINS];
@@ -258,6 +263,32 @@ static bool drives_answer(void) {
     return false;
 }
 
+/* ---- the angles kept across a restart ---- */
+static void kept_open(const char *path) {
+    int fd = open(path, O_RDWR | O_CREAT, 0644);
+    struct stat st;
+    if (fd < 0 || fstat(fd, &st)) die(path);
+    bool fresh = st.st_size != FW_N * sizeof *kept;
+    if (fresh && ftruncate(fd, FW_N * sizeof *kept)) die(path);
+    kept = mmap(NULL, FW_N * sizeof *kept, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (kept == MAP_FAILED) die(path);
+    close(fd);
+    for (int i = 0; fresh && i < FW_N; i++) kept[i] = NAN;
+}
+
+/* after what the host sent: its CONFIG taken, an axis with no reference of its own gets the kept one, once */
+static void kept_recall(void) {
+    if (!recall || !app.core.cal_valid) return;
+    recall = false;
+    for (int i = 0; i < FW_N; i++)
+        if (!isfinite(app.core.leg[i].q_ref) && !(app.core.qok_mask >> i & 1)) app.core.leg[i].q_ref = kept[i];
+}
+
+static void kept_note(void) {
+    for (int i = 0; i < FW_N; i++)
+        if ((app.core.qok_mask >> i & 1) && isfinite(app.core.leg[i].q)) kept[i] = app.core.leg[i].q;
+}
+
 /* ---- the host's link ---- */
 static void link_open(const char *path) {
     link_fd = posix_openpt(O_RDWR | O_NOCTTY);
@@ -300,18 +331,20 @@ static void note_late(double late) {
 }
 
 int main(int argc, char **argv) {
-    const char *dev[FW_NB] = {0}, *link = NULL;
+    const char *dev[FW_NB] = {0}, *link = NULL, *state = NULL;
+    char beside[512];
     int ndev = 0;
     bool stats = false;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--can") && i + 1 < argc && ndev < FW_NB) dev[ndev++] = argv[++i];
         else if (!strcmp(argv[i], "--link") && i + 1 < argc) link = argv[++i];
+        else if (!strcmp(argv[i], "--state") && i + 1 < argc) state = argv[++i];
         else if (!strcmp(argv[i], "--stats")) stats = true;
         else ndev = -1;
         if (ndev < 0) break;
     }
     if (ndev != FW_NB || !link) {
-        fprintf(stderr, "usage: port --can <slcan tty> (%d of them) --link <path> [--stats]\n", FW_NB);
+        fprintf(stderr, "usage: port --can <slcan tty> (%d of them) --link <path> [--state <file>] [--stats]\n", FW_NB);
         return 2;
     }
     struct sched_param sp = {.sched_priority = 80};
@@ -322,6 +355,9 @@ int main(int argc, char **argv) {
     fw_can_bits_init();
     for (int b = 0; b < FW_NB; b++) can_open(&can[b], dev[b]);
     bool powered = BOARD_DRIVES_SWITCHED && drives_answer();
+    if (!state) snprintf(beside, sizeof beside, "%s.angles", link), state = beside;
+    kept_open(state);
+    recall = powered;
     link_open(link);
     fw_cfg_t cfg;
     fw_cfg_default(&cfg);
@@ -362,7 +398,7 @@ int main(int argc, char **argv) {
             if (FD_ISSET(link_fd, &rd)) {
                 uint8_t in[512];
                 ssize_t r = read(link_fd, in, sizeof in);
-                if (r > 0) fw_app_rx(&app, now_s(), in, (size_t)r);
+                if (r > 0) fw_app_rx(&app, now_s(), in, (size_t)r), kept_recall();
             }
             if (FD_ISSET(link_fd, &wr)) drain(link_fd, up, &up_n);
         }
@@ -378,6 +414,7 @@ int main(int argc, char **argv) {
             fw_run(&app.core, now);
         }
         can_watch(now);
+        kept_note();
         if (now - fed >= 0.2) fed = now, notify("WATCHDOG=1"); /* (fed by this loop, so a hang of it is a restart) */
     }
     for (int b = 0; b < FW_NB; b++) drain(can[b].fd, can[b].out, &can[b].out_n), can_say(can[b].fd, "\rC\r");
