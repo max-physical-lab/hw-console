@@ -19,10 +19,11 @@ class Board(NamedTuple):
     calib: dict  # the emulator's EMU_CALIB
 
 
-def launch(clock_path: str, options: list[str], module: str = "hwc.motor.emu.emulator", ready_s: float = READY_S, **popen: Any) -> Board:
-    """`clock_path`: the file of the clock the caller owns (hwc.motor.clock.shared_clock). `options`: `module`'s own flags. `popen`: cwd,
+def launch(clock_path: str | None, options: list[str], module: str = "hwc.motor.emu.emulator", ready_s: float = READY_S, **popen: Any) -> Board:
+    """`clock_path`: the file of the clock the caller owns (hwc.motor.clock.shared_clock); None: `module` runs on the wall
+    clock and takes no --clock. `options`: `module`'s own flags. `popen`: cwd,
     pass_fds. The board's stderr goes where the caller's does. RuntimeError when it does not come up."""
-    command = [sys.executable, "-u", "-m", module, *options, "--clock", clock_path]
+    command = [sys.executable, "-u", "-m", module, *options, *(["--clock", clock_path] if clock_path else [])]
     proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, **popen)
     said: dict[str, str] = {}
 
