@@ -16,7 +16,7 @@
 use crate::AXES;
 use crate::fw_cfg::PLAY_DT;
 use crate::safety::RAMP;
-use crate::safety::accel::{A_TRIM, JUMP_PER_TICK_RAD};
+use crate::safety::accel::A_TRIM;
 
 /// The longest span the pose filter steps in one tick (`PoseFilter::step`, `brake`), the top of the spacing window `filter_spacing_window`
 /// gives it: a longer gap is stepped this much and counted (`PoseFilter::spacing_violations`). A stop costs nothing for it (`PoseFilter::need`); the
@@ -91,10 +91,12 @@ pub const A_G: f64 = {
     least
 };
 
-/// The fastest a crank may turn (deg/s) for no frame to be a jump, whatever its spacing: the engine's own guard gives every frame `JUMP_PER_TICK_RAD`, the
-/// longest is `FILTER_DT_MAX_S`, and the trim and the switch turn it on top of the filter at up to `RAMP` each. 74.3 deg/s.
-pub const V_G: f64 =
-    (JUMP_PER_TICK_RAD / FILTER_DT_MAX_S - 2.0 * RAMP) * (180.0 / std::f64::consts::PI);
+/// A crank's step over the filter's longest span that `V_G` is set from.
+const G_STEP_RAD: f64 = 2.0 * std::f64::consts::PI / 180.0;
+
+/// The fastest a crank may turn (deg/s) in the Stewart's balance: `G_STEP_RAD` over `FILTER_DT_MAX_S`, less the trim and the switch, which turn it on
+/// top of the filter at up to `RAMP` each. 74.3 deg/s, far under the engine's jump guard at any spacing (`safety::accel::jump_limit_rad`).
+pub const V_G: f64 = (G_STEP_RAD / FILTER_DT_MAX_S - 2.0 * RAMP) * (180.0 / std::f64::consts::PI);
 
 /// The most crank acceleration (deg/s^2) for the board to read at most `A_G` of a velocity stepped by it, over a spacing `rho` times the one before:
 /// `A_G (1 + rho) / (2 rho)`; for `rho >= 1` it falls as `rho` grows (from `A_G` to half of it). What the stops of a pose
@@ -137,8 +139,7 @@ mod tests {
         assert!(filter_spacing_window(1e6).0 >= PLAY_DT);
     }
 
-    /// A crank at `V_G`, with the trim and the switch ramping on top at their full speed, is no jump at any spacing of the window, and at the longest there
-    /// is no speed to spare.
+    /// A crank at `V_G`, with the trim and the switch ramping on top at their full speed, is no jump at any spacing of the window.
     #[test]
     fn a_crank_at_the_greatest_speed_is_no_jump_at_any_spacing() {
         let (least, greatest) = filter_spacing_window(800.0);
@@ -155,7 +156,7 @@ mod tests {
         for dt in [least, 1.0 / 800.0, greatest * (1.0 - 1e-9)] {
             assert!(step(V_G, dt).is_ok(), "{dt} s");
         }
-        assert!(step(1.001 * V_G, greatest).is_err());
+        assert!((V_G - 74.3).abs() < 0.1, "{V_G}");
     }
 
     #[test]

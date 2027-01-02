@@ -6,11 +6,10 @@ use std::fmt;
 
 use crate::AXES;
 
-use crate::fw_cfg::ACCEL_LIM;
-use crate::machine::JUMP_RAD;
+use crate::fw_cfg::{ACCEL_LIM, SLEW, SLEW_DT};
+use crate::safety::RAMP;
 
 pub const A_TRIM: f64 = 180.0 / PI; // 1 rad/s^2 in deg/s^2
-pub const JUMP_PER_TICK_RAD: f64 = 2.0 * PI / 180.0;
 pub const ENABLE_GAP_RAD: f64 = 3.0 * PI / 180.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -214,9 +213,15 @@ impl AccelGuard {
     }
 }
 
-/// Check a frame's jump against the previous sent frame, or against the measured drive angles before the first send
-/// after a reset. Every frame gets one tick's allowance however long the span since the previous frame: the allowance
-/// never grows with a clock gap, so a late tick trips instead of walking. `ticks` is the span, for diagnosis only.
+/// The most axis `i` may move in a frame sent `dt` seconds after the last one (rad): the board's own slew (`FW_SLEW`, which it cuts a faster step to)
+/// with the trim's and the source switch's ramps on top, over the time passed. At least one period is credited (frames drained together), and at most what
+/// the board credits one TARGET (`FW_SLEW_DT`): a long gap earns no more, so it trips instead of walking.
+pub fn jump_limit_rad(i: usize, dt: f64, rate_hz: f64) -> f64 {
+    (SLEW[i] + 2.0 * RAMP) * dt.max(1.0 / rate_hz).min(SLEW_DT)
+}
+
+/// Check a frame's jump against the previous sent frame (`jump_limit_rad` of the time since it), or against the measured drive angles before the
+/// first send after a reset. `ticks` is the span, for diagnosis only.
 pub fn check_jump(
     q_rad: &[f64; AXES],
     last_sent: Option<(&[f64; AXES], f64)>,
@@ -233,7 +238,12 @@ pub fn check_jump(
         }
     }
     let (reference, ticks, limits, from_reads) = match last_sent {
-        Some((prev, prev_t)) => (prev, (t - prev_t) * rate_hz, JUMP_RAD, false),
+        Some((prev, prev_t)) => (
+            prev,
+            (t - prev_t) * rate_hz,
+            core::array::from_fn(|i| jump_limit_rad(i, t - prev_t, rate_hz)),
+            false,
+        ),
         None => (reads_rad, 1.0, [ENABLE_GAP_RAD; AXES], true),
     };
     // the axis furthest past (or nearest) its own limit
@@ -283,39 +293,14 @@ mod tests {
         ));
     }
 
-    #[test]
-    fn a_frame_over_one_tick_is_refused_after_a_late_tick() {
-        // 100 ms late (80 ticks): a 5 degree frame is over the one-tick allowance, so it trips.
-        let prev = [0.0; AXES];
-        let mut q = prev;
-        q[0] = 5.0_f64.to_radians();
-        let out = check_jump(&q, Some((&prev, 0.0)), &[0.0; AXES], 0.1, 800.0);
-        assert!(
-            matches!(
-                out,
-                Err(GuardTrip::Jump { limit_deg, from_reads: false, .. })
-                    if (limit_deg - 2.0).abs() < 1e-9
-            ),
-            "a 5 degree frame 100 ms late must trip the one-tick limit, got {out:?}"
-        );
-    }
-
-    #[test]
-    fn a_frame_within_one_tick_is_sent_after_a_late_tick() {
-        let prev = [0.0; AXES];
-        let mut q = prev;
-        q[0] = 1.5_f64.to_radians();
-        assert!(check_jump(&q, Some((&prev, 0.0)), &[0.0; AXES], 0.1, 800.0).is_ok());
-    }
-
-    /// The first frame after an Enable is judged against the drives' reads, at the enable gap (3 degrees), not the one-tick limit:
+    /// The first frame after an Enable is judged against the drives' reads, at the enable gap (3 degrees), not at a frame's speed limit:
     /// 2026-11-27 an Enable sent each crank 9 degrees from where it stood and tore the rods apart (`host/served/realrun.py` ENABLE_GAP).
     /// A read that is not finite must refuse the frame (a NaN gap is no pass).
     #[test]
     fn an_enable_frame_more_than_the_enable_gap_from_the_reads_is_refused() {
         let reads = [0.1, -0.2, 0.3, -0.4, 0.5, -0.6];
         let mut near = reads;
-        near[3] += 2.9_f64.to_radians(); // over one tick (2 degrees), under the enable gap
+        near[3] += 2.9_f64.to_radians(); // over one period at the top speed, under the enable gap
         assert!(check_jump(&near, None, &reads, 0.0, 800.0).is_ok());
         let far: [f64; AXES] = core::array::from_fn(|i| reads[i] + 9.0_f64.to_radians());
         let out = check_jump(&far, None, &reads, 0.0, 800.0);
@@ -337,22 +322,53 @@ mod tests {
             "an Enable frame against a read that is not finite must trip, got {out:?}"
         );
     }
+}
+
+#[cfg(test)]
+mod jump_tests {
+    use super::*;
+
+    const HZ: f64 = 800.0;
+    const PERIOD: f64 = 1.0 / HZ;
+
+    fn sent_after(step: f64, dt: f64) -> Result<(), GuardTrip> {
+        let mut q = [0.0; AXES];
+        q[0] = step;
+        check_jump(&q, Some((&[0.0; AXES], 1.0)), &[0.0; AXES], 1.0 + dt, HZ)
+    }
+
+    /// A stream at the board's top speed is no jump however late its tick, up to what the board credits one TARGET.
+    #[test]
+    fn a_late_tick_at_top_speed_passes() {
+        for periods in [1.0, 2.6, 4.0, SLEW_DT / PERIOD] {
+            let dt = periods * PERIOD;
+            assert!(sent_after(SLEW[0] * dt, dt).is_ok(), "{periods} periods");
+        }
+    }
 
     #[test]
-    fn the_limit_is_one_tick_for_any_span_of_one_tick_or_less() {
-        let prev = [0.0; AXES];
-        let mut q = prev;
-        q[0] = 1.5_f64.to_radians();
-        // 5.7 us is 0.00456 ticks at 800 Hz: a short span still admits one whole tick (pin).
-        assert!(check_jump(&q, Some((&prev, 0.0)), &[0.0; AXES], 5.7e-6, 800.0).is_ok());
-        let mut over = prev;
-        over[0] = 2.5_f64.to_radians();
-        for span in [5.7e-6, 1.0 / 800.0] {
-            let out = check_jump(&over, Some((&prev, 0.0)), &[0.0; AXES], span, 800.0);
-            assert!(
-                matches!(out, Err(GuardTrip::Jump { limit_deg, .. }) if (limit_deg - 2.0).abs() < 1e-9),
-                "a 2.5 degree frame over {span:e} s must trip the one-tick limit, got {out:?}"
-            );
+    fn a_step_faster_than_the_top_speed_trips() {
+        for periods in [1.0, 2.6] {
+            let dt = periods * PERIOD;
+            let limit = (SLEW[0] + 2.0 * RAMP) * dt;
+            assert!(sent_after(0.999 * limit, dt).is_ok(), "{periods} periods");
+            assert!(sent_after(1.001 * limit, dt).is_err(), "{periods} periods");
         }
+    }
+
+    /// A long gap earns no more than the board's credit: a target that walked meanwhile trips.
+    #[test]
+    fn a_long_gap_earns_no_more_than_the_boards_credit() {
+        let limit = (SLEW[0] + 2.0 * RAMP) * SLEW_DT;
+        assert!(sent_after(0.999 * limit, 0.1).is_ok());
+        assert!(sent_after(1.001 * limit, 0.1).is_err());
+    }
+
+    /// Frames drained together are credited one period.
+    #[test]
+    fn a_span_under_a_period_is_credited_one() {
+        let limit = (SLEW[0] + 2.0 * RAMP) * PERIOD;
+        assert!(sent_after(0.999 * limit, 5.7e-6).is_ok());
+        assert!(sent_after(1.001 * limit, 5.7e-6).is_err());
     }
 }

@@ -28,6 +28,7 @@ const WANTED: &[(&str, &str, &str)] = &[
     ("LIGHT", "FW_LIGHT", "bool"),
     ("ESP", "FW_ESP", "bool"),
     ("PLAY_DT", "FW_PLAY_DT", "f64"),
+    ("SLEW_DT", "FW_SLEW_DT", "f64"),
     ("USB_QUIET", "FW_USB_QUIET", "f64"),
     ("RISE", "FW_RISE", "f64"),
     ("PLAY_REBASE", "FW_PLAY_REBASE", "f64"),
@@ -55,6 +56,7 @@ const WANTED: &[(&str, &str, &str)] = &[
 /// coordinate is zero (`c`) is read at `c = 0`.
 const PER_AXIS: &[(&str, &str)] = &[
     ("RATIO", "FW_RATIO_OF(i)"),
+    ("SLEW", "FW_SLEW(i)"),
     ("ACCEL_LIM", "FW_ACCEL_LIM_OF(i)"),
     ("Q_LO", "FW_Q_LO_OF(i, 0.0)"),
     ("Q_HI", "FW_Q_HI_OF(i, 0.0)"),
