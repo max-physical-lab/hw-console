@@ -230,7 +230,7 @@ export async function startReplay({ boot: bootWith = hwcBoot, ui = defaultUi, ru
   } else if (!Array.isArray(raw)) {
     status.set(shape.problem ?? 'The run list is not an array.', 'bad');
   } else if (!list.length) {
-    status.set(shape.problem ?? 'No recorded runs yet.', 'bad');
+    status.set(shape.problem ?? 'No recorded runs yet.', shape.problem ? 'bad' : ''); // (an empty list is no fault)
   } else if (!start) {
     const why = list.find((r) => r.invalid)?.invalid;
     status.set(`No recorded run can be replayed${why ? `: ${why}` : ''}`, 'bad');
