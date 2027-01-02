@@ -20,11 +20,13 @@ export function ghostBodies(v, parts, bodies, { token: tok = '--stage-ghost', na
   const merged = (/** @type {any[]} */ ids) => {
     const g = mergeGeometries(ids.map((/** @type {any} */ id) => {
       const src = (/** @type {import('three').Mesh} */ (parts.byId.get(id))).geometry, out = new THREE.BufferGeometry();
-      if (!src.index || !src.attributes.normal)
-        throw new Error(`ghost: part ${id} has no index or normals`);
       out.setAttribute('position', src.attributes.position);
-      out.setAttribute('normal', src.attributes.normal);
-      return out.setIndex(src.index);
+      // a model exported without an index or normals: every corner its own, and the faces' own normals
+      if (src.attributes.normal)
+        out.setAttribute('normal', src.attributes.normal);
+      else
+        out.computeVertexNormals();
+      return out.setIndex(src.index ?? [...Array(src.attributes.position.count).keys()]);
     }));
     if (!g)
       throw new Error(`ghost: parts ${ids} cannot be merged`);

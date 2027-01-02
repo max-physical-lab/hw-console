@@ -363,7 +363,7 @@ body[data-link="down"] .win .body { filter: grayscale(1); opacity: 0.6; }
 .dial path.turn-hand { stroke: var(--sky); stroke-width: 5; stroke-linecap: round; }
 .turn-goal { fill: none; stroke: var(--amber); stroke-width: 2.5; }
 .turn-type { width: 8ch; max-width: 100%; text-align: center; font-family: var(--font-mono); }
-.turn-whole { display: flex; gap: var(--space-2); justify-content: center; }
+.turn-whole { display: flex; gap: var(--space-2); justify-content: center; margin-top: var(--space-2); }
 .turndial .dial-label { margin-bottom: var(--space-3); }
 .turn-whole > button { white-space: nowrap; padding-inline: var(--space-2); }
 /* The two-axis pad (ui/stick.js). */
