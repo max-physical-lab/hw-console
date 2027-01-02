@@ -1,6 +1,7 @@
 #!/bin/sh
 # hwc ops deploy <service> <sha|main> [--force-human '<reason>']                                the switch: seconds, no CPU of its own
-# hwc ops deploy --prepare-only <sha|main> [--build-assets] [--assets-from <lane dir>]          the slow part, run beforehand (jobdesk)
+# hwc ops deploy --prepare-only <sha|main> [--host NAME] [--build-assets] [--assets-from <lane dir>]   the slow part, run beforehand (jobdesk);
+#   --host: of a shipped table's hosts, send to this one only
 # On the service's host, from the main checkout: put commit <sha> (main: origin/main) behind the service's launchd label. Each sha is its own
 # worktree, <deploys>/<slug>-<sha12>; the service's symlink <deploys>/<service> says which one runs, so a rollback is `deploy <service> <prev>`
 # (the previous directory is kept). Every step is one line of <state>/deploy.log (JSONL). A live switch also makes the annotated tag
@@ -71,18 +72,19 @@ if [ -z "$ship$reads${HWC_DEPLOY_LOCKED:-}" ]; then  # one at a time (-t 0: a se
   HWC_DEPLOY_LOCKED=1 exec $(plat_lockf_cmd "$here") -k -t 0 "$state/run/$lk.lock" sh "$0" $( [ "$prepare" = 1 ] && echo --prepare-only ) "$@"
 fi
 services=$(ops_services)
-svc= build=0 from= force= fresh=
+svc= build=0 from= force= fresh= only=
 status=
 if [ "${1:-}" = status ] && [ "$prepare" = 0 ]; then
   status=1 ref=${2:-}
 elif [ "$prepare" = 1 ]; then
   ref=${1:-}
-  [ -n "$ref" ] || { echo "usage: hwc ops deploy --prepare-only <sha|main> [--build-assets] [--assets-from DIR]" >&2; exit 64; }
+  [ -n "$ref" ] || { echo "usage: hwc ops deploy --prepare-only <sha|main> [--host NAME] [--build-assets] [--assets-from DIR]" >&2; exit 64; }
   shift
   while [ $# -gt 0 ]; do
     case $1 in
       --build-assets) build=1 ;;
       --assets-from) from=${2:?--assets-from <lane dir>}; shift ;;
+      --host) only=${2:?--host <name>}; shift ;;
       *) echo "deploy --prepare-only: unknown option $1" >&2; exit 64 ;;
     esac
     shift

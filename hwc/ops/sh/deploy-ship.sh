@@ -61,6 +61,10 @@ fi
 
 fetch_resolve
 if [ "$prepare" = 1 ]; then
+  if [ -n "$only" ]; then
+    printf '%s\n' $hosts | grep -qxF -- "$only" || { say "no host '$only' to prepare: $(echo $hosts)"; exit 64; }
+    hosts=$only
+  fi
   ! git -C "$repo" remote get-url origin >/dev/null 2>&1 || [ -n "$(git -C "$repo" branch -r --contains "$sha")" ] || { say "refused: $sha12 is on no pushed branch"; exit 2; }
   work=$(mktemp -d "${TMPDIR:-/tmp}/$slug-ship.XXXXXX") || exit 1
   trap 'rm -rf -- "${work:?}"' EXIT

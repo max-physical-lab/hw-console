@@ -102,7 +102,7 @@ impl ControlEngine {
         if !vmax_deg.is_finite() || vmax_deg <= STILL_DEG_S || !self.last_raw_t.is_finite() {
             return false;
         }
-        let dur = match self.axis_a {
+        let dur = match self.axis_stop {
             Some(a) => core::array::from_fn(|i| v0[i].abs().to_degrees() / a[i]),
             None => brake_durations(&v0, self.pose_filter.rho_max()),
         };

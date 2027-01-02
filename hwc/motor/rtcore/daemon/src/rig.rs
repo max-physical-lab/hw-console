@@ -28,9 +28,10 @@ pub struct DaemonConfigFile {
     pub adoptable: Vec<u32>,
     pub link_timeout_s: Option<f64>,
     pub lash_deg: Option<[f64; AXES]>,
-    /// The most each axis may move (deg/s) and be accelerated (deg/s^2): both or neither (`AxisLimits`).
+    /// The most each axis may move (deg/s), be accelerated and be braked (deg/s^2): all or none (`AxisLimits`).
     pub v_max: Option<[f64; AXES]>,
     pub a_max: Option<[f64; AXES]>,
+    pub a_stop: Option<[f64; AXES]>,
 }
 
 impl DaemonConfigFile {
@@ -54,8 +55,10 @@ impl DaemonConfigFile {
         {
             return Err("config lash_deg contains non-finite value".to_string());
         }
-        if self.v_max.is_some() != self.a_max.is_some() {
-            return Err("config v_max and a_max come together".to_string());
+        if self.v_max.is_some() != self.a_max.is_some()
+            || self.v_max.is_some() != self.a_stop.is_some()
+        {
+            return Err("config v_max, a_max and a_stop come together".to_string());
         }
         self.axis_limits()
             .map_or(Ok(()), |l| l.check().map_err(|e| format!("config {e}")))
@@ -65,6 +68,7 @@ impl DaemonConfigFile {
         Some(AxisLimits {
             v_max: self.v_max?,
             a_max: self.a_max?,
+            a_stop: self.a_stop?,
         })
     }
 

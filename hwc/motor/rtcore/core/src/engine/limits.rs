@@ -5,12 +5,14 @@ use crate::AXES;
 use crate::machine::{FILTER_A_MAX, FILTER_GAINS, SPEED_MAX, filter_budget};
 use crate::tag_grid::{A_G, V_G};
 
-/// The most a machine's config lets each axis move: what a stream's filter, its catch-up and every brake keep to (deg/s, deg/s^2). Without
-/// one they keep to the machine's own (`SPEED_MAX`, `FILTER_A_MAX`).
+/// A machine config's limits per axis (deg/s, deg/s^2): ordinary motion, a catch-up and a lagging stream keep to `v_max` and `a_max`; a
+/// brake (a Stop, a hold, a stream that ran out) sheds speed at `a_stop`. Without them all keep to the machine's own (`SPEED_MAX`,
+/// `FILTER_A_MAX`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AxisLimits {
     pub v_max: [f64; AXES],
     pub a_max: [f64; AXES],
+    pub a_stop: [f64; AXES],
 }
 
 impl AxisLimits {
@@ -18,10 +20,13 @@ impl AxisLimits {
     pub fn check(&self) -> Result<(), String> {
         let within =
             |v: &[f64; AXES], most: &[f64; AXES]| (0..AXES).all(|i| v[i] > 0.0 && v[i] <= most[i]);
-        if !within(&self.v_max, &SPEED_MAX) || !within(&self.a_max, &FILTER_A_MAX) {
+        if !within(&self.v_max, &SPEED_MAX)
+            || !within(&self.a_max, &FILTER_A_MAX)
+            || !within(&self.a_stop, &FILTER_A_MAX)
+        {
             return Err(format!(
-                "v_max {:?} and a_max {:?} must be above 0 and within what the machine follows ({SPEED_MAX:?}, {FILTER_A_MAX:?})",
-                self.v_max, self.a_max
+                "v_max {:?}, a_max {:?} and a_stop {:?} must be above 0 and within what the machine follows ({SPEED_MAX:?}, {FILTER_A_MAX:?})",
+                self.v_max, self.a_max, self.a_stop
             ));
         }
         Ok(())
@@ -63,6 +68,14 @@ impl Limits {
             budget: (0..AXES).map(|i| FILTER_GAINS[i] * axes.a_max[i]).sum(),
             ..Self::near_home(1.0)
         }
+    }
+
+    /// Of a brake under the config's limits: `of_axes` with the stop deceleration.
+    pub(crate) fn stopping(axes: &AxisLimits) -> Self {
+        Self::of_axes(&AxisLimits {
+            a_max: axes.a_stop,
+            ..*axes
+        })
     }
 
     /// Of a stream in a cone where no crank turns more than `gains`: its stops take the whole of `A_G`, and so does an axis that moves alone.

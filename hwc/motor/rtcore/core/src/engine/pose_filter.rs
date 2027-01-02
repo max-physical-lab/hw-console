@@ -371,6 +371,10 @@ impl PoseFilter {
         }
         self.count_spacing(dt);
         let dt = dt.min(FILTER_DT_MAX_S);
+        let follow = self.limits;
+        if let Some(own) = self.own {
+            self.limits = Limits::stopping(&own);
+        }
         let mut active = [false; AXES];
         for i in 0..AXES {
             active[i] = self.v[i].abs() > ACTIVE_EPS;
@@ -396,6 +400,7 @@ impl PoseFilter {
                 moving = true;
             }
         }
+        self.limits = follow;
         (self.x, !moving)
     }
 

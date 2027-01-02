@@ -179,6 +179,10 @@ def test_a_second_host_gets_its_own_pack_under_its_own_directories(bench):
     bench.write("deploy/ops.json", json.dumps(table))
     bench.write("deploy/pack.sh", 'echo "$SHIP_HOST" > packed\n')
     sha = bench.commit()
+    assert bench.run("--prepare-only", sha, "--host", "nowhere").returncode == 64
+    r = bench.run("--prepare-only", sha, "--host", "mac")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert not bench.deploy.exists(), "a host that was not named was reached"
     r = bench.run("--prepare-only", sha)
     assert r.returncode == 0, r.stdout + r.stderr
     assert (bench.deploy / f"toy-{sha}/packed").read_text() == "pi\n"
