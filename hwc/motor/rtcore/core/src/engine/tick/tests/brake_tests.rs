@@ -160,6 +160,47 @@ fn a_relabel_resets_the_raw_velocity_tracker() {
     );
 }
 
+/// A board that brakes or holds (`Stopped`) still drives its axes: a lost turn there trips as it does in `On`.
+/// A released board (drives off) judges the same step without a trip.
+#[test]
+fn a_turn_lost_while_the_stopped_board_holds_trips_and_one_after_a_release_does_not() {
+    for (state, drive, trips) in [
+        (BoardState::Stopped, DriveState::On, true),
+        (BoardState::Off, DriveState::Off, false),
+    ] {
+        let mut eng = ControlEngine::new(symmetric_ik(), None, 800.0, 16);
+        let q_zero = eng.q;
+        let (mut t, mut seq, _) = bring_on(&mut eng, q_zero);
+        let mut step = |eng: &mut ControlEngine, q: [f64; AXES]| {
+            (t, seq) = (t + DT, seq + 1);
+            let mut st = status(seq, state, t, q);
+            st.drives = [drive; AXES];
+            eng.step(TickInput {
+                t,
+                link_t: t,
+                link_up: true,
+                status: Some(st),
+                emergency_stop: false,
+            })
+        };
+        // past the settle of the first read
+        for _ in 0..900 {
+            assert!(step(&mut eng, q_zero).tripped.is_none());
+        }
+        let mut q_jump = q_zero;
+        q_jump[0] += TURN_RAD;
+        let out = step(&mut eng, q_jump);
+        assert_eq!(
+            matches!(out.tripped, Some(GuardTrip::TurnRelabel { legs: 1, .. })),
+            trips,
+            "{state:?}: {:?}",
+            out.tripped
+        );
+        assert_eq!(out.power_stop, trips, "{state:?}");
+        assert_eq!(out.relabels[0], 1, "{state:?}");
+    }
+}
+
 /// Same reset on the non-finite-time early return.
 #[test]
 fn a_non_finite_tick_resets_the_raw_velocity_tracker() {

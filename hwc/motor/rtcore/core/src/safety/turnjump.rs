@@ -39,7 +39,7 @@ pub const SETTLE_S: f64 = 1.0;
 pub struct Relabel {
     pub legs: u8,
     pub was_rad: [f64; AXES],
-    /// The drives were on in this frame or in the one before it.
+    /// The drives were energised in this frame or in the one before it.
     pub driven: bool,
 }
 
@@ -161,7 +161,7 @@ impl TurnJudge {
         }
     }
 
-    /// One STATUS frame: whether the G474 reports the drives on, the per-leg validity bits, the reads (rad), their
+    /// One STATUS frame: whether any drive is energised (`on`: in any board state), the per-leg validity bits, the reads (rad), their
     /// G474 stamps (s) and the same instants on the host clock (s). `Some` when at least one leg was relabelled.
     pub fn frame(
         &mut self,

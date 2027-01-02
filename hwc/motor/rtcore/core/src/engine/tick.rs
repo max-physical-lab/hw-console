@@ -11,7 +11,7 @@ use crate::machine::{ImuFeed, Kinematics, Lash, Plant};
 use crate::safety::turnjump::{Relabel, TurnJudge, v_max_rad_s};
 use crate::safety::{AccelGuard, GuardTrip, SourceLabel, SourceSwitch, check_jump};
 use crate::tag_grid::{A_AXIS, filter_spacing_window};
-use crate::wire::{BoardState, QOK_ALL};
+use crate::wire::{BoardState, DriveState, QOK_ALL};
 use crate::{AXES, ZERO_POSE};
 
 use super::cmd::EngineCmd;
@@ -523,7 +523,8 @@ impl ControlEngine {
         self.judged_seq = Some(st.seq);
         let th = st.t_s.map(|x| self.clock.host(x));
         let relabel = self.turns.frame(
-            st.board_state == BoardState::On,
+            // (energised, not "state is On": a braking or holding board's axis may still turn)
+            st.drives.contains(&DriveState::On),
             st.qok,
             &st.q_rad,
             &st.t_s,
