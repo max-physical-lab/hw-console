@@ -27,6 +27,7 @@ def add_pages(app: web.Application, web_dir: Path, *, home: str, build: str | No
 
     shell = (WEB / "shell" / "index.html").read_text(encoding="utf-8").replace("<head>", f'<head>\n<meta name="home" content="{home}">', 1)
     trees = built.content_ids(web_dir) if build else {}
+    shell = preload.add(shell, web_dir)  # its modules asked at once, not a level per round trip
     if build:
         built.add(app, build, trees)
         shell = built.stamp(shell, build, trees)
