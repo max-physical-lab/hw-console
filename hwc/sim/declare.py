@@ -23,7 +23,7 @@ def _bad(name: str, message: str, fix: str) -> ConfigError:
     return ConfigError("hwc.json", [Problem(f"sim.joints.{name}", message, fix)])
 
 
-def _claims(names: list[str], declared: Mapping[str, Mapping[str, Any]]) -> list[str]:
+def _claims(names: list[str], paths: Mapping[str, list[str]], declared: Mapping[str, Mapping[str, Any]]) -> list[str]:
     """body index -> the declared joint that carries it (BASE: none does); a later declaration takes from an earlier."""
     owner = [BASE] * len(names)
     for joint, table in declared.items():
@@ -32,7 +32,7 @@ def _claims(names: list[str], declared: Mapping[str, Mapping[str, Any]]) -> list
         if missing := [k for k in ("point", "axis") if k not in table]:
             raise _bad(joint, f"has parts but no {missing[0]!r}", '"point": [x, y, z] mm, "axis": [x, y, z], in the design\'s coordinates')
         patterns = [p.replace("[", "[[]") for p in table["parts"]]  # "bearing[0]" is a part's name, not a set
-        hits = [i for i, n in enumerate(names) if any(fnmatch.fnmatch(n, p) for p in patterns)]
+        hits = [i for i, n in enumerate(names) if any(fnmatch.fnmatch(x, p) for p in patterns for x in (n, *paths.get(n, ())))]
         if not hits:
             raise _bad(joint, f"no part matches {table['parts']}", f"the design's parts start with: {', '.join(sorted({n.split('.')[0] for n in names})[:SHOWN])}")
         for i in hits:
@@ -43,7 +43,8 @@ def _claims(names: list[str], declared: Mapping[str, Mapping[str, Any]]) -> list
 def declare(doc: dict, declared: Mapping[str, Mapping[str, Any]]) -> dict:
     """The export with each declared joint's parts cut free as one group hung on its parent by that hinge."""
     names = [n for n, _ in doc["plan"]["bodies"]]
-    owner = [*_claims(names, declared), BASE]  # the last one: the ground
+    paths = {b["id"].split("#", 1)[1]: b["path"][1:] for b in doc["bodies"]}  # the first is the whole design
+    owner = [*_claims(names, paths, declared), BASE]  # the last one: the ground
     linkage = doc["plan"]["linkage"]
     ids = lambda j: [len(names) if e["body"] is None else e["body"] for e in j["ends"]]
     same = lambda j: len({owner[i] for i in ids(j)}) == 1
@@ -80,13 +81,20 @@ def _body(i: int, names: list[str]) -> int | None:
 def candidates(doc: dict, motors: Mapping[str, Mapping[str, Any]]) -> list[str]:
     """What a joint can be declared from: the design's groups of parts, its motors and its round parts, each with where it is."""
     shapes: dict[str, np.ndarray] = {}
+    meshes = {b["id"].split("#", 1)[1]: (b["path"], _mesh(doc, shapes, b).reshape(-1, 3)) for b in doc["bodies"]}
     groups: dict[str, list[np.ndarray]] = {}
+    for depth in (1, 2):  # the design's own sub-assemblies, at the first depth that tells two apart
+        groups = {}
+        for path, v in meshes.values():
+            if len(path) > depth:
+                groups.setdefault(path[depth], []).append(v)
+        if len(groups) > 1:
+            break
+    if len(groups) < 2:  # one assembly holds everything: its parts
+        groups = {name: [v] for name, (_, v) in meshes.items()}
     marks = []
-    for body in doc["bodies"]:
-        name = body["id"].split("#", 1)[1]
-        v = _mesh(doc, shapes, body).reshape(-1, 3)
-        groups.setdefault(name.split(".")[0], []).append(v)
-        label = f'{name} {body["path"][-1]}'.lower()
+    for name, (path, v) in meshes.items():
+        label = f"{name} {path[-1]}".lower()
         motor = next((k for k, s in motors.items() if any(m in label for m in s["match"])), None)
         if motor or any(w in label for w in ROUND):
             size, middle = np.ptp(v, axis=0), (v.min(0) + v.max(0)) / 2
@@ -94,9 +102,7 @@ def candidates(doc: dict, motors: Mapping[str, Mapping[str, Any]]) -> list[str]:
             off, odd = min(pairs)
             marks.append(f"  {name}: {'motor ' + motor if motor else 'round'} at {_at(middle)}"
                          + (f", axis likely {'xyz'[odd]}" if off < 0.05 else ""))
-    if len(groups) < 2:  # one assembly holds everything: its parts, the big ones first
-        groups = {body["id"].split("#", 1)[1]: [_mesh(doc, shapes, body).reshape(-1, 3)] for body in doc["bodies"]}
-    lines = ["groups of parts (a pattern like 'name*' takes one):"]
+    lines = ["groups of parts (\"parts\" takes a group's name or part names, '*' for any):"]
     for name, vs in sorted(groups.items(), key=lambda g: -float(np.prod(np.ptp(np.concatenate(g[1]), axis=0) + 1)))[:SHOWN]:
         v = np.concatenate(vs)
         lines.append(f"  {name}: {len(vs)} parts, centre {_at((v.min(0) + v.max(0)) / 2)}, size {_at(np.ptp(v, axis=0))} mm")
