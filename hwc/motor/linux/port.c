@@ -41,6 +41,7 @@ _Static_assert((long)FW_CAN_RATE == 500000L, "S6 is 500 kbit/s");
 
 #define UP_RING 4096     /* bytes on their way to the host */
 #define CAN_PENDING 96   /* bytes an adapter has not taken yet: about the chip's 3-frame TX FIFO */
+#define MIN_WAIT_S 50e-6
 #define LATE_BINS 6      /* wake lateness: under 0.1, 0.5, 1.1, 5, 20 ms, and above */
 
 typedef struct {
@@ -249,7 +250,8 @@ int main(int argc, char **argv) {
     while (!quit) {
         double now = now_s(), wake = fw_next_wake(&app.core);
         if (!(wake < now + 0.01)) wake = now + 0.01;
-        double wait = wake > now ? wake - now : 0.0;
+        /* (the core says "now" as a time in the past, -inf too, until what it waits for has gone: never a spin at RT priority) */
+        double wait = wake - now > MIN_WAIT_S ? wake - now : MIN_WAIT_S;
         struct timespec ts = {(time_t)wait, (long)((wait - floor(wait)) * 1e9)};
         fd_set rd, wr;
         FD_ZERO(&rd);
@@ -262,8 +264,10 @@ int main(int argc, char **argv) {
             if (can[b].out_n) FD_SET(can[b].fd, &wr);
             if (can[b].fd > top) top = can[b].fd;
         }
+        double asked = now + wait;
         int got = pselect(top + 1, &rd, &wr, NULL, &ts, NULL);
         if (got < 0 && errno != EINTR) die("pselect");
+        if (got == 0) note_late(now_s() - asked); /* the scheduler's lateness: a wait that ran out */
         if (got > 0) {
             for (int b = 0; b < FW_NB; b++) {
                 if (FD_ISSET(can[b].fd, &rd)) can_read(b);
@@ -279,7 +283,6 @@ int main(int argc, char **argv) {
         now = now_s();
         double due = fw_next_wake(&app.core);
         if (due <= now) {
-            note_late(now - due);
             /* timer ticks that were slept through are skipped, not sent in a burst: the F5 sent is the present target */
             while (app.core.tim_next + app.core.cfg.tim_period <= now) {
                 app.core.tim_next += app.core.cfg.tim_period;
