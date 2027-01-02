@@ -86,11 +86,11 @@ pub struct ControlEngine {
     /// The turn judge (`safety::turnjump`) and the sequence number of the last STATUS frame it judged.
     turns: TurnJudge,
     judged_seq: Option<u16>,
-    /// The first driven relabel `judge_arrival` judged since the last tick: the tick's `step` trips on it.
+    /// The first tripping relabel `judge_arrival` judged since the last tick: the tick's `step` trips on it.
     pending_relabel: Option<Relabel>,
     /// Each leg's whole-turn relabels the turn judge found, in every board state, since the engine was made (#1507): the host's
     /// continuity keeper stops following a leg's reads once its count moves (host/safety/lastpose.py), as it does on the Python
-    /// runner's count (host/link/linkcore.py `jumps`). Only the driven ones trip; the others are counted here and nowhere else.
+    /// runner's count (host/link/linkcore.py `jumps`). Only an unexplained one with the drives energised trips; the others are counted here and nowhere else.
     relabels: [u32; AXES],
     /// Motions `invalidate_motion` abandoned (a stall, a link interruption or an unplaceable tick while not holding), since the engine was
     /// made (#1325): the host sees a trajectory or stream cut short without reading the mode around it.
@@ -299,18 +299,18 @@ impl ControlEngine {
 
         // The turn judge sees every STATUS frame in arrival order: the daemon judges each frame it drains before this
         // tick (`judge_arrival`), and a frame that reaches `step` alone is judged here (a judged frame is skipped). A
-        // whole-turn relabel with the drives energised is a trip: the drives stop, and the host doubts the pose (#1282). The
+        // whole-turn relabel the judge calls unexplained is a trip: the drives stop, and the host doubts the pose (#1282). The
         // first cause latches until the next Enable: a later relabel is counted but is no new trip, whatever state the board
         // is in by then. The latch stays on the first on-tick after an Enable; that tick's drives are set after this judge,
         // so a relabel on it (the board On, `halting` clear) must trip.
-        let latest = self.judge_turns(input.status).filter(|r| r.driven);
+        let latest = self.judge_turns(input.status).filter(|r| r.trips != 0);
         let relabel = self.pending_relabel.take().or(latest);
         let relabeled = relabel.is_some();
         if let Some(r) = relabel
             && (self.tripped.is_none() || !self.halting && board == Some(BoardState::On))
         {
             self.trip_on(GuardTrip::TurnRelabel {
-                legs: r.legs,
+                legs: r.trips,
                 was_deg: r.was_rad.map(f64::to_degrees),
             });
         }
@@ -374,7 +374,7 @@ impl ControlEngine {
         let was_on = self.was_on;
         self.note_board(board);
 
-        // A relabel with the drives energised drives nothing on this tick, a new trip or not, and the output carries the power
+        // A tripping relabel drives nothing on this tick, a new trip or not, and the output carries the power
         // stop, except to a board Stopped or in Fault: that one is stopped, and a Stop can turn a Fault into Stopped and wipe
         // its text.
         if relabeled {
@@ -511,9 +511,9 @@ impl ControlEngine {
     }
 
     /// Judges a STATUS frame as it arrives, before the tick that drains it. A tick can drain several frames: each is
-    /// judged here in arrival order, and the first driven relabel waits for that tick's `step` to trip on it (#1282).
+    /// judged here in arrival order, and the first tripping relabel waits for that tick's `step` to trip on it (#1282).
     pub fn judge_arrival(&mut self, st: &StatusSnapshot) {
-        let judged = self.judge_turns(Some(*st)).filter(|r| r.driven);
+        let judged = self.judge_turns(Some(*st)).filter(|r| r.trips != 0);
         self.pending_relabel = self.pending_relabel.or(judged);
     }
 

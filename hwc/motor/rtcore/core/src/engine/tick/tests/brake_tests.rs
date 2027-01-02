@@ -200,12 +200,12 @@ fn standing_stopped() -> (ControlEngine, f64, u16) {
     (eng, t, seq)
 }
 
-/// A fast brake moves the axis more than half a motor turn between two reads that are far apart: motion, no command needed,
+/// A fast stop moves the axis more than half a motor turn between two reads that are far apart: motion, no command needed,
 /// whether the STATUS frames were lost or the board had no angle for the leg.
 #[test]
-fn a_fast_brake_with_status_lost_for_30_to_60_ms_does_not_trip() {
+fn a_fast_stop_with_status_lost_for_30_to_45_ms_does_not_trip() {
     let speed = 420.0_f64.to_radians();
-    for (lost_s, unknown) in [(0.030, false), (0.060, false), (0.045, true)] {
+    for (lost_s, unknown) in [(0.030, false), (0.045, true)] {
         let (mut eng, mut t, mut seq) = standing_stopped();
         let (mut q, mut out) = (eng.q[0], None);
         for _ in 0..40 {
@@ -316,14 +316,20 @@ fn a_turn_lost_while_standing_is_caught_across_any_gap() {
     }
 }
 
-/// Braking, the travel over a gap is at most the last speed times the gap and at least what a full-rate brake covers: a turn
-/// lost inside that is caught, and a gap so long that a whole turn fits between the two is told as a relabel.
+/// A stop takes at most the last speed times the gap: a turn lost inside that is caught, and a gap in which a whole turn
+/// fits is a relabel with nothing lost (60 ms at 420 deg/s). At once or slowly, the deceleration is not known: an axis that
+/// stopped dead is no relabel.
 #[test]
-fn a_turn_lost_in_a_brake_is_never_silent() {
+fn a_stop_covers_zero_to_the_last_speed_times_the_gap() {
     let speed = 420.0_f64.to_radians();
-    for (lost_s, moved_s, lost_turns) in
-        [(0.030, 0.030, -1.0), (0.060, 0.060, -1.0), (0.5, 0.05, 0.0)]
-    {
+    // (gap s, the axis went on for s, turns lost, counted)
+    for (lost_s, moved_s, lost_turns, want) in [
+        (0.030, 0.030, -1.0, 1),
+        (0.030, 0.031, -1.0, 1), // (a little past the speed: a read's noise hides nothing)
+        (0.060, 0.060, 0.0, 1),
+        (0.045, 0.0, 0.0, 0),
+        (0.5, 0.05, 0.0, 1),
+    ] {
         let (mut eng, mut t, mut seq) = standing_stopped();
         let mut q = eng.q[0];
         for _ in 0..40 {
@@ -332,17 +338,55 @@ fn a_turn_lost_in_a_brake_is_never_silent() {
         }
         q += speed * moved_s + lost_turns * TURN_RAD;
         let out = held_frame(&mut eng, (&mut t, &mut seq), HELD, lost_s, Some(q));
-        assert_eq!(out.relabels[0], 1, "{lost_s} s");
+        assert_eq!(out.relabels[0], want, "{lost_s} s, moved {moved_s} s");
+        assert_eq!(out.tripped.is_some(), want == 1, "{lost_s} s");
     }
 }
 
-/// A calibration writes the origin to a stopped board: those axes' reads move by whole turns on purpose. No other axis is
-/// excused, and a read outside what was written is still a relabel.
+/// The board went Stopped while STATUS was lost, so the command over the span is not known: where the span could hide half a
+/// turn it is counted, with no trip; only a step past what the leg can have gone trips.
+#[test]
+fn a_status_loss_across_the_stop_is_counted_and_trips_only_past_the_reach() {
+    for drive in [DriveState::On, DriveState::Off] {
+        // (gap s, turns lost, counted, trips)
+        for (gap_s, lost, counted, trips) in [
+            (DT, 0.0, 0, false),
+            (0.3, 0.0, 1, false),
+            (0.3, 1.0, 1, false),
+            (0.030, 1.0, 1, true),
+        ] {
+            let mut eng = ControlEngine::new(symmetric_ik(), None, 800.0, 16);
+            let q_zero = eng.q;
+            let (mut t, mut seq, mut q) = bring_on(&mut eng, q_zero);
+            for _ in 0..900 {
+                q = tick(&mut eng, &mut t, &mut seq, BoardState::On, q)
+                    .send_q
+                    .unwrap();
+            }
+            let stopped = (BoardState::Stopped, drive);
+            let turned = Some(q[0] + lost * TURN_RAD);
+            let out = held_frame(&mut eng, (&mut t, &mut seq), stopped, gap_s, turned);
+            assert_eq!(
+                (out.relabels[0], out.tripped.is_some()),
+                (counted, trips),
+                "{drive:?}, {gap_s} s, lost {lost}"
+            );
+        }
+    }
+}
+
+/// A calibration writes the origin to a stopped board: those axes' reads move by whole turns on purpose. That is counted, as
+/// every changed turn is, and does not trip. No other axis is excused, and a read outside what was written still trips.
 #[test]
 fn an_origin_write_is_a_new_baseline_for_the_written_axes_only() {
     let mut turns = [crate::wire::NO_TURN; AXES];
     turns[0] = 3;
-    for (moved, leg1_too, want) in [(true, false, 0), (true, true, 1 << 1), (false, false, 1)] {
+    // (read where written, leg 1 jumps too, counted, tripped legs)
+    for (moved, leg1_too, want, trips) in [
+        (true, false, 0b1, None),
+        (true, true, 0b11, Some(0b10)),
+        (false, false, 0b1, Some(0b1)),
+    ] {
         let (mut eng, mut t, mut seq) = standing_stopped();
         let q0 = eng.q;
         eng.origin_written(turns);
@@ -363,7 +407,15 @@ fn an_origin_write_is_a_new_baseline_for_the_written_axes_only() {
             emergency_stop: false,
         });
         let got = (0..AXES).fold(0u8, |m, i| m | u8::from(out.relabels[i] != 0) << i);
-        assert_eq!(got, want, "moved {moved}, leg1 {leg1_too}, seq {seq}");
+        let tripped = match out.tripped {
+            Some(GuardTrip::TurnRelabel { legs, .. }) => Some(legs),
+            _ => None,
+        };
+        assert_eq!(
+            (got, tripped),
+            (want, trips),
+            "moved {moved}, leg1 {leg1_too}, seq {seq}"
+        );
     }
 }
 

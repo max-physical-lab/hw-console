@@ -2030,18 +2030,23 @@ mod tests {
         );
     }
 
-    /// A calibration's ORIGIN write reaches the turn judge before the STATUS read after it: the jump it makes is no lost turn.
+    /// A calibration's ORIGIN write reaches the turn judge before the STATUS read after it: the jump it makes is counted and does not trip.
     #[test]
-    fn an_origin_write_drained_before_its_status_is_no_relabel() {
+    fn an_origin_write_drained_before_its_status_does_not_trip() {
         let turn = turn_rad(0);
-        for (written, want) in [(true, 0), (false, 1)] {
+        for written in [true, false] {
             let mut bench = Bench::new(ControlEngine::new(symmetric_ik(), None, 800.0, 16));
             let q0 = bench.engine.q;
             let mut t = 0.0;
             bench.bring_on(q0, &mut t);
+            let held = |seq, t, q| {
+                let mut st = status(seq, BoardState::Stopped, t, q);
+                st.drives = [DriveState::On; AXES]; // stopped, its drives holding
+                st
+            };
             for seq in 10..12 {
                 t += DT;
-                bench.tick(t, Some(status(seq, BoardState::Stopped, t, q0)));
+                bench.tick(t, Some(held(seq, t, q0)));
             }
             if written {
                 let mut turns = [rtcore::wire::NO_TURN; AXES];
@@ -2056,8 +2061,12 @@ mod tests {
             let mut q = q0;
             q[0] = (3.0 + (q0[0] / turn).rem_euclid(1.0)) * turn;
             t += DT;
-            let out = bench.tick_at(t, t, Some(status(12, BoardState::Stopped, t, q)));
-            assert_eq!(out.relabels[0], want, "written {written}");
+            let out = bench.tick_at(t, t, Some(held(12, t, q)));
+            assert_eq!(
+                (out.relabels[0], out.tripped.is_some()),
+                (1, !written),
+                "written {written}"
+            );
         }
     }
 }
