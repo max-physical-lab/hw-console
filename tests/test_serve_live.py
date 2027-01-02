@@ -16,19 +16,20 @@ PAGE = 1
 STOP = {"type": "power", "action": "stop", "ask": 1}  # (`ask`: the Stop is answered once it has run)
 
 
+class Recorded(ToyHub):
+    def __init__(self, lease: leases.Lease):
+        self.said: list[dict] = []
+        super().__init__(self.said.append, lease)
+
+
 @pytest.fixture(params=[2, 6])
-def hub(request, tmp_path, monkeypatch) -> ToyHub:
+def hub(request, tmp_path, monkeypatch) -> Recorded:
     monkeypatch.delenv("TOY_HOLD", raising=False)
     rows = table(request.param)
-    said: list[dict] = []
-    live = ToyHub(
-        said.append,
-        leases.Lease(rows.policy_for(KIND), table=rows, holds=holds_at(tmp_path)),
-    )
+    live = Recorded(leases.Lease(rows.policy_for(KIND), table=rows, holds=holds_at(tmp_path)))
     live.stops.queue.start_fn = lambda fn: (
         fn()
     )  # a Stop's run on the caller's thread: the order is what is asked
-    live.said = said
     return live
 
 
@@ -78,7 +79,7 @@ def test_a_command_is_stamped_before_the_command_thread_can_see_it(hub, monkeypa
     assert hub.target == [30.0] * len(hub.q), hub.refusals
 
 
-def test_a_stop_drops_what_waits_before_its_own_call_runs(hub):
+def test_a_stop_drops_what_waits_before_its_own_call_runs(hub: Recorded):
     enabled(hub)
     send(hub, move(hub))
     hub.said.clear()

@@ -56,7 +56,7 @@ class ToyHub(Live):
     handlers = HANDLERS
 
     def __init__(self, emit, lease: Lease):
-        assert lease.table is not None
+        assert lease.table is not None and lease.table.axes is not None
         axes = lease.table.axes.count
         self.axes = names(axes)
         self.q, self.target, self.speed = [0.0] * axes, [0.0] * axes, 1.0
@@ -75,7 +75,7 @@ class ToyHub(Live):
         )
 
     def greeting(self) -> dict:
-        return {"type": "hello", "machine": f"{KIND}:toy", "verbs": self.lease.table.hello_verbs(KIND), "leaseRenewS": LEASE_RENEW_S / 10}
+        return {"type": "hello", "machine": f"{KIND}:toy", "verbs": self.table.hello_verbs(KIND), "leaseRenewS": LEASE_RENEW_S / 10}
 
     def refused(self, msg, why, page, code=None) -> dict:
         self.refusals.append(why)

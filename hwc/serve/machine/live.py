@@ -24,6 +24,7 @@ from hwc.serve.inbox import Inbox, Waiting
 from hwc.serve.machine.end import SessionEnd
 from hwc.serve.policy import Policy
 from hwc.serve.refused import Refused
+from hwc.serve.verbtable import VerbTable
 
 FRAME_FAILS = 12  # frames that fail in a row before the session is given up (fatal)
 WATCH_HZ = 20  # the watchdog looks this many times a second
@@ -58,7 +59,8 @@ class Live:
         self._out, self.lease, self.policy, self.kind = emit, lease, policy, kind
         self.gate, self.waiting, self.inbox = gate, waiting, Inbox(policy)
         self.frame_hz = frame_hz
-        self.still, self.fatal = None, False
+        self.still: dict | None = None
+        self.fatal = False
         self.late_frames = 0  # frames dropped because they were more than a period late
         self.started_by = (
             None  # the page whose lease a motion runs under (the watchdog's)
@@ -98,6 +100,13 @@ class Live:
             ),
         ]
         machine.check(self)  # a member of the control layer's left out stops the start
+
+    @property
+    def table(self) -> VerbTable:
+        """The lease's verb rows (the control layer has no lease without them)."""
+        table = self.lease.table
+        assert table is not None
+        return table
 
     # ---- what a machine says ----
     def session_end(self) -> SessionEnd:
@@ -141,7 +150,7 @@ class Live:
         raise NotImplementedError
 
     def refused(self, msg: Any, why: str, page: Any, code: str | None = None) -> dict:
-        return self.lease.table.refusal(msg, why, page, self.kind, code)
+        return self.table.refusal(msg, why, page, self.kind, code)
 
     def admit(self, msg: Any, page: Any) -> bool | str:
         """True: queue it; False: refused here (said to its page); a string: acted on at once (a claim; a read)."""
@@ -154,7 +163,7 @@ class Live:
         """An admitted command, on a command thread (ValueError: refused, nothing changed). Whether it may still run is looked at again first."""
         try:
             admission.check_run(self, msg, page)
-            handler = self.lease.table.handler_for(self.handlers, msg)
+            handler = self.table.handler_for(self.handlers, msg)
             if handler is None:
                 raise ValueError(f"{msg['type']}: not on this machine")
             handler(self, page, msg)
