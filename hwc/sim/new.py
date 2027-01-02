@@ -111,10 +111,10 @@ def _config(name: str, sim: dict[str, str]) -> dict[str, Any]:
 
 
 def _ops(name: str, port: int, like: Path | None) -> dict[str, Any]:
-    """The machine's deploy table; `like`: another machine's folder, whose hosts and allowed addresses this one takes."""
+    """The machine's deploy table; `like`: another machine's folder, whose hosts, sim host and allowed addresses this one takes."""
     other = json.loads((like / "deploy" / "ops.json").read_text()) if like else {}
     hosts = {n: {**h, "sync": h.get("sync", "--no-dev")} for n, h in other.get("hosts", {}).items()}
-    host = next(iter(hosts), "local")
+    host = other.get("services", {}).get("sim", {}).get("host") or next(iter(hosts), "local")  # where `like`'s sim runs
     sim = {"host": host, "port": port, "bind": "tailnet" if hosts else "loopback", "label": f"com.{name}.sim",
            "page": "/control.html", "state_subdir": "sim"}  # fmt: skip
     doc: dict[str, Any] = {"schema": "hwc.ops/1", "project": name, "slug": name, "title": name.capitalize(),
