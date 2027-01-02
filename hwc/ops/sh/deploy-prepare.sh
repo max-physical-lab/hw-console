@@ -58,7 +58,7 @@ if [ -n "$shipped" ]; then  # the files arrived: checked whole, then they take t
   mv "$incoming" "$staging" || exit 1
   here=$staging/.hwc-ops  # these tools ran from the directory that just moved
   HWC_OPS_SH=$here
-  tbl=$staging/deploy/ops.json HWC_OPS_FILE=$staging/deploy/ops.json assets=shipped  # (prune-deploys.sh reads it)
+  tbl=$staging/deploy/ops.json HWC_OPS_FILE=$tbl hwc_ops=$tbl assets=shipped  # (ops-lib.sh reads hwc_ops, prune-deploys.sh HWC_OPS_FILE)
   sync_args=$(jq -r --arg h "$(plat_machine)" '.hosts[$h].sync // empty' "$tbl")
   if [ -n "$sync_args" ]; then  # this host installs for itself: <release>/.venv is the shared environment of its uv.lock (venv.sh)
     venv=$(venv_dir "$staging" "$deploys") || { say "no uv.lock in $staging"; exit 1; }

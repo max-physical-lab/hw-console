@@ -240,3 +240,14 @@ def test_a_host_with_sync_gets_its_environment_from_the_lock(bench):
     venv = (bench.deploy / f"toy-{sha}/.venv").resolve()
     assert venv.is_dir() and venv.name.startswith("venv-") and "--only-group pi" in (bench.tmp / "uv-calls").read_text()
     assert (bench.deploy / f"toy-{sha}/built").read_text() == "built\n"
+
+
+def test_a_shipped_prepare_tries_the_running_service_and_the_switch_takes_its_mark(bench):
+    table = json.loads((bench.repo / "deploy/ops.json").read_text())
+    table["deploy"] |= {"gated": [], "check_cmd": "true"}
+    bench.write("deploy/ops.json", json.dumps(table))
+    assert bench.ship(bench.commit()).returncode == 0
+    r = bench.ship(bench.commit())
+    assert r.returncode == 0 and "jq: error" not in r.stderr, r.stdout + r.stderr
+    log = [json.loads(ln) for ln in (bench.tmp / "state/deploy.log").read_text().splitlines()]
+    assert [x["tried"] for x in log if x["phase"] == "checked"] == ["switch", "prepare"]
