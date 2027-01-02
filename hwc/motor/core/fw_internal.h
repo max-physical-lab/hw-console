@@ -104,7 +104,6 @@ unsigned fw_legs_where(const fw_t *f, int what);       /* what: 0 tripped drives
 void fw_q_range(const fw_t *f, int leg, double *lo, double *hi); /* the crank range a leg's target may take (machine.h FW_Q_*) */
 void fw_admit_reset(fw_t *f);                          /* the slew limiter's base: the pose held now (Enable) */
 double fw_motor(const fw_t *f, int i, double q);        /* drive i's F5 target for crank angle q: sign N (q - c) */
-bool fw_reboot(fw_t *f, double now, int leg);          /* POWER reboot: re-run drive `leg`'s boot (off/fault only, that leg disabled) */
 void fw_slots(fw_t *f);
 void fw_ping(fw_t *f);                                /* the drive heartbeat: each silent leg asked its version at a low rate (fw_ping.c) */
 void fw_ping_given_up(fw_t *f, int leg);              /* a heartbeat ping went unanswered FW_NO_REPLY: not a miss, not a fault */

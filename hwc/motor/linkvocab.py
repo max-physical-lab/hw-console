@@ -299,7 +299,7 @@ class DiagRead:
 
 @dataclass(frozen=True)
 class FollowDiag:
-    """What the G474 read of a leg's drive when it stopped following F5 (FDIAG, hwc/motor/core/fw_boot.c, #1866). `n` counts them since the
+    """What the G474 read of a leg's drive when it stopped following F5 (FDIAG, hwc/motor/core/fw_follow_diag.c, #1866). `n` counts them since the
     board's boot; `t` and `done` are the fault's and the diagnosis' end, G474 s. A code of `end` or `hold` past the host's names is a newer board's."""
 
     n: int

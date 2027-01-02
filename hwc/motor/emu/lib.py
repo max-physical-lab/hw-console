@@ -23,7 +23,7 @@ from hwc.ops.durable import replace_path
 SIM = Path(__file__).resolve().parent / "c"
 EXT = "dylib" if sys.platform == "darwin" else "so"
 FLAGS = (
-    "-std=c99 -D_DEFAULT_SOURCE -Wall -Wextra -Wpedantic -Wno-unused-parameter -ffp-contract=off -O2 -g -fPIC -shared"
+    "-std=c99 -D_DEFAULT_SOURCE -Wall -Wextra -Wpedantic -Wno-unused-parameter -ffp-contract=off -O2 -g -fPIC -shared -Werror=implicit-function-declaration"
 )
 # A SERVO42D's power-up, s from its supply coming on (each drive draws its own from these ranges), by default the times measured
 # 2026-12-11 (four power-ups of six drives): it acknowledges and answers from UP_ANSWER (0x3A = 0), says enabled from UP_ENABLE,

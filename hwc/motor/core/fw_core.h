@@ -234,6 +234,7 @@ uint32_t fw_crc32(const uint8_t *p, size_t n);
 bool fw_usb(fw_t *f, double now, const double *q, double tag, bool tagged); /* true: counted in STATUS tgt (fw_admit.c) */
 bool fw_motion(fw_t *f, double now, uint32_t epoch); /* the host's MOTION: ends the host-silence hold `epoch` names; false: refused, f->err says why (fw_admit.c) */
 bool fw_power(fw_t *f, double now, int action);   /* false: refused, f->err says why (the Python's ValueError) */
+bool fw_reboot(fw_t *f, double now, int leg);          /* POWER reboot: re-run drive `leg`'s boot (off/fault only, that leg disabled) */
 void fw_stop_settle(fw_t *f);                    /* a Stop's fault settles to stopped once no F7 waits (fw_power.c) */
 void fw_can_rx(fw_t *f, double now, int leg, const uint8_t *d, uint8_t dlc, double t_end);
 void fw_tx_done(fw_t *f, int bus, double t_end);  /* the port: a frame left the bus (TX complete) */

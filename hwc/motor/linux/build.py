@@ -24,6 +24,7 @@ FLAGS = (
     "-ffp-contract=off",
     "-Wall",
     "-Wextra",
+    "-Werror=implicit-function-declaration",
     "-Wno-unused-parameter",
     "-DFW_BUS_STAMPS=0",
 )
