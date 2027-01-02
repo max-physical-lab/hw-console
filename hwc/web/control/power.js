@@ -284,6 +284,7 @@ export function powerCard(desk, send, { clock = () => performance.now(), later =
     },
     hello() {
       switches = !!has('power', 'motor');
+      park.hidden = !has('park'); // (a machine that never lets go by itself has no such verb)
       paint();
     },
     /** the last session's machine goes: nothing is shown until a frame says it (#245) */
