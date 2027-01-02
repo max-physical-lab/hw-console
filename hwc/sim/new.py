@@ -153,6 +153,8 @@ def new(name: str, source: Path, *, root: Path | None = None, port: int = 8790, 
     else:
         _create(root, name, source.resolve(), port, like, rev)
         lines = [f"made {root}"]
+        if like and subprocess.run(["uv", "lock", "-q"], cwd=root).returncode:  # the host installs from it
+            lines.append("uv lock failed: run it before the first deploy")
     built = build(load_project(root))
     if built.ok:
         service = json.loads((root / "deploy" / "ops.json").read_text())["services"]["sim"]

@@ -63,6 +63,26 @@ hwc parity diff a.json b.json [--json]           # exit 1, names the first diffe
 
 Exit code 0 = ok, 1 = problems, 2 = bad usage. With `--json` stdout is one object: `{"ok", "errors": [{"where", "message", "fix"}], "warnings", "placeholders", "summary"}`.
 
+## A new machine: from a design to a page
+
+For a machine with nothing special: no python, no web, one settings file (`hwc.json`), generated once and kept.
+
+1. Get the source. A 3D Builds design: export it to a `.json` (`$cad model.export <project dir> '{"file":"x.json","minutes":20}'`).
+   Or take an MJCF / URDF with its meshes beside it.
+2. `uv run hwc new <name> --from <file> --port <port> --like ../<another machine>` (`--like` copies its hosts and allowed
+   addresses; without it the machine is local only). It prints each joint, its range and servo; `(assumed)` marks a servo it
+   could not tell from the design, and a joint without a motor is listed as held.
+3. `uv run hwc sim <dir>` and open the address it prints.
+4. To a host: `git add -A && git commit`, then `uv run hwc ops deploy --prepare-only main` and `uv run hwc ops deploy sim main`.
+
+The design changed: run step 2 again (same command); `hwc.json` is kept and it says which joints changed.
+
+What the design cannot know goes in `hwc.json` `sim` (all optional): `omit` (part name patterns left out), `stand_mm`, `title`,
+and `joints.<name>`: `servo` (a key of `hwc/sim/servos.json`), `gear`, `park`, `home`, `vmax`, `limits` (deg or mm), `label`,
+`passive`. A machine that needs its own panel adds `web/control.html` calling `startMachinePage({ windows, panels })`.
+
+A machine on wheels is held on a stand: balancing is not simulated. Closed chains are not imported.
+
 ## `hwc build`
 
 Reads every scene of `hwc.json` through MuJoCo's compiler and writes, into `<assets>`:
