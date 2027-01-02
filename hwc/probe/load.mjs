@@ -2,7 +2,8 @@
 // (env PLAYWRIGHT=<playwright-core's folder>, CHROME=<channel>, SHOT=<folder>). For each machine, ms from the navigation or the click:
 //   shown  its frame is on the stage      state  its first state frame (or a state the page already had)      model  the first 3D draw of a model
 // `cold`: a fresh browser on ?m=<machine>. `switch`: clicked as soon as the first machine drew. `warm`: clicked after everything settled.
-// PROFILE=1: a cold load's CPU time by function too. Per cold load also: requests, bytes on the wire, the largest and the latest files, long tasks; and what frames out of sight do in 5 s.
+// PROFILE=1: a cold load's CPU time by function too. `again`: the same page reloaded, what a second visit moves. KEEP=<folder>: the
+// browser's cache stays there between runs (run, deploy, run again: `cold` is then the first visit after a deploy). Per cold load also: requests, bytes on the wire, the largest and the latest files, long tasks; and what frames out of sight do in 5 s.
 const { chromium } = await import(process.env.PLAYWRIGHT ? `${process.env.PLAYWRIGHT}/index.mjs` : 'playwright-core');
 const [url, ...only] = process.argv.slice(2);
 
@@ -40,9 +41,11 @@ const tap = () => {
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) log.long.push([performance.timeOrigin + e.startTime, e.duration]); }).observe({ type: 'longtask', buffered: true }); } catch { /* no long tasks here */ }
 };
 
-const browser = await chromium.launch({ channel: process.env.CHROME || 'chrome', headless: true, args: ['--use-angle=default', '--enable-gpu'] });
+const launch = { channel: process.env.CHROME || 'chrome', headless: true, args: ['--use-angle=default', '--enable-gpu'] };
+const browser = await chromium.launch(launch);
 async function open(m) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const view = { viewport: { width: 1440, height: 900 } };
+  const context = process.env.KEEP && m ? await chromium.launchPersistentContext(`${process.env.KEEP}/${m}`, { ...launch, ...view }) : await browser.newContext(view);
   await context.addInitScript(tap);
   const page = await context.newPage();
   const cdp = process.env.PROFILE ? await context.newCDPSession(page) : null;
@@ -106,6 +109,14 @@ for (const m of machines) {
   const got = await marks(page, m.title, t0);
   const f = await frameOf(page, m.title);
   console.log(JSON.stringify({ kind: 'cold', machine: m.id, ...got, ...(f?.frame ? await files(f.frame).catch((e) => ({ error: String(e).slice(0, 100) })) : {}), errors: errors.slice(0, 2) }));
+  await page.waitForTimeout(3000); // (the full model in)
+  const since = Date.now();
+  await page.reload({ timeout: 120000 });
+  const second = await marks(page, m.title, since);
+  const g = await frameOf(page, m.title);
+  await page.waitForTimeout(3000);
+  const moved = g?.frame ? await files(g.frame).catch(() => null) : null;
+  console.log(JSON.stringify({ kind: 'again', machine: m.id, ...second, requests: moved?.requests, kB: moved?.kB }));
   if (cdp) { await page.waitForTimeout(8000); console.log(JSON.stringify({ kind: 'profile', machine: m.id, ms: await busiest(cdp) })); }
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/${m.id}.png`, timeout: 60000 }).catch((e) => console.log(`screenshot ${m.id}: ${e.message.slice(0, 80)}`));
   await context.close();
