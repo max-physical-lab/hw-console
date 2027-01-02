@@ -1,6 +1,6 @@
 // The confirmation table (the machine's): what confirms each command (a frame's shown test, or a reply, or none), the wait each one
 // has, and the keys a command is asked and confirmed under (keyOf). Pure: no store,
-// no clock. The stops and the power card's commands are built in, so a page that sets no table still sends a second E-stop; a machine's
+// no clock. The stops, the power card's and the routines page's commands are built in, so a page that sets no table still sends a second E-stop and waits for a compile; a machine's
 // table adds its own (setConfirmTable, as setVerbs/setPlainWords, before the page's first command) or overrides one. A key neither
 // names confirms by none. The store that asks, confirms and lapses them is proto/inflight.js (it reads this table).
 
@@ -12,7 +12,7 @@ export const STOP_UNANSWERED = 'no answer';
 /** @typedef {{ by: 'frame' | 'reply' | 'none', timeout: 'ask' | 'planning' | 'compile' | 'stopRepeat', stop?: boolean, rearm?: boolean, shown?: (f: any, values: any, entry: any, now: number) => boolean | undefined }} Confirm */
 const NONE = /** @type {Confirm} */ (Object.freeze({ by: 'none', timeout: 'ask' }));
 
-/** What every machine's stop and power card confirm by. frame(f): the host's frame. */
+/** What every machine's stop, power card and routines page confirm by. frame(f): the host's frame. */
 export const BUILT_IN_CONFIRM = /** @type {Readonly<Record<string, Confirm>>} */ (Object.freeze({
   // a Stop is shown when nothing runs and nothing is being certified: a certification the Stop cancels stays on the frame (`certifying`)
   // until its worker call returns, so the frame shows the cancel's end (frame() waits for it, up to policy.inflight.planning)
@@ -23,6 +23,12 @@ export const BUILT_IN_CONFIRM = /** @type {Readonly<Record<string, Confirm>>} */
   'power.motor': { by: 'frame', timeout: 'ask', shown: (f, v) => f.host?.power?.motor === v.state }, // the supply switch the board reports
   // E-stop: the board's reply identifies this press; an already stopped frame cannot confirm a new Stop.
   'power.stop': { by: 'reply', timeout: 'ask', rearm: true, stop: true },
+  // the routines page's verbs (control/script/page.js, which no machine table reaches): each is answered to this page ({type: routines, action}).
+  // A compile is asked again at each edit (rearm: the newer replaces the older) and takes the planning wait (a long routine's walk)
+  'routines.compile': { by: 'reply', timeout: 'compile', rearm: true },
+  'routines.get': { by: 'reply', timeout: 'ask' },
+  'routines.save': { by: 'reply', timeout: 'ask' },
+  'routines.delete': { by: 'reply', timeout: 'ask' },
 }));
 let table = BUILT_IN_CONFIRM;
 
