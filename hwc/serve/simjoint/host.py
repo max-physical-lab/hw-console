@@ -33,6 +33,7 @@ from hwc.serve.verbs import CONTROL_ROWS, EMU, Verb, args
 from hwc.serve.verbtable import VerbTable
 
 IDLE_S = 0.2  # s between looks when nobody watches and the machine is at rest
+SILENT_MS = 15_000  # the silence a page waits through: a loaded computer can stall this long, and a sim has nothing at risk
 POWER_WORDS = {"already_on": "Already on", "already_off": "Already off", "nothing_to_clear": "Nothing to clear"}
 WORDS = HoldWords(queue="wait for it", wider="a full hold", again=lambda h: f"take a new one, not {h}",
                   ran_out="a hold ran out", connects="the holder's client does")
@@ -301,7 +302,7 @@ class SimJoints(Live):
     def greeting(self) -> dict:
         return wire.hello(
             self.robot, rate=self.rate, mode=self.mode_name(), modes=[{"name": n, "label": v} for n, v in self.modes.items()], power=self.power, kind="sim",
-            machine=f"sim:{self.robot['id']}", verbs=self.table.hello_verbs(EMU), leaseRenewS=LEASE_RENEW_S,
+            machine=f"sim:{self.robot['id']}", verbs=self.table.hello_verbs(EMU), leaseRenewS=LEASE_RENEW_S, silentMs=SILENT_MS,
             powerWords=POWER_WORDS, scripts=list(self.scripts),
             driven=[{"name": j.name, "label": j.label or j.name, "min": j.lo, "max": j.hi, "park": j.park}
                     for j in self.joints], **({"scene": self.scene, "scenes": list(self.scenes)} if self.scenes else {}), **self.hello_extra)
