@@ -50,7 +50,7 @@ def dwell_s(build: c.Build) -> float:
 
 
 def zero_error(abs0: np.ndarray, ratio: float | np.ndarray) -> np.ndarray:
-    """The encoders' zero error per leg, crank rad: q = crank + err, within half a motor turn (docs/bringup.md §2)."""
+    """The encoders' zero error by drive, output rad: q = output + err, within half a motor turn."""
     turn = 2 * math.pi / ratio
     return (abs0 / ratio + turn / 2) % turn - turn / 2
 
@@ -61,11 +61,11 @@ def homing_turns(
     ratio: float | np.ndarray,
     err: np.ndarray | None = None,
 ) -> np.ndarray:
-    """The homing turn counts that put each leg's q at its encoder angle `land` plus `err` (crank rad): the single-turn encoder's fraction, as the
+    """The homing turn counts that put each drive's q at its encoder angle `land` plus `err` (output rad): the single-turn encoder's fraction, as the
     firmware reads it (the 14-bit count, abs_qz: the readback's own quantizer, #835). `err`: the zero error of the frame the host's calibration
-    is in (q = crank + err); None: the magnets' own, within half a turn.
+    is in (q = output + err); None: the magnets' own, within half a turn.
     A calibration's turns and zero are one measurement, so they share a frame: a machine whose magnets moved since (a hidden zero) gives `err` of the
-    frame the host knows, never the magnets' own window, or a leg whose residue crossed the single-turn wrap would carry a whole turn the zero does not (#442)."""
+    frame the host knows, never the magnets' own window, or a drive whose residue crossed the single-turn wrap would carry a whole turn the zero does not (#442)."""
     frac = abs_qz((ratio * land + abs0) % (2 * math.pi)) / ratio
     return np.round((land + (zero_error(abs0, ratio) if err is None else err) - frac) / (2 * math.pi / ratio)).astype(
         int
@@ -237,7 +237,7 @@ def configure(board: Board) -> None:
 
 
 def bring_up(board: Board) -> Ghost:
-    """CONFIG, Enable and a walk to pose 0 (crank 0), by a stand-in host; the ghost that keeps holding it is left on `board.ghost`."""
+    """CONFIG, Enable and a walk to pose 0 (output 0), by a stand-in host; the ghost that keeps holding it is left on `board.ghost`."""
     w, app = board.world, board.app
     if not app.motor_on():  # the bench's start is dark: the supply goes on first, the drives power up, then the CONFIG
         switch_on(board)
@@ -248,7 +248,7 @@ def bring_up(board: Board) -> Ghost:
     app.prove(False)  # (the start is a machine left on: its Enable was made, check stroke and all, before)
     app.rx(w.p.t, wire.encode(wire.PowerCmd(2, "enable", None), app.mdef))
     w.emit()
-    start = w.p.cranks() + board.err  # (in the firmware's own coordinates: what its q says)
+    start = w.p.outputs() + board.err  # (in the firmware's own coordinates: what its q says)
     ghost = Ghost(board, start)
     _wait(board, "on", 10, ghost)
     app.prove(True)

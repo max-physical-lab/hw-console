@@ -525,7 +525,7 @@ def build_board(
         p = CrudePlant(abs0, clocks, ratio * rng.uniform(-h, h, m.n), log, ratio, build.vdc)
     else:
         p = MjcfPlant(mjcf, abs0, clocks, log, m.ratio, sim, build.vdc)
-    calib, err = B.wiring(m, abs0, p.cranks(), np.zeros(m.n))
+    calib, err = B.wiring(m, abs0, p.outputs(), np.zeros(m.n))
     return B.assemble(build, p, abs0, clocks, log, calib, err, seed=seed, keep=keep, powered=powered)
 
 

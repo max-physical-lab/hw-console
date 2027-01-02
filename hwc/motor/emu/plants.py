@@ -43,7 +43,7 @@ class Plant(Protocol):
     def run_to(self, s: int) -> None:
         """Steps toward step `s`, never past it; it may return sooner, after a step whose drive posted a frame."""
 
-    def cranks(self) -> np.ndarray:
+    def outputs(self) -> np.ndarray:
         """The output angles, rad from pose 0."""
         ...
 
@@ -95,12 +95,12 @@ class CrudePlant:
         while self.s < s:
             self.step()
 
-    def cranks(self) -> np.ndarray:
+    def outputs(self) -> np.ndarray:
         return self.theta / self.ratio
 
 
 class MjcfPlant:
-    """The MJCF at `path`, leg i being the hinge of its actuator i. The actuators are off (the drive models are the servo); a
+    """The MJCF at `path`, drive i being the hinge of its actuator i. The actuators are off (the drive models are the servo); a
     drive's torque is ratio x rotor inertia x its acceleration command, on the joint. Gravity, link inertia and the rotors
     (armature) are the model's own. The axes turn endlessly: joint ranges are switched off. `joints`: what the model lacks
     (friction_nm, damping_nms by drive; they replace the model's)."""
@@ -152,9 +152,9 @@ class MjcfPlant:
         if self.s < s:
             self.step()
 
-    def cranks(self) -> np.ndarray:
+    def outputs(self) -> np.ndarray:
         return self.d.qpos[self.adr].copy()
 
     @property
     def theta(self) -> np.ndarray:
-        return self.cranks() * self.ratio
+        return self.outputs() * self.ratio

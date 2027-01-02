@@ -18,6 +18,7 @@ import numpy as np
 
 from hwc.motor.fwcfg import CORE, const
 from hwc.motor.rate import FIRMWARE_HZ
+from hwc.ops.durable import replace_path
 
 SIM = Path(__file__).resolve().parent / "c"
 EXT = "dylib" if sys.platform == "darwin" else "so"
@@ -87,7 +88,7 @@ def _build(build: Build) -> Path:
         )
         if done.returncode:
             raise RuntimeError(f"building the core of {build.name} ({extra!r}): {done.stderr[-1500:]}")
-        os.replace(tmp, out)
+        replace_path(tmp, out, fullsync=False)
     finally:
         Path(tmp).unlink(missing_ok=True)
     return out
