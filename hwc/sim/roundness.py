@@ -122,14 +122,14 @@ def suggest(found: dict[str, Round | None], labels: dict[str, str], motors: set[
             named = [n for n in turning if ROTOR.search(labels[n])]
             if turning and (held or named):
                 first = max(named or turning, key=lambda n: parts[n].radius)
-                ranked.append(((bool(held), parts[first].radius), first, run))
+                ranked.append(((bool(held), parts[first].radius), first, run, parts[line[0]].axis))
     out: dict[str, dict] = {}
-    for _, first, run in sorted(ranked, key=lambda x: x[0], reverse=True)[:MOST]:
+    for _, first, run, axis in sorted(ranked, key=lambda x: x[0], reverse=True)[:MOST]:
         joint = base = name_of(first.split(".")[-1]) or "joint"
         k = 2
         while joint in out:
             joint, k = f"{base}_{k}", k + 1
         r = parts[first]
         out[joint] = {"parts": [_pattern(n, found) for n in run], "point": [round(float(x), 2) for x in r.centre],
-                      "axis": [round(float(x), 4) + 0.0 for x in r.axis]}
+                      "axis": [round(float(x), 4) + 0.0 for x in axis]}
     return out
