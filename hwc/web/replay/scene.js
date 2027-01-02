@@ -3,7 +3,7 @@
 // pose, as a hello's) with `extra.<name>_p` [mm] and `extra.<name>_quat` [w,x,y,z] per frame.
 import { makeProps } from '../operator/props.js';
 
-export function sceneReplay() {
+export function sceneReplay({ quats = [] } = {}) {
   const scene = new URLSearchParams(location.search).get('scene') ?? 'default';
   let props = null, names = [];
   return {
@@ -20,6 +20,6 @@ export function sceneReplay() {
     onFrame(s) {
       if (names.length) props.frame({ props: Object.fromEntries(names.map((n) => [n, { p: s.extra[`${n}_p`], quat: s.extra[`${n}_quat`] }])) });
     },
-    interp: Object.fromEntries(['ball_quat'].map((n) => [n, 'quat'])),
+    interp: Object.fromEntries(quats.map((n) => [n, 'quat'])),
   };
 }
