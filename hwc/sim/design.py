@@ -19,6 +19,7 @@ from hwc.project import ConfigError
 from hwc.schemas import Problem
 
 BASE, STATIC = "base", "static"
+DENSITY = 1.2  # g/cm3 of a part the design gives no mass (solid PLA, an estimate)
 CLOSED_MM = 0.1  # the two ends of a closing joint lie this close in the export's pose, or the design is not closed
 
 
@@ -38,6 +39,7 @@ class Part:
     tris: np.ndarray  # (n, 3, 3) mm at zero angles
     colour: str  # "#rrggbb"
     grams: float
+    guessed: bool = False  # the design gives no mass: `grams` is its volume at DENSITY
 
 
 @dataclass
@@ -108,6 +110,8 @@ def _refused(message: str, fix: str = "leave parts out with hwc.json sim.omit, o
 def _tree(moving: list, rigid: _Sets) -> tuple[int, dict[int, tuple[int, range]]]:
     """-> (the base: the unmoved group that carries the most, {child group: (parent group, its joints)} of what hangs on it)."""
     of: dict[int, tuple[int, range]] = {}
+    if not moving:  # nothing turns: the ground
+        return rigid.find(len(rigid.up) - 1), of
     for a, b, h in moving:
         edge = rigid.find(a), h
         if of.setdefault(rigid.find(b), edge) != edge:  # two different joints carry one body: a closed chain
@@ -194,6 +198,16 @@ def _loops(doc: dict, names: list[str], kept: set[str], rigid: _Sets, links: dic
     return out
 
 
+def _mass(body: dict, tris: np.ndarray) -> tuple[float, bool]:
+    """(grams, guessed). The export names no material: a part without a mass weighs its volume at DENSITY."""
+    if grams := float(body.get("grams") or 0.0):
+        return grams, False
+    t = tris - tris.reshape(-1, 3).mean(0)
+    volume = abs(float(np.einsum("ij,ij->i", t[:, 0], np.cross(t[:, 1], t[:, 2])).sum())) / 6
+    box = float(np.prod(np.ptp(tris.reshape(-1, 3), axis=0)))
+    return max(volume, 0.02 * box) * DENSITY / 1000, True  # an open mesh has no volume of its own
+
+
 def read(source: Path | dict, omit: tuple[str, ...] = ()) -> tuple[list[Link], list[Loop]]:
     """(the links, every parent before its children, then the static parts; the closing joints); `omit`: name patterns of
     parts left out."""
@@ -212,5 +226,6 @@ def read(source: Path | dict, omit: tuple[str, ...] = ()) -> tuple[list[Link], l
             link = links.get(rigid.find(i), static)
             body = bodies[name]
             title = f'{name} {body["path"][-1]} {body.get("file", "")}'
-            link.parts.append(Part(title, name.split(".")[0], _mesh(doc, shapes, body), body["color"], float(body.get("grams") or 0.0)))
+            tris = _mesh(doc, shapes, body)
+            link.parts.append(Part(title, name.split(".")[0], tris, body["color"], *_mass(body, tris)))
     return list(links.values()) + ([static] if static.parts else []), loops

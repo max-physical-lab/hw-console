@@ -76,6 +76,44 @@ def test_a_closed_loop_follows_its_motor(tmp_path):
         new("open", source, root=tmp_path / "open", rev="0" * 12)
 
 
+MJCF = """<mujoco><worldbody><body name="a" pos="0 0 .05"><joint name="shoulder" axis="0 1 0" range="-90 90"/><geom type="box" size=".01 .01 .05"/>
+<body name="b" pos="0 0 .1"><joint name="lift" type="slide" axis="0 0 1" range="0 .03"/><geom type="box" size=".008 .008 .02"/></body></body></worldbody></mujoco>"""
+URDF = """<robot name="arm"><link name="foot"/>
+<link name="a"><inertial><mass value=".1"/><inertia ixx=".001" iyy=".001" izz=".001" ixy="0" ixz="0" iyz="0"/></inertial><visual><geometry><box size=".02 .02 .1"/></geometry></visual></link>
+<link name="b"><inertial><mass value=".05"/><inertia ixx=".0001" iyy=".0001" izz=".0001" ixy="0" ixz="0" iyz="0"/></inertial><visual><geometry><box size=".01 .01 .04"/></geometry></visual></link>
+<joint name="shoulder" type="revolute"><parent link="foot"/><child link="a"/><origin xyz="0 0 .05"/><axis xyz="0 1 0"/><limit lower="-1.5" upper="1.5" effort="2" velocity="3"/></joint>
+<joint name="lift" type="prismatic"><parent link="a"/><child link="b"/><origin xyz="0 0 .1"/><axis xyz="0 0 1"/><limit lower="0" upper=".03" effort="5" velocity=".1"/></joint></robot>"""
+
+
+@pytest.mark.parametrize(("name", "text"), [("arm.xml", MJCF), ("arm.urdf", URDF)])
+def test_new_from_a_model_of_its_own(tmp_path, name, text):
+    (tmp_path / name).write_text(text)
+    ok, lines = new("arm", tmp_path / name, root=tmp_path / "arm", rev="0" * 12)
+    assert ok, lines
+    facts = json.loads((tmp_path / "arm" / "assets" / "sim" / "machine.json").read_text())
+    assert [(j["name"], j["slides"]) for j in facts["joints"]] == [("shoulder", False), ("lift", True)]
+
+
+def test_a_design_without_joints_asks_for_them_and_takes_them(tmp_path):
+    design = _design(90)
+    design["plan"]["linkage"]["joints"] = [{"ends": [{"body": a}, {"body": b}], "hinges": {"start": 0, "end": 0}} for a, b in ((0, 1), (1, 2), (2, 3))]
+    design["joints"] = []
+    for body in design["bodies"]:
+        body["grams"] = None
+    source = tmp_path / "export.json"
+    source.write_text(json.dumps(design))
+    root = tmp_path / "lamp"
+    with pytest.raises(ConfigError, match="declare in hwc.json"):
+        new("lamp", source, root=root, rev="0" * 12)
+    config = json.loads((root / "hwc.json").read_text())
+    config["sim"]["joints"] = {"neck": {"parts": ["arm", "tip"], "point": [0, 0, 60], "axis": [0, 1, 0], "limits": [-30, 30]}}
+    (root / "hwc.json").write_text(json.dumps(config))
+    ok, lines = new("lamp", source, root=root)
+    assert ok and any("no mass in the design" in line for line in lines), lines
+    facts = json.loads((root / "assets" / "sim" / "machine.json").read_text())
+    assert [j["name"] for j in facts["joints"]] == ["neck"]
+
+
 def test_a_shipped_release_names_its_commit(tmp_path):
     (tmp_path / "COMMIT").write_text("0123456789abcdef0123\n")
     assert parse_describe(git_describe(tmp_path)) == ("0123456789ab", False)

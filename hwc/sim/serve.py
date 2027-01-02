@@ -7,9 +7,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from hwc.build import build as build_project
 from hwc.mj import Scene
 from hwc.project import ConfigError, load_project
-from hwc.schemas import Problem
 from hwc.serve import WEB
 from hwc.serve.lifecycle import serve_with_signals
 from hwc.serve.control.lease import Lease
@@ -17,6 +17,7 @@ from hwc.serve.simjoint import Joint
 from hwc.serve.simjoint.app import make_sim_app
 from hwc.serve.simjoint.host import SimJoints
 from hwc.serve.simjoint.plant import MujocoPlant
+from hwc.sim.model import inputs
 
 
 def joints_of(facts: dict) -> tuple[Joint, ...]:
@@ -28,9 +29,12 @@ def serve(root: Path, *, port: int | None, bind: str | None, state_dir: Path | N
     """Port, bind and state directory default to ops.json's `sim` service."""
     project = load_project(root)
     made, ops_file = project.assets / "sim" / "machine.json", project.root / "deploy" / "ops.json"
-    if not made.is_file() or not project.robot_json.is_file():
-        raise ConfigError(str(made), [Problem("assets", "the machine is not built", f"hwc build {project.root}")])
-    facts = json.loads(made.read_text())
+    facts = json.loads(made.read_text()) if made.is_file() else {}
+    if facts.get("inputs") != inputs(project) or not project.robot_json.is_file():  # the settings or the design changed
+        print("building: the machine's settings or design changed", flush=True)
+        if not (built := build_project(project)).ok:
+            raise ConfigError("hwc.json", built.errors)
+        facts = json.loads(made.read_text())
     ops = json.loads(ops_file.read_text()) if ops_file.is_file() else {}
     service = ops.get("services", {}).get("sim", {})
     port = port or service.get("port", 8790)

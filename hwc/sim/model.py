@@ -6,17 +6,21 @@ other key is optional and holds only what the source cannot know:
     "sim": {"design": "design.json", "omit": ["fit_coupon*"], "stand_mm": 40,
             "joints": {"hip": {"servo": "el05", "gear": 2, "park": 10, "home": 0, "vmax": 60, "limits": [-30, 30],
                                "label": "Hip", "amax": 400, "passive": false}}}
+A design whose parts are all fixed together declares its joints there (hwc.sim.declare).
 "arrange": "module:function" of the machine, called as (the export, read) -> links, edits the export before it is read.
 Angles are deg (slides mm). Closed loops of a design are held by hwc.sim.loops: their motors are the design's own. A joint whose motor the design does not show gets the "assumed" servo and says so."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from xml.etree import ElementTree
 
 import fast_simplification
 import mujoco
@@ -25,6 +29,7 @@ import numpy as np
 from hwc.parity import resolve
 from hwc.project import ConfigError, Project
 from hwc.schemas import Problem
+from hwc.sim.declare import candidates, declare
 from hwc.sim.design import BASE, STATIC, Link, Loop, load, read
 from hwc.sim.loops import close, float_handles, joints_in, settle
 
@@ -36,7 +41,7 @@ SAG_DEG = 6.0  # a servo gives its stall torque at this error (estimate)
 SWING = 60.0  # deg either side of home: a motor in a closed loop whose design states no limits (assumed)
 TURNS = 359.0  # deg: a joint allowed this far turns freely
 STAND_MM = 40.0  # a machine with wheels is held this far off the floor: balancing is not simulated
-KEYS = ("servo", "gear", "park", "home", "vmax", "limits", "label", "amax", "passive")
+KEYS = ("servo", "gear", "park", "home", "vmax", "limits", "label", "amax", "passive", "parts", "parent", "axis", "point", "slides")
 
 
 @dataclass
@@ -262,7 +267,8 @@ def from_design(links: list[Link], axes: list[Axis], stand_mm: float | None) -> 
         _geoms(spec, body, link, origin, keep)
     spec.worldbody.add_geom(name="floor", type=mujoco.mjtGeom.mjGEOM_PLANE, size=[1, 1, 0.01], contype=0, conaffinity=1,
                             rgba=[0.16, 0.17, 0.2, 1])
-    return spec, {"stand_mm": stand, "mass_kg": round(mass, 3)}
+    guessed = sorted({p.title.split()[0] for x in links if x.name != STATIC for p in x.parts if p.guessed})
+    return spec, {"stand_mm": stand, "mass_kg": round(mass, 3), "guessed_mass": guessed}
 
 
 def _massless(body: Any) -> float:
@@ -270,16 +276,34 @@ def _massless(body: Any) -> float:
     return 0.0
 
 
+def _urdf(path: Path) -> Any:
+    """MuJoCo drops a URDF's <visual> unless the file itself says otherwise: nothing would be left to draw."""
+    text = path.read_text()
+    if "discardvisual" not in text:
+        text = re.sub(r"(<robot\b[^>]*>)", r'\1<mujoco><compiler discardvisual="false"/></mujoco>', text, count=1)
+    child = mujoco.MjSpec.from_string(text)
+    child.modelfiledir = str(path.parent)
+    return child
+
+
 def from_model(path: Path) -> Any:
     """An MJCF or URDF of the machine's own, under a body named base."""
-    child = mujoco.MjSpec.from_file(str(path))
+    child = _urdf(path) if path.suffix == ".urdf" else mujoco.MjSpec.from_file(str(path))
     child.meshdir = str((path.parent / child.meshdir).resolve())
     if path.suffix != ".urdf" and child.body(BASE) is not None:
         return child
-    spec = mujoco.MjSpec()
-    spec.compiler.degree = child.compiler.degree
-    frame = spec.worldbody.add_body(name=BASE).add_frame()
-    spec.attach(child, prefix="", suffix="", frame=frame)
+    child.compile()
+    doc = ElementTree.fromstring(child.to_xml())  # not spec.attach: what it writes of a URDF does not load again
+    world = doc.find("worldbody")
+    assert world is not None
+    base = ElementTree.Element("body", name=BASE)
+    for item in list(world):
+        if item.tag in ("body", "site") or item.tag == "geom" and item.get("type") != "plane":
+            world.remove(item)
+            base.append(item)
+    world.append(base)
+    spec = mujoco.MjSpec.from_string(ElementTree.tostring(doc, encoding="unicode"))
+    spec.meshdir, spec.texturedir = child.meshdir, str((path.parent / child.texturedir).resolve())
     return spec
 
 
@@ -288,7 +312,7 @@ def model_axes(spec: Any, table: Mapping[str, Any]) -> list[Axis]:
     axes = []
     for i in range(m.njnt):
         j = m.joint(i)
-        if m.jnt_type[i] not in (mujoco.mjtJoint.mjJNT_HINGE, mujoco.mjtJoint.mjJNT_SLIDE):
+        if int(m.jnt_type[i]) not in (int(mujoco.mjtJoint.mjJNT_HINGE), int(mujoco.mjtJoint.mjJNT_SLIDE)):
             continue
         slides = bool(m.jnt_type[i] == mujoco.mjtJoint.mjJNT_SLIDE)
         unit = (lambda v: v * 1000) if slides else math.degrees
@@ -343,6 +367,16 @@ def machine_joints(axes: list[Axis]) -> list[dict[str, Any]]:
     return out
 
 
+class NoJoints(ConfigError):
+    """The design has nothing that moves, and the settings declare nothing: the folder is right, the joints are to write."""
+
+
+def _no_joints(doc: dict) -> NoJoints:
+    example = '{"sim": {"joints": {"left_hip": {"parts": ["leg_l*"], "point": [x, y, z], "axis": [0, 1, 0], "limits": [-45, 45]}}}}'
+    return NoJoints("design", [Problem("joints", "the design has no moving joint: declare in hwc.json what moves\n" + "\n".join(candidates(doc, SERVOS)),
+                                       f"add to hwc.json sim: {example} (\"parent\": another declared joint; \"slides\": true; \"servo\": one of {', '.join(SERVOS)}), then run hwc sim")])
+
+
 def compose(project: Project) -> tuple[Any, list[Axis], dict[str, Any]]:
     """-> (the MjSpec, its axes, facts); pure."""
     table = project.config["sim"]
@@ -350,8 +384,12 @@ def compose(project: Project) -> tuple[Any, list[Axis], dict[str, Any]]:
     loops: list[Loop] = []
     if "design" in table:
         doc, omit = load(project.root / table["design"]), tuple(table.get("omit", ()))
+        if declared := {n: t for n, t in joints.items() if "parts" in t}:
+            doc = declare(doc, declared)
         arrange = resolve(table["arrange"], project.root) if "arrange" in table else None
         links, loops = arrange(doc, lambda d: read(d, omit)) if arrange else read(doc, omit)
+        if not any(x.joints for x in links):
+            raise _no_joints(doc)
         axes = axes_of(links, joints, joints_in(links, loops))
         if loops:
             axes = float_handles(links, loops, axes, lambda ls, xs: from_design(ls, xs, table.get("stand_mm"))[0], Axis)
@@ -382,6 +420,17 @@ def _view(spec: Any, home: Mapping[str, float]) -> list[Any]:
     return [-55, 16, round(radius * 3400), [round(float(v) * 1000) for v in (lo + hi) / 2]]
 
 
+def inputs(project: Project) -> str:
+    """A hash of what the scene is made from: the settings, the design or model, and this code."""
+    table = project.config["sim"]
+    named = project.root / table.get("design", table.get("model", ""))
+    files = [named] if "design" in table else sorted(f for f in named.parent.rglob("*") if f.is_file())
+    h = hashlib.sha256(json.dumps(table, sort_keys=True).encode())
+    for f in [*files, *sorted(Path(__file__).parent.glob("*.py")), Path(__file__).with_name("servos.json")]:
+        h.update(f.read_bytes())
+    return h.hexdigest()[:16]
+
+
 def make(project: Project) -> dict[str, Any]:
     """Writes the scene hwc.json names, the home file and <assets>/sim/machine.json; -> the machine.json document."""
     spec, axes, facts = compose(project)
@@ -395,6 +444,6 @@ def make(project: Project) -> dict[str, Any]:
     (out / "home.json").write_text(json.dumps(home, indent=1) + "\n")
     note = "On a stand. Balancing is not simulated." if facts["stand_mm"] else ""
     title = project.config["sim"].get("title") or project.id.capitalize()
-    doc = {"view": _view(spec, home["joints"]), "title": title, "joints": machine_joints(axes), "passive": [a.name for a in axes if not a.servo], "note": note, **facts}
+    doc = {"view": _view(spec, home["joints"]), "title": title, "joints": machine_joints(axes), "passive": [a.name for a in axes if not a.servo], "note": note, "inputs": inputs(project), **facts}
     (out / "machine.json").write_text(json.dumps(doc, indent=1) + "\n")
     return doc

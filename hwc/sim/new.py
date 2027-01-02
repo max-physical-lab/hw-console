@@ -7,20 +7,25 @@ import json
 import re
 import shutil
 import subprocess
+import tempfile
 from importlib.metadata import distribution
 from pathlib import Path
 from typing import Any
 
+import fast_simplification
 import mujoco
+import numpy as np
 
 import hwc
 from hwc.build import Result, build
 from hwc.project import ConfigError, load_project
 from hwc.schemas import Problem
-from hwc.sim.model import compose, machine_joints
+from hwc.sim.design import DENSITY
+from hwc.sim.model import NoJoints, compose, machine_joints
 
 HWC_GIT = "https://github.com/max-physical-lab/hw-console"
 MODELS = (".xml", ".urdf", ".mjcf")
+STL_FACES = 200_000  # MuJoCo's limit of one STL
 
 
 def _fail(where: str, message: str, fix: str | None = None) -> ConfigError:
@@ -50,6 +55,21 @@ def _model_files(source: Path) -> list[Path]:
     return sorted(set(files))
 
 
+def _thin(path: Path) -> None:
+    """A binary STL with more faces than MuJoCo loads is simplified in place."""
+    data = path.read_bytes()
+    count = int.from_bytes(data[80:84], "little")
+    if count <= STL_FACES or len(data) != 84 + 50 * count:  # an ASCII file is left to MuJoCo to refuse
+        return
+    facet = np.dtype([("normal", "<f4", 3), ("v", "<f4", (3, 3)), ("extra", "<u2")])
+    corners = np.frombuffer(data, facet, count, 84)["v"].reshape(-1, 3)
+    points, at = np.unique(corners, axis=0, return_inverse=True)
+    points, faces = fast_simplification.simplify(points, at.reshape(-1, 3).astype(np.int32), target_count=STL_FACES * 3 // 4)
+    out = np.zeros(len(faces), facet)
+    out["v"] = points[faces]
+    path.write_bytes(data[:80] + len(faces).to_bytes(4, "little") + out.tobytes())
+
+
 def _take(source: Path, root: Path) -> dict[str, str]:
     """Copies the source into the machine's folder; -> the key of hwc.json's `sim` that names it."""
     if source.suffix == ".json":
@@ -63,6 +83,8 @@ def _take(source: Path, root: Path) -> dict[str, str]:
         to.parent.mkdir(parents=True, exist_ok=True)
         if f != to.resolve():
             shutil.copyfile(f, to)
+        if to.suffix.lower() == ".stl":
+            _thin(to)
     return {"model": f"model/{source.name}"}
 
 
@@ -124,6 +146,8 @@ def _report(root: Path, built: Result) -> list[str]:
     facts = json.loads((load_project(root).assets / "sim" / "machine.json").read_text())
     lines = [f"{j['name']:<16} {'mm ' if j['slides'] else 'deg'} {_range(j):<14} {j['servo']}{'  (assumed)' if j['assumed'] else ''}" for j in facts["joints"]]
     lines.append(f"mass {facts['mass_kg']:.2f} kg" if "mass_kg" in facts else "mass: the model's own")
+    if guessed := facts.get("guessed_mass"):
+        lines.append(f"no mass in the design, weighed as {DENSITY} g/cm3: {len(guessed)} parts ({', '.join(guessed[:8])}{', ...' if len(guessed) > 8 else ''})")
     if loops := facts.get("loops"):
         lines.append(f"closed {loops['count']} loops: {loops['residual_mm']:.3f} mm open at home under gravity, {loops['realtime']:.0f}x real time; "
                      f"{len(facts['passive'])} joints follow (drag the motors' side of a loop; the parts the loops carry do not drag)")
@@ -143,6 +167,30 @@ def _range(j: dict[str, Any]) -> str:
     return f"{j['lo'] * k:.0f} .. {j['hi'] * k:.0f}"
 
 
+def _fresh(root: Path, name: str, source: Path, port: int, like: Path | None, rev: str | None) -> tuple[Result, list[str]]:
+    """Makes and builds the folder beside `root` and moves it there only when it built: a failure leaves nothing behind."""
+    with tempfile.TemporaryDirectory(dir=root.parent, prefix=f".{root.name}.") as tmp:
+        work = Path(tmp) / root.name
+        _create(work, name, source, port, like, rev)
+        lines = [f"made {root}"]
+        if like and subprocess.run(["uv", "lock", "-q"], cwd=work).returncode:  # the host installs from it
+            lines.append("uv lock failed: run it before the first deploy")
+        try:
+            built = build(load_project(work))
+        except NoJoints:  # the folder is where the joints get written: keep it
+            _keep(work, root)
+            raise
+        if built.ok:
+            _keep(work, root)
+    return built, lines
+
+
+def _keep(work: Path, root: Path) -> None:
+    root.mkdir(parents=True, exist_ok=True)
+    for item in work.iterdir():
+        shutil.move(item, root / item.name)
+
+
 def new(name: str, source: Path, *, root: Path | None = None, port: int = 8790, like: Path | None = None, rev: str | None = None) -> tuple[bool, list[str]]:
     """-> (built, the lines to print)."""
     if not re.fullmatch(r"[a-z][a-z0-9-]*", name):
@@ -150,23 +198,16 @@ def new(name: str, source: Path, *, root: Path | None = None, port: int = 8790, 
     if not source.is_file():
         raise _fail("--from", f"{source} is no file")
     root = (root or Path(name)).resolve()
-    again = (root / "hwc.json").is_file()
-    if again:
-        old = _joints(root)
+    if (root / "hwc.json").is_file():
+        try:
+            old = _joints(root)
+        except ConfigError:  # a machine still waiting for its joints
+            old = {}
         _take(source.resolve(), root)
         lines = _diff(old, _joints(root))
-    else:
-        fresh = not root.exists()
-        _create(root, name, source.resolve(), port, like, rev)
-        lines = [f"made {root}"]
-        if like and subprocess.run(["uv", "lock", "-q"], cwd=root).returncode:  # the host installs from it
-            lines.append("uv lock failed: run it before the first deploy")
-    try:
         built = build(load_project(root))
-    except ConfigError:
-        if not again and fresh:  # a refused design leaves no half-made machine behind
-            shutil.rmtree(root)
-        raise
+    else:
+        built, lines = _fresh(root, name, source.resolve(), port, like, rev)
     if built.ok:
         service = json.loads((root / "deploy" / "ops.json").read_text())["services"]["sim"]
         lines += _report(root, built) + ["", f"try it: uv run hwc sim {root}    (http://127.0.0.1:{service['port']}/)"]
