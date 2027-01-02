@@ -103,8 +103,8 @@ def _joints(doc: dict) -> list[Joint]:
     return out
 
 
-def _refused(message: str) -> ConfigError:
-    return ConfigError("design", [Problem("joints", message, "leave parts out with hwc.json sim.omit, or write an MJCF and name it in sim.model")])
+def _refused(message: str, fix: str = "leave parts out with hwc.json sim.omit, or write an MJCF and name it in sim.model") -> ConfigError:
+    return ConfigError("design", [Problem("joints", message, fix)])
 
 
 def _tree(moving: list, rigid: _Sets) -> tuple[int, dict[int, tuple[int, range]]]:
@@ -171,7 +171,7 @@ def read(path: Path, omit: tuple[str, ...] = ()) -> list[Link]:
     if not str(doc.get("format", "")).startswith("built "):
         raise ValueError(f'{path.name}: not a design export (format "built 1"); export the design to a .json')
     if doc["plan"]["linkage"].get("closes"):
-        raise _refused("the design closes a loop of joints: closed chains are not imported")
+        raise _refused("the design closes a loop of joints: closed chains are not imported", "write an MJCF with `connect` equalities: hwc new --from it")
     names = [n for n, _ in doc["plan"]["bodies"]]
     bodies = {b["id"].split("#", 1)[1]: b for b in doc["bodies"]}
     kept = {n for n in names if not any(fnmatch.fnmatch(n, p) for p in omit)}  # a plan entry may be a joint point without a body

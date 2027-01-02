@@ -151,11 +151,17 @@ def new(name: str, source: Path, *, root: Path | None = None, port: int = 8790, 
         _take(source.resolve(), root)
         lines = _diff(old, _joints(root))
     else:
+        fresh = not root.exists()
         _create(root, name, source.resolve(), port, like, rev)
         lines = [f"made {root}"]
         if like and subprocess.run(["uv", "lock", "-q"], cwd=root).returncode:  # the host installs from it
             lines.append("uv lock failed: run it before the first deploy")
-    built = build(load_project(root))
+    try:
+        built = build(load_project(root))
+    except ConfigError:
+        if not again and fresh:  # a refused design leaves no half-made machine behind
+            shutil.rmtree(root)
+        raise
     if built.ok:
         service = json.loads((root / "deploy" / "ops.json").read_text())["services"]["sim"]
         lines += _report(root, built) + ["", f"try it: uv run hwc sim {root}    (http://127.0.0.1:{service['port']}/)"]
