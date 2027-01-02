@@ -90,7 +90,7 @@ DRIVES = (
 POWER_STATES = ("booting", "off", "enabling", "on", "stopped", "fault", "clearing")
 # Why a power action is refused while a drive turns, in the firmware's words (fw_power.c at_rest): the host's own rule says the same, and the
 # board's refusal is known by it (its reply carries no code).
-MOVING = "the machine is moving (stop, let it come to rest)"
+MOVING = "the platform is moving (stop, let it come to rest)"
 
 
 def board_refusal(words: str) -> ValueError:
