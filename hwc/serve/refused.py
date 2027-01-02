@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 from typing import Any, TypeGuard
 
+JOURNAL_LATE = "journal_late"  # the job journal's disk did not take the intent in time (hwc.serve.machine.jobs)
 HOLD_ENDED = "hold_ended"  # the bench hold a start was sent under ended before its install (hwc.serve.control.bench)
 
 
