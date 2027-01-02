@@ -2,7 +2,7 @@
 # The boot-loop drill (core/fw_bootloop.c, the acceptance of #808's follow-up): the drill image faults before the USB is up on every boot; the chip must reset by the
 # watchdog FW_BOOTLOOP_N times and go into the ROM's DFU by itself, and a good image must then be flashed over it with no person at the board.
 #   sh firmware/g474/bootdrill.sh <drill firmware.bin (a *_bootdrill env)> <good firmware.bin (its production env)>
-# The board is SP2_BUILD_MACHINE's (default: the only folder of machines/).
+# The board is SP2_BUILD_MACHINE's (default: the one folder of machines/ that has environments).
 # A board on the bench with the machine off (Release first): the run resets the chip a few times and ends with the good image running. Which way the board went is printed:
 #   PASS 1/2 (breaker): the DFU device appeared within DFU_S of the drill's start: the breaker did its job; PASS 2/2 follows when the good image's serial port is back.
 #   FAIL (fallback): the serial port appeared first: the breaker did not fire and the drill's own escape (core/fw_bootdrill.h: it stops faulting after FW_BOOTDRILL_MAX boots)
@@ -12,7 +12,7 @@
 # closed terminal or pipe) the good image is written back, no person needed (#1090, #1128); only SIGKILL or a power cut escapes that: then run flash.sh with it.
 set -eu
 drill=${1:?usage: bootdrill.sh <drill.bin> <good.bin>}
-machine=${SP2_BUILD_MACHINE:-$(ls "$(dirname "$0")/machines")}
+machine=${SP2_BUILD_MACHINE:-$(cd "$(dirname "$0")/machines" && for f in */envs.ini; do echo "${f%/*}"; done)} # (a folder without envs.ini is a test fixture)
 good=${2:?usage: bootdrill.sh <drill.bin> <good.bin>}
 here=$(dirname "$0")
 dfu=$(command -v dfu-util || echo "$HOME/.platformio/packages/tool-dfuutil/bin/dfu-util")
