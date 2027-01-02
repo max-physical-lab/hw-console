@@ -3,27 +3,19 @@
 # leaves into it. A board already in DFU (BOOT pin, or a dead image) is flashed as is. The image must be the board's
 # (target.py): by the serial port's product string, or in DFU by SP2_BUILD_MACHINE=<a folder of machines/> and the flash size.
 #   sh firmware/g474/flash.sh <firmware.bin>     (build: sh tools/pio.sh run -d firmware/g474 -e <env>)
-#   sh firmware/g474/flash.sh --read-only <dir>  (a board in DFU: id, option bytes, the whole old firmware; writes nothing)
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-# SP2_PYTHON: on a computer without the project's uv environment (the a board's own computer), a python that has pyserial
+# SP2_PYTHON: on a computer without the project's uv environment, a python that has pyserial
 target() { ${SP2_PYTHON:-uv run --frozen --no-sync --project "$here/../.." python} "$here/target.py" "$@"; }
 # --no-port-wait: do not wait for the serial port after the image is written (an image that does not bring one up: firmware/g474/bootdrill.sh)
 wait_port=1
 if [ "${1:-}" = --no-port-wait ]; then wait_port=0; shift; fi
-verb=
-if [ "${1:-}" = --read-only ]; then verb=read-only; shift; fi
-bin=${1:?usage: flash.sh [--no-port-wait] <firmware.bin> | --read-only <dir>}
-[ "$verb" = read-only ] || [ -f "$bin" ] || { echo "no such file: $bin (pio builds to firmware/g474/.pio/build/<env>/firmware.bin)" >&2; exit 1; }
+bin=${1:?usage: flash.sh [--no-port-wait] <firmware.bin>}
+[ -f "$bin" ] || { echo "no such file: $bin (pio builds to firmware/g474/.pio/build/<env>/firmware.bin)" >&2; exit 1; }
 # dfu-util: the PATH's, else PlatformIO's own (tool-dfuutil: felix has no other; 11-30 a missing one read as "never entered DFU")
 dfu=$(command -v dfu-util || echo "$HOME/.platformio/packages/tool-dfuutil/bin/dfu-util")
 [ -x "$dfu" ] || { echo "no dfu-util (brew install dfu-util, or pio's tool-dfuutil)" >&2; exit 1; }
 in_dfu() { "$dfu" -l 2>/dev/null | grep -q '0483:df11'; }
-if [ "$verb" = read-only ]; then
-    in_dfu || { echo "no DFU device: hold BOOT while plugging the board in" >&2; exit 1; }
-    target read-only "$dfu" "$bin"
-    exit
-fi
 named=${SP2_BUILD_MACHINE:-}
 machine=$(target image "$bin" "$named")
 identified=0
