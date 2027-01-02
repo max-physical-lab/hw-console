@@ -45,7 +45,7 @@ SECTIONS: dict[str, dict[str, type]] = {  # the insides of the sections the shel
     "backup": {"dest": str, "log_max_mb": int, "archive": dict, "alert_cmd": str, "retain": list, "volume": dict, "mirror": dict},
     "power": {"driving": list, "safe": list, "release_holds_pose": bool},  # the session's state words (hwc/serve/deployinfo.py power_words); release_holds_pose()
 }
-SHIP_KEYS: dict[str, type] = {"paths": list, "pack_cmd": str}  # deploy.ship: pack here and send (deploy-ship.sh)
+SHIP_KEYS: dict[str, type] = {"paths": list, "pack_cmd": str, "hosts": list}  # deploy.ship: pack here and send (deploy-ship.sh)
 VOLUME_KEYS: dict[str, type] = {"sentinel": str}
 MIRROR_KEYS: dict[str, type] = {"dest": str, "sentinel": str}  # backup.mirror: a pure backup drive (backup-mirror.sh)
 ARCHIVE_KEYS: dict[str, type] = {"globs": list, "local_h": int, "index": str}

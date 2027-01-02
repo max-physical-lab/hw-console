@@ -6,7 +6,7 @@
 #                              release.sha256 go with it over ssh (only the files the host lacks: shipstore.py); the host checks it and names it <deploys>/<slug>-<sha12>
 #   <service> <sha|main>       the release's own deploy.sh switches on the host (a lost connection does not stop it); a live one is tagged here
 #   status                     the host's answer, against HEAD here: this checkout's tools and hooks are sent to a temporary directory and removed
-hosts=$(jq -r '[.services[] | select(.label) | .host] | unique | .[]' "$hwc_ops")  # every host a service runs on
+hosts=$(jq -r '(.deploy.ship.hosts // [.services[] | select(.label) | .host] | unique) | .[]' "$hwc_ops")  # deploy.ship.hosts, else every host a service runs on
 at_host() {  # at_host <name>: aim `remote` at that host; its own deploy_dir and state_dir when the table gives it one
   hname=$1
   target=$(jq -r --arg h "$hname" '.hosts[$h].ssh // empty' "$hwc_ops")
