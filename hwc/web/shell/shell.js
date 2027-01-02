@@ -10,6 +10,7 @@ import { address, frameUrl, passed, resolve, VIEWS } from './route.js';
 const POLL_MS = 2000;
 const STOP_MS = 1500; // a Stop not confirmed by then is said to be unconfirmed
 const SAID_MS = 5000;
+const READY_MS = 3000; // a frame by the IPv6 spelling that has said nothing by then is reloaded by the plain address
 const WARM_MS = 1500; // the other machines' pages start this long after the one on screen, so it has the line first
 const PICTURE = 'hwc.portrait.'; // + machine id: its model's picture, as its own page last drew it (kept: a machine that is off has one)
 
@@ -17,6 +18,11 @@ const PICTURE = 'hwc.portrait.'; // + machine id: its model's picture, as its ow
 const kept = (id) => { try { return localStorage.getItem(PICTURE + id) ?? ''; } catch { return ''; } };
 /** @param {string} id @param {string} picture */
 const keep = (id, picture) => { try { localStorage.setItem(PICTURE + id, picture); } catch { /* shown for this visit only */ } };
+
+/** What this address's own pages keep in the browser (not the shell's pictures), for a frame of theirs under another address. */
+function carried() {
+  try { return `hwc.carry:${JSON.stringify(Object.fromEntries(Object.entries(localStorage).filter(([k]) => !k.startsWith(PICTURE))))}`; } catch { return ''; }
+}
 
 /** One choice of a few, each a link to a place. @param {string} label */
 function choices(label) {
@@ -67,7 +73,8 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
   stage.append(empty, system.root);
   root.append(bar, stage);
 
-  /** @type {Map<string, { node: HTMLIFrameElement, said: Record<string, any>, url: string }>} */
+  let plainOnly = false; // this browser (or what is between) does not open the IPv6 spelling
+  /** @type {Map<string, { node: HTMLIFrameElement, said: Record<string, any>, url: string, heard?: boolean }>} */
   const frames = new Map();
   let machines = /** @type {import('./route.js').Machine[]} */ ([]);
   let computers = /** @type {{ name: string }[]} */ ([]);
@@ -111,8 +118,22 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
     // a hub that does not run gets no frame (a browser's error page is not a view of the app); one that came back is loaded then
     if (f || h.up === false) return f;
     const node = el('iframe', { class: 'off', title: `${machine.title} ${h.name} ${view}`, allow: 'clipboard-write; fullscreen' });
-    f = { node, said: {}, url: frameUrl(h, view, extra, location.hostname) };
+    const plain = frameUrl(h, view, extra);
+    f = { node, said: {}, url: plainOnly ? plain : frameUrl(h, view, extra, location.hostname) };
     extra = [];
+    if (f.url !== plain) {
+      if (new URL(h.url).origin === location.origin) node.name = carried();
+      // a page that stays blank is worse than an unprotected Stop: silent while its hub answers, it is loaded the plain way, once
+      const made = f;
+      setTimeout(() => {
+        if (made.heard) return;
+        fetch(new URL('/api/deploy', h.url).href, { mode: 'no-cors', signal: AbortSignal.timeout(STOP_MS) }).then(() => {
+          if (made.heard) return;
+          plainOnly = true;
+          node.src = made.url = plain;
+        }, () => {}); // the hub does not answer either: not the address's fault
+      }, READY_MS);
+    }
     node.addEventListener('load', () => {
       send(f, { type: 'theme', theme: getTheme() });
       send(f, { type: 'show', on: key === id });
@@ -202,10 +223,12 @@ export function startShell({ get, root = document.body, poll = POLL_MS, post = (
   }
 
   window.addEventListener('message', (e) => {
-    if (e.data?.hwc !== 'shell' || e.data.type !== 'report') return;
+    if (e.data?.hwc !== 'shell') return;
     const found = [...frames].find(([, o]) => o.node.contentWindow === e.source);
     if (!found) return;
     const [id, f] = found;
+    f.heard = true;
+    if (e.data.type !== 'report') return;
     const { hwc: _h, type: _t, picture, ...said } = e.data;
     f.said = said;
     const machine = id.split('/')[0];

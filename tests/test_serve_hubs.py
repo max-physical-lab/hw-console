@@ -4,7 +4,7 @@ import asyncio
 import socket
 
 from aiohttp import web
-from aiohttp.test_utils import TestClient, TestServer
+from aiohttp.test_utils import TestClient, TestServer, make_mocked_request
 
 from hwc.serve import access, hubs
 
@@ -112,3 +112,20 @@ def test_an_address_written_as_ipv6_is_the_same_host():
     allow = access.Allow.parse("", "100.64.0.2", siblings=[8731])
     assert access.canonical("::ffff:6440:2") == "100.64.0.2"
     assert access.canonical("::ffff:6440:2") in allow.hosts and access.canonical("::ffff:6440:3") not in allow.hosts
+
+
+def test_the_ipv6_spelling_opens_this_servers_own_address_alone():
+    allow = access.Allow.parse("100.64.0.9", "100.64.0.2")
+
+    def why(host):
+        return allow.why(make_mocked_request("GET", "/", headers={"Host": host}, transport=_Peer("100.64.0.9")))
+
+    assert why("[::ffff:6440:2]:8730") is None and why("[::ffff:6440:3]:8730")
+
+
+class _Peer:
+    def __init__(self, ip):
+        self.ip = ip
+
+    def get_extra_info(self, name, default=None):
+        return (self.ip, 5000) if name == "peername" else default

@@ -1,7 +1,8 @@
 // A machine's page inside the app shell (web/shell/shell.js): `?embed=1` in a frame. The shell owns the bar (which machine, which hub,
 // the view, the state, who drives, Stop), so the page hides its own switcher and title and tells the shell what the bar shows.
 // hwc's console, lease and power card report by themselves; a page built otherwise calls embed({stop}) and report().
-//   page -> shell  {hwc:'shell', type:'report', state?, tone?, driver?, both?}
+//   page -> shell  {hwc:'shell', type:'ready'}: it opened (the shell else reloads it by the hub's plain address)
+//                  {hwc:'shell', type:'report', state?, tone?, driver?, both?}
 //   shell -> page  {hwc:'shell', type:'stop' | 'show' | 'theme' | 'both', on?, theme?}
 import { setTheme } from '../shared/theme.js';
 
@@ -67,7 +68,21 @@ function throttleHidden() {
   window.cancelAnimationFrame = (id) => { if (!waiting.delete(id)) cancel(id); };
 }
 
+/** What the pages of this address kept before the shell framed them by another one (frameUrl): handed in as the frame's name, written
+ * once, never over what is here. Before any page code reads its store: this module's users evaluate after it. */
+function takeOver() {
+  if (!window.name.startsWith('hwc.carry:')) return;
+  try {
+    if (localStorage.getItem('hwc.carried') === null) {
+      for (const [k, v] of Object.entries(JSON.parse(window.name.slice('hwc.carry:'.length)))) if (localStorage.getItem(k) === null) localStorage.setItem(k, String(v));
+      localStorage.setItem('hwc.carried', '1');
+    }
+  } catch { /* a blocked or full store: the page starts fresh */ }
+}
+
 if (embedded) {
+  takeOver();
+  window.parent.postMessage({ hwc: 'shell', type: 'ready' }, '*');
   throttleHidden();
   document.documentElement.dataset.embed = '';
   window.addEventListener('message', (e) => {
