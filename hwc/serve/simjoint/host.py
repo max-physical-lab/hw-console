@@ -275,7 +275,7 @@ class SimJoints(Live):
         fields = {k: v for k, v in state.items() if k not in ("q", "at", "base")}
         frame = {
             "type": "frame", "t": round(self.t, 4), "w": round(time.monotonic(), 3), "q": state["q"], "mode": "idle",
-            "paused": self.paused, "k": self.k, "machine": {"link": "connected"},
+            "paused": self.paused, "k": self.k, "power": "on" if power == "on" else "off", "machine": {"link": "connected"},
             "host": {"qTarget": [round(v, 5) for v in target], "activity": activity, "script": name,
                      "power": {"state": power, "drives": ["off" if power == "off" else "on"] * len(self.joints), "fault": None}},
             "power_can": {"enable": "already_on" if power == "on" else None, "clear": "nothing_to_clear",
