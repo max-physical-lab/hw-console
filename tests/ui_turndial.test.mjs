@@ -67,6 +67,10 @@ test('a tilt arc: a degree is a degree from zero, counted the other way, never p
   box.value = '12.34';
   box.dispatchEvent(new Event('change'));
   assert.deepEqual(asked, [30, 80, -35, 12.3]);
+  box.value = '999';
+  box.dispatchEvent(new Event('input'));
+  box.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
+  assert.equal(box.value, '12.3', 'Escape drops what was typed');
   assert.equal(dial.root.querySelectorAll('button').length, 0);
   Object.defineProperty(document, 'activeElement', { configurable: true, get: () => null });
   fire('wheel', { deltaY: -100, deltaX: 0 });

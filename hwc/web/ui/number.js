@@ -1,6 +1,6 @@
 // A number box (hwc/web/ui/number.js). Its value takes the slider's path (value.js): set(x) and bounds() quantize to the step grid
 // anchored at min and clamp under the grid's end. A typed value is quantized on change (enter, blur); an empty or invalid entry falls
-// back to the value in effect; onChange(x) fires once per commit whose value differs from the value in effect before it (an entry that
+// back to the value in effect, and so does Escape; onChange(x) fires once per commit whose value differs from the value in effect before it (an entry that
 // settles to the same value does not fire). set() and bounds() fire nothing. While the user types, set() and bounds() leave the text in
 // the box until the entry settles (change or blur); lock() settles it too (the box shows the value in effect). A locked control's value
 // cannot change (the user cannot type; set() still paints it); uncommitted typing is discarded. Every number given (min, max, value, the
@@ -54,6 +54,7 @@ export function numberField({ label, unit = '', min, max, step, value = 0, onCha
   fitChars(input, String(cur));
   input.addEventListener('input', () => { typing = true; });
   input.addEventListener('blur', settleBox);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Escape') settleBox(); }); // typed and thought better: the value in effect
   input.addEventListener('change', () => {
     const raw = input.value.trim();
     const x = raw === '' ? NaN : Number(raw);
