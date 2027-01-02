@@ -6,3 +6,4 @@
 #define FW_ESP 0
 #define FW_RATIO_OF(i) ((i) ? 4.0 : 6.0)
 #define FW_MAX_TURNS 32000
+#define FW_DIAG_TEXT_N 2816 /* the log's text, bytes */

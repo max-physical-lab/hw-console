@@ -200,7 +200,8 @@ def _inertial(body: Any, link: Link, origin: np.ndarray) -> float:
 
 
 def _welded(tris: np.ndarray, keep: float) -> tuple[np.ndarray, np.ndarray]:
-    v, inv = np.unique(np.round(tris.reshape(-1, 3), 3), axis=0, return_inverse=True)[:2]
+    found = np.unique(np.round(tris.reshape(-1, 3).astype(np.float64), 3), axis=0, return_inverse=True)
+    v, inv = np.asarray(found[0], np.float64), np.asarray(found[1])
     f = inv.reshape(-1, 3)
     f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]
     want = max(600, int(keep * len(f)))
@@ -374,7 +375,7 @@ class NoJoints(ConfigError):
 
 
 def _no_joints(doc: dict) -> NoJoints:
-    example = '{"sim": {"joints": {"left_hip": {"parts": ["leg_l*"], "point": [x, y, z], "axis": [0, 1, 0], "limits": [-45, 45]}}}}'
+    example = '{"sim": {"joints": {"first_joint": {"parts": ["link_a*"], "point": [x, y, z], "axis": [0, 1, 0], "limits": [-45, 45]}}}}'
     return NoJoints("design", [Problem("joints", "the design has no moving joint: declare in hwc.json what moves\n" + "\n".join(candidates(doc, SERVOS)),
                                        f"add to hwc.json sim: {example} (\"parent\": another declared joint; \"slides\": true; \"servo\": one of {', '.join(SERVOS)}), then run hwc sim")])
 

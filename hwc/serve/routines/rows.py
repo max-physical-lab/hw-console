@@ -4,6 +4,8 @@ the machine's own verb."""
 
 from __future__ import annotations
 
+from typing import Any
+
 from hwc.serve.verbs import ClientOpt, Verb, args
 
 SAVE = ClientOpt(
@@ -28,8 +30,8 @@ def rows(
 ) -> tuple[Verb, ...]:
     """The five rows. `generators`: the names, for the help; `judged`: what a compile does with the table; `said`, `client_opts`, `options`: what a
     machine's command line adds to a compile."""
-    quiet = dict(lease="free", paused_ok=True, data=True, drives=False, scope="motion")
-    read = dict(lease="free", paused_ok=True, data=True, observe=True)
+    quiet: dict[str, Any] = dict(lease="free", paused_ok=True, data=True, drives=False, scope="motion")
+    read: dict[str, Any] = dict(lease="free", paused_ok=True, data=True, observe=True)
     return (
         Verb(
             "routines",

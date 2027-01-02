@@ -7,3 +7,4 @@
 #define FW_RATIO 16
 #define FW_RATIO_OF(i) FW_RATIO
 #define FW_MAX_TURNS 20
+#define FW_DIAG_TEXT_N 4736 /* the log's text, bytes */

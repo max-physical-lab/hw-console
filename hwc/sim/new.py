@@ -64,7 +64,8 @@ def _thin(path: Path) -> None:
         return
     facet = np.dtype([("normal", "<f4", 3), ("v", "<f4", (3, 3)), ("extra", "<u2")])
     corners = np.frombuffer(data, facet, count, 84)["v"].reshape(-1, 3)
-    points, at = np.unique(corners, axis=0, return_inverse=True)
+    found = np.unique(corners, axis=0, return_inverse=True)
+    points, at = np.asarray(found[0]), np.asarray(found[1])
     points, faces = fast_simplification.simplify(points, at.reshape(-1, 3).astype(np.int32), target_count=STL_FACES * 3 // 4)
     out = np.zeros(len(faces), facet)
     out["v"] = points[faces]
