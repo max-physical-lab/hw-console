@@ -21,6 +21,9 @@ from .servo import load, with_vdc
 # The friction constraint's softness (dof solref, solimp): MuJoCo's default (0.02, 0.9-0.95) creeps under a held load at
 # 0.44 deg/s; these 2e-4 deg/s.
 HOLD_SOLREF, HOLD_SOLIMP = (0.001, 1.0), (0.999, 0.9999, 0.001, 0.5, 2.0)
+# A model no drive holds or turns, whose joints have been below REST_RAD_S for REST_S, stays as it is until a drive is enabled: its
+# physics is not computed and its clock moves up to QUIET_S at once (the drives still take and answer their frames).
+REST_RAD_S, REST_S, QUIET_S = 1e-3, 0.5, 1e-3
 
 
 class Plant(Protocol):
@@ -140,6 +143,8 @@ class MjcfPlant:
         )  # (stiff: friction holds, no creep)
         self.drives = _links(servo_p, abs0, clocks, log)
         self._mj_step = mujoco.mj_step
+        self._calm = 0  # steps in a row at rest with no drive enabled
+        self._rest, self._quiet = round(REST_S / self.dt), round(QUIET_S / self.dt)
 
     @property
     def t(self) -> float:
@@ -153,10 +158,21 @@ class MjcfPlant:
             qfrc[v] = nj * dv.step(t, n * qpos.item(q), n * qvel.item(v))
         self._mj_step(self.m, d)
         self.s += 1
+        still = not any(dv.enabled for dv in self.drives) and all(abs(qvel.item(v)) < REST_RAD_S for _, v, _, _ in self._axes)
+        self._calm = self._calm + 1 if still else 0
 
     def run_to(self, s: int) -> None:
-        if self.s < s:
+        if self.s >= s:
+            return
+        if self._calm < self._rest:
             self.step()
+            return
+        self.s = min(s, self.s + self._quiet)
+        t, qpos = self.t, self.d.qpos
+        for dv, (q, _, n, _) in zip(self.drives, self._axes, strict=True):
+            dv.step(t, n * qpos.item(q), 0.0)
+        if any(dv.enabled for dv in self.drives):
+            self._calm = 0
 
     def outputs(self) -> np.ndarray:
         return self.d.qpos[self.adr].copy()

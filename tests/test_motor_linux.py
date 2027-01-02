@@ -238,3 +238,20 @@ def test_a_loaded_axis_does_not_sag_while_its_controller_is_killed_and_goes_on_w
     )
     assert sag <= 0.2
     np.testing.assert_allclose(host.q(), goal, atol=math.radians(0.2))
+
+
+@pytest.mark.parametrize("host", [("--mjcf", str(PAIR / "loaded.xml"))], indirect=True)
+def test_a_released_machine_left_alone_takes_the_next_enable_where_it_stood(host):
+    host.switch_on_and_enable()
+    host.move([0.3, 0.0], 2.0)
+    host.send(wire.PowerCmd(5, "release", None))
+    host.until("off", 10)
+    host.rest(3.0)  # (past plants.REST_S: the model's physics rests)
+    q = host.q()
+    host.send(wire.PowerCmd(6, "enable", None))
+    host.until("on", 15)
+    host.rest(1.0)
+    assert host.status.state == "on", host.status.fault
+    assert host.health.misses == (0, 0)
+    np.testing.assert_allclose(host.q(), q, atol=math.radians(0.2))
+    host.move([0.0, math.radians(5)], 1.0)
