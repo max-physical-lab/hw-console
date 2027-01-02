@@ -14,6 +14,7 @@ import { makeProps } from './props.js';
 export async function startOperator({ title = document.title, scenes = [], follow = true, view = null, onHello = (..._a) => {}, onFrame = (..._a) => {},
   onMessage = (..._a) => {}, onLink = (..._a) => {}, onGround = null, setup = async (..._a) => {}, status = null, ...bootOptions } = {}) {
   let views = null, ctx = null, bar = null, link = null, first = null, scene = null, props = null, markers = null, last = null, overview = null, cam = null;
+  let centred = false; // a walker may have walked off before this page loaded: the first frame aims the view at it, then following keeps it
   let pending = null; // Keep the still frame when a paused session joins during asset loading.
   const ready = new Promise((resolve) => { first = resolve; });
   let initialized = false;
@@ -24,6 +25,11 @@ export async function startOperator({ title = document.title, scenes = [], follo
     props.frame(m);
     markers.show(m.nav ?? []);
     bar.state(m);
+    if (!centred && follow && view && m.base) {
+      centred = true;
+      cam.look(view[0], view[1], { dist: view[2], at: [m.base.p[0], m.base.p[1], view[3]?.[2] ?? 100], now: true });
+      ctx.v.follow(true);
+    }
     onFrame(m, ctx);
   }
   link = makeLink({
