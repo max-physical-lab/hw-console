@@ -52,3 +52,6 @@
 /* windows on the control page's desk (look/desk.css): no rail — the mark
    before the name says the kind; the lift is the surface's, higher dragged */
 .win.card, .win.panel { box-shadow: var(--lift); }
+
+/* inside the app shell (web/shell/): its bar names the machine and the view, and sets the theme */
+html[data-embed] .dock-left > .sys .title { display: none; }
