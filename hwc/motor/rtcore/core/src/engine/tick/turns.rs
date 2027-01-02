@@ -68,11 +68,13 @@ impl Turns {
         } else if t - self.since >= dwell {
             (self.anchor, self.spent) = (*read, false);
         }
-        self.spent |= (0..AXES).any(|i| {
-            let accel = SLOW_SHARE * ACCEL_LIM[i].to_radians();
-            let stop = velocity[i] * velocity[i] / (2.0 * accel);
-            (read[i] - self.anchor[i]).abs() + stop >= TURN_BUDGET[i]
-        });
+        // An uploaded path has one time base: every axis takes as long to stop as the slowest. Twice the straight ramp's distance, for a
+        // path that is still speeding up.
+        let ramp = (0..AXES)
+            .map(|i| velocity[i].abs() / (SLOW_SHARE * ACCEL_LIM[i].to_radians()))
+            .fold(0.0, f64::max);
+        self.spent |= (0..AXES)
+            .any(|i| (read[i] - self.anchor[i]).abs() + velocity[i].abs() * ramp >= TURN_BUDGET[i]);
     }
 }
 
@@ -146,6 +148,16 @@ mod tests {
     }
 
     #[test]
+    fn reads_that_creep_under_a_standing_command_are_no_rest() {
+        let (mut s, mut t) = (Turns::default(), 0.0);
+        for k in 0..100 {
+            t += 0.01;
+            s.observe(t, Some(&at(0.0)), &at(f64::from(k) * 0.005), &[0.0; AXES]);
+        }
+        assert!(s.spent(), "0.5 motor turns/s is no rest");
+    }
+
+    #[test]
     fn a_speed_spends_its_stopping_distance() {
         let (mut s, mut t) = (Turns::default(), 0.0);
         stand(&mut s, &mut t, 1.0, at(0.0));
@@ -155,5 +167,20 @@ mod tests {
         let v = [1300f64.to_radians(); AXES];
         s.observe(t + 0.02, Some(&q), &q, &v);
         assert!(s.spent());
+    }
+
+    #[test]
+    fn a_slower_axis_stops_over_the_fastest_ones_time() {
+        let (mut s, mut t) = (Turns::default(), 0.0);
+        stand(&mut s, &mut t, 1.0, at(0.0));
+        let mut q = at(0.0);
+        q[1] = at(240.0)[1];
+        let mut v = [0.0; AXES];
+        v[1] = 800f64.to_radians();
+        s.observe(t + 0.01, Some(&q), &q, &v);
+        assert!(!s.spent(), "alone it stops in time");
+        v[0] = 1300f64.to_radians();
+        s.observe(t + 0.02, Some(&q), &q, &v);
+        assert!(s.spent(), "the path's one time base");
     }
 }
