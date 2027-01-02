@@ -85,7 +85,7 @@ if (!grab) throw new Error(`no platform found to drag: ${errors.slice(0, 3)}`);
 await page.evaluate(() => { for (const [k, v] of Object.entries(window.__probe)) if (k === 'types') window.__probe.types = {}; else v.length = 0; });
 const t0 = Date.now(), hz = 60;
 for (let i = 0; i < Number(secs) * hz; i++) {
-  const a = 2 * Math.PI * 0.5 * i / hz, r = 60 + i * 0.01;
+  const a = 2 * Math.PI * 0.5 * i / hz, r = 16 + i * 0.002; // small: a target past the machine's reach is slid, and no frame would name it
   await page.mouse.move(grab[0] + r * Math.sin(a), grab[1] + r * (1 - Math.cos(a)) / 2);
   const wait = t0 + (i + 1) * 1000 / hz - Date.now();
   if (wait > 0) await page.waitForTimeout(wait);
@@ -112,11 +112,12 @@ const out = {
   pointer: log.pointer.length, sends: log.send.length,
   send: both(log.send.map((s) => s.at - s.pointer)),
   draw: both(log.send.flatMap((s) => { const t = log.draw.find((x) => x >= s.at); return t === undefined ? [] : [t - s.pointer]; })),
-  goal: both(goal), held: both(log.frames.filter((f) => f.read !== null).map((f) => f.read - f.at)), shown: both(shown),
+  goal: both(goal), slid: log.send.filter((x) => !log.frames.some((f) => f.goal === x.key)).length, held: both(log.frames.filter((f) => f.read !== null).map((f) => f.read - f.at)), shown: both(shown),
   drawGap: both(gaps), asks: [log.asks.length, ...both(log.asks)], types: log.types, errors: errors.slice(0, 2),
 };
 // the guard (p50, p95), the page on the hub's own computer: what the hand drags within one frame, the machine drawn close behind
 const LIMITS = { send: [null, 2], draw: [null, 20], shown: [120, 250] };
 out.over = Object.entries(LIMITS).flatMap(([k, limits]) => limits.flatMap((l, i) => (l !== null && out[k][i] !== null && out[k][i] > l ? [`${k} p${i ? 95 : 50} ${out[k][i]} > ${l}`] : [])));
+if (out.slid > out.sends / 2) out.over.push(`slid ${out.slid}/${out.sends}: goal and shown are not measured`);
 console.log(JSON.stringify(out));
 if (process.env.CHECK && out.over.length) process.exit(1);
