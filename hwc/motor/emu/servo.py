@@ -133,6 +133,7 @@ def rpm_cap(p: dict, fixed: dict) -> float:
     return float(min(F5_RPM_MAX, 100 * math.floor(0.95 * smooth_rpm(p, fixed) / 100)))
 
 
+INTEGRAL_MAX = math.radians(2.0)  # motor rad the integral holds: the standing errors the bench saw it take out (ASSUMED as its cap)
 STALL_MARGIN = 3  # 0x9D's error over the steady lag at the cap (servo42d-model L6: ≥ 3×)
 
 
@@ -156,6 +157,7 @@ class Servo:
         self.queue: deque = deque()  # pending F5 commands until their delay has elapsed
         self.target, self.v, self.slew = theta0, math.inf, math.inf
         self.r, self.rd = theta0, 0.0
+        self.bias = 0.0  # rad: the position integral's share of the reference (p["ti"])
 
     def command(self, t: float, target: float, speed_rpm: float, acc: int) -> None:
         """F5 at time t: target (rad, motor shaft), speed (RPM), acc (0–255)."""
@@ -173,6 +175,9 @@ class Servo:
             vdes = _sign(e) * min(self.v, math.sqrt(2 * self.slew * abs(e)))
             self.rd += _clip(vdes - self.rd, self.slew * p["dt"])
             self.r += self.rd * p["dt"]
-        w = _clip(p["kp"] * (self.r - theta) + p["ff"] * self.rd, self.v)
+        # Ki, as the bench saw it: a standing error decays with p["ti"] s (protection §7). Absent: none (the fit's P-only cascade).
+        if "ti" in p:
+            self.bias = _clip(self.bias + (self.r - theta) * p["dt"] / p["ti"], INTEGRAL_MAX)
+        w = _clip(p["kp"] * (self.r + self.bias - theta) + p["ff"] * self.rd, self.v)
         a = p["kv"] * (w - omega)
         return _clip(a, ceiling(p, a, omega))

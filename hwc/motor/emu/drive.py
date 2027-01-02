@@ -289,7 +289,7 @@ class Drive:
         self._servo_idle()
         sv.target = sv.r = th
         sv.rd, sv.v, sv.slew = 0.0, math.inf, math.inf
-        self.braking = False
+        sv.bias, self.braking = 0.0, False
 
     def _at_rest(self) -> bool:
         sv = self.servo

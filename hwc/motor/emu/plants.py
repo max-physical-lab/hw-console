@@ -103,7 +103,7 @@ class MjcfPlant:
     """The MJCF at `path`, drive i being the hinge of its actuator i. The actuators are off (the drive models are the servo); a
     drive's torque is ratio x rotor inertia x its acceleration command, on the joint. Gravity, link inertia and the rotors
     (armature) are the model's own. The axes turn endlessly: joint ranges are switched off. `joints`: what the model lacks
-    (friction_nm, damping_nms by drive; they replace the model's)."""
+    (friction_nm, damping_nms by drive; they replace the model's) and integral_s, the drives' integral time (servo.py), if they have one."""
 
     def __init__(
         self,
@@ -118,6 +118,8 @@ class MjcfPlant:
         import mujoco  # lazy: only a machine with a model of its own loads it
 
         servo_p, fixed = servo_params(vdc)
+        if "integral_s" in joints:  # the machine's drives run with an integral term
+            servo_p = {**servo_p, "ti": float(joints["integral_s"])}
         self.m = mujoco.MjModel.from_xml_path(str(path))
         if self.m.nu != len(ratio):
             raise ValueError(f"{path}: {self.m.nu} actuators for {len(ratio)} drives")
