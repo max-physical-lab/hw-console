@@ -123,6 +123,13 @@ for (const [width, height, colorScheme, text] of SIZES) {
       }
       return [...new Set(out)];
     });
+    if (view.startsWith('view=desk') && width > 640 && height > 520) { // the E-stop is pressable with the Components menu open
+      await page.locator('.lib-fab').click();
+      found.push(...await page.evaluate(() => [...document.querySelectorAll('.win [data-stop]')].filter((s) => s.checkVisibility())
+        .filter((s) => { const r = s.getBoundingClientRect(); return !s.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })
+        .map(() => 'the Components menu covers the E-stop')));
+      await page.keyboard.press('Escape');
+    }
     await page.addStyleTag({ content: '.panel { background: rgb(28, 29, 32) }' }); // axe cannot judge text over a see-through panel
     await page.addScriptTag({ content: axe });
     // scrollable-region-focusable: only the forced long text makes a table scroll, and browsers that matter focus a scroller themselves

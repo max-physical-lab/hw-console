@@ -188,6 +188,11 @@ export function libraryMenu(td, registry) {
     setVar(pop, '--lib-x', `${Math.max(8, Math.min(r.left, window.innerWidth - 328))}px`);
     setVar(pop, '--lib-y', `${r.bottom + 8}px`);
     paint();
+    // the E-stop stays pressable while the menu is open: a menu that would lie over it stands beside its window instead
+    const stop = document.querySelector('.win [data-stop]');
+    const s = stop?.getBoundingClientRect?.(), m = pop.getBoundingClientRect?.(), win = stop?.closest('.win')?.getBoundingClientRect?.();
+    if (s?.width && m && win && s.left < m.right && m.left < s.right && s.top < m.bottom && m.top < s.bottom)
+      setVar(pop, '--lib-x', `${win.right + 8}px`);
   };
   document.addEventListener('pointerdown', (e) => {
     if (!pop.hidden && !pop.contains(/** @type {Node} */ (e.target)) && !fab.root.contains(/** @type {Node} */ (e.target)) && !phone.root.contains(/** @type {Node} */ (e.target)))

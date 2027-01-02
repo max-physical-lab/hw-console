@@ -187,7 +187,10 @@ export function juxtapose(app, { here = hubTarget, hubs = () => getJson(`${here.
       v.render();
       return;
     }
-    const box = new v.THREE.Box3().setFromObject(app.parts.root), size = box.getSize(new v.THREE.Vector3());
+    const box = new v.THREE.Box3(); // the machine, without its scene's floor (MJCF world geoms): that is no part of its size
+    for (const [id, part] of app.parts.byId) if (!id.startsWith('world-')) box.expandByObject(part);
+    if (box.isEmpty()) box.setFromObject(app.parts.root);
+    const size = box.getSize(new v.THREE.Vector3());
     const az = v.homeView[0] * Math.PI / 180; // to the right of the view as first seen, fixed in the world
     side = new v.THREE.Vector3(-Math.sin(az), Math.cos(az), 0);
     width = Math.abs(size.x * side.x) + Math.abs(size.y * side.y);
