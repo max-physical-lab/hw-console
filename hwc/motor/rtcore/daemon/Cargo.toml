@@ -1,0 +1,22 @@
+[package]
+name = "rtdaemon"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+flate2 = "1"
+libc = "0.2"
+rtrb = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rtcore = { path = "../core" }
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
