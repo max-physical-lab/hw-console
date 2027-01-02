@@ -40,6 +40,17 @@ def fatal_exit(flush_s: float = 0.5) -> NoReturn:
     os._exit(FATAL_CODE)
 
 
+def spawn_skips_main() -> None:
+    """A spawn child re-imports its parent's __main__ by name before it runs its target: for `python -m <server>` that is the whole
+    server. The entry point is the server's main(), nothing a child needs: clear what names __main__ to the spawn, so a child imports
+    its target alone."""
+    m = sys.modules.get("__main__")
+    if m is not None and m.__spec__ is not None:
+        m.__spec__ = None
+        if hasattr(m, "__file__"):
+            del m.__file__
+
+
 def on_signal(sig: signal.Signals, received: list[signal.Signals]) -> None:
     """Record a stop signal. The first one ends the server (GracefulExit); a later one, during that close, is only logged."""
     from aiohttp.web_runner import GracefulExit

@@ -21,6 +21,15 @@ def git_describe(root: Path) -> str | None:
     return out.stdout.strip() or None
 
 
+def git_head(root: Path) -> str | None:
+    """The full commit of the checkout holding `root`; None when git does not answer."""
+    try:
+        out = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out.stdout.strip() or None
+
+
 def parse_describe(text: str | None) -> tuple[str | None, bool]:
     """A describe string -> (the commit's 12 hex digits, dirty); (None, False) without one. It may be a tag path (`v1-3-gabc123abc123`)."""
     m = DESCRIBE.search(text or "")
